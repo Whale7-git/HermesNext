@@ -69,8 +69,17 @@ class CustomizationsTests(unittest.TestCase):
             (root / "Customizations/Localization").mkdir(parents=True)
             (root / "Packages/HermesKit/Sources/HermesPush/Resources").mkdir(parents=True)
             (root / "App/Resources").mkdir(parents=True)
+            (root / "Packages/HermesKit/Sources/HermesPush/Sample.swift").write_text(
+                'let a = String(localized: "Progress on the Lock Screen.", bundle: .module)\n'
+                'let b = String(localized: "Needs your OK on \\(name)", bundle: .module)\n'
+            )
             (root / "Customizations/Localization/Localizable.xcstrings").write_text(
-                json.dumps({"sourceLanguage": "en", "version": "1.0", "strings": {"Lock": entry("锁定")}})
+                json.dumps({"sourceLanguage": "en", "version": "1.0", "strings": {
+                    "Progress on the Lock Screen.": entry("在锁屏上实时显示进度。"),
+                    "Needs your OK on %@": entry("%@ 需要你确认"),
+                    "Stopped": entry("已停止"),
+                    "stopped": entry("已停止"),
+                }})
             )
             (root / "Customizations/Localization/InfoPlist.xcstrings").write_text(
                 json.dumps({"sourceLanguage": "en", "version": "1.0", "strings": {"NSCameraUsageDescription": entry("相机权限")}})
@@ -79,7 +88,8 @@ class CustomizationsTests(unittest.TestCase):
             info_out = overlay.apply_infoplist_catalog(root)
             self.assertEqual(push_out, "Packages/HermesKit/Sources/HermesPush/Resources/Localizable.xcstrings")
             self.assertEqual(info_out, "App/Resources/InfoPlist.xcstrings")
-            self.assertTrue((root / push_out).is_file())
+            push_keys = set(json.loads((root / push_out).read_text())["strings"].keys())
+            self.assertEqual(push_keys, {"Progress on the Lock Screen.", "Needs your OK on %@"})
             self.assertTrue((root / info_out).is_file())
 
     def test_format_and_missing(self):

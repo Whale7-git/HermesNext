@@ -4,6 +4,7 @@ import argparse
 import json
 import pathlib
 import plistlib
+import re
 import shutil
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -85,15 +86,45 @@ def apply_catalog(root):
     local = _load_reviewed_catalog(source)
     return _merge_or_write_catalog(local, app, app / "Resources/Localizable.xcstrings", "Localizable", root)
 
+def _extract_module_patterns(module_dir):
+    """Collect regex patterns for String(localized:) literals used in a Swift package target."""
+    patterns = []
+    literal_re = re.compile(r'String\(localized:\s*"((?:[^"\\]|\\.)*)"')
+    interp_re = re.compile(r'\\\([^)]*\)')
+    for swift_file in sorted(module_dir.rglob("*.swift")):
+        text = swift_file.read_text(errors="replace")
+        for m in literal_re.finditer(text):
+            raw = m.group(1)
+            parts = interp_re.split(raw)
+            unescaped = [p.replace('\\"', '"').replace('\\n', '\n').replace('\\\\', '\\') for p in parts]
+            regex = "^" + r"%(?:\d+\$)?(?:ll|l)?[@dfs]".join(re.escape(p) for p in unescaped) + "$"
+            patterns.append(re.compile(regex))
+    return patterns
+
 def apply_hermespush_catalog(root):
-    """Inject reviewed Localizable.xcstrings into HermesPush's Bundle.module resources."""
-    push_res = root / "Packages/HermesKit/Sources/HermesPush/Resources"
+    """Inject only HermesPush-scoped reviewed strings into HermesPush's Bundle.module resources.
+
+    Scoping to keys actually referenced by HermesPush avoids Xcode 27 GenerateStringSymbols
+    case-collision errors from unrelated main-app strings.
+    """
+    push_dir = root / "Packages/HermesKit/Sources/HermesPush"
+    push_res = push_dir / "Resources"
     if not push_res.is_dir():
         warning("HermesPush Resources dir missing; skipping module catalog")
         return None
     source = root / "Customizations/Localization/Localizable.xcstrings"
     local = _load_reviewed_catalog(source)
-    return _merge_or_write_catalog(local, push_res, push_res / "Localizable.xcstrings", "Localizable", root)
+    patterns = _extract_module_patterns(push_dir)
+    scoped_strings = {}
+    for key, entry in local["strings"].items():
+        if any(pat.match(key) for pat in patterns):
+            scoped_strings[key] = entry
+    scoped = {
+        "sourceLanguage": local["sourceLanguage"],
+        "strings": scoped_strings,
+        "version": local.get("version", "1.0"),
+    }
+    return _merge_or_write_catalog(scoped, push_res, push_res / "Localizable.xcstrings", "Localizable", root)
 
 def apply_infoplist_catalog(root):
     """Inject reviewed InfoPlist.xcstrings for iOS system permission prompts."""
