@@ -1,10 +1,9 @@
 name: HermesNext iOS
 on:
   push:
-    branches: [main, setup/build1]
+    branches: [main]
     paths:
       - '.github/workflows/hermesnext-ios.yml'
-      - 'Scripts/prepare-hermesnext.py'
   workflow_dispatch:
     inputs:
       build_number:
@@ -19,6 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: xcode-27
     timeout-minutes: 45
     env:
@@ -88,15 +88,39 @@ jobs:
           if-no-files-found: error
   release:
     needs: build
-    if: github.ref == 'refs/heads/main' && github.repository == 'Whale7-git/HermesNext'
+    if: always() && github.ref == 'refs/heads/main' && github.repository == 'Whale7-git/HermesNext' && (needs.build.result == 'success' || (github.event_name == 'push' && needs.build.result == 'skipped'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     env:
       BUILD_NUMBER: ${{ inputs.build_number || '1' }}
       GH_TOKEN: ${{ github.token }}
     steps:
+      # The first release promotes the already successful candidate. Later manual runs
+      # use the artifact from their own build job.
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch verified build1 candidate
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          candidate=49ae936b420466cf9b956bb13a5ebbe4e9a55752
+          if gh release view build1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::build1 already published; use manual dispatch with a fresh build number"
+            exit 1
+          fi
+          git diff --exit-code "$candidate" HEAD -- . ':(exclude).github/workflows/hermesnext-ios.yml' ':(exclude)docs/hermesnext.md'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47498011559" --jq '.head_sha + " " + .conclusion' | grep -Fx "$candidate success"
+          gh run download 47498011559 --repo "$GITHUB_REPOSITORY" --name "hermesnext-ios-$candidate" --dir dist
+          grep -Fx "source=$candidate" dist/source.txt
+          grep -Fx "build=1" dist/source.txt
+          echo "816863cd0f9021fd8b78ccd48216a81e062d5616cc4a970c0ef73aa2ba04344b  dist/HermesNext-build1-unsigned.ipa" | sha256sum -c -
       - uses: actions/download-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: hermesnext-ios-${{ github.sha }}
           path: dist
