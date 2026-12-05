@@ -81,23 +81,23 @@ struct ComposerView: View {
         if let call = TalkCenter.shared.session, call.conversation === conversation, !TalkCenter.shared.isExpanded {
             return AppLanguage.text("Type into the call")
         }
-        if isWaitingOnBusyMac { return String(localized: "\(workspace.bot.name) is busy") }
-        if let target = conversation.helperSteerTarget { return String(localized: "Note for helper \(target.number)") }
+        if isWaitingOnBusyMac { return AppLanguage.format("%@ is busy", workspace.bot.name) }
+        if let target = conversation.helperSteerTarget { return AppLanguage.format("Note for helper %lld", Int64(target.number)) }
         // Sending answers the question on show (`docs/quick-actions.md` §1).
         switch conversation.composerRoute {
-        case .answer: return String(localized: "Answer \(conversation.askerName)")
+        case .answer: return AppLanguage.format("Answer %@", conversation.askerName)
         // A card of several questions: the step on show (`composerAnswerStep`).
-        case .answerStep(let number, let count, _): return String(localized: "Answer question \(number) of \(count)")
+        case .answerStep(let number, let count, _): return AppLanguage.format("Answer question %lld of %lld", Int64(number), Int64(count))
         default: break
         }
         if let roster, let name = conversation.botName {
             let title = roster.bot(named: name)?.title ?? name
-            return String(localized: "Message \(title)")
+            return AppLanguage.format("Message %@", title)
         }
         if conversation.isEmpty, conversation.sessionID == nil, !conversation.isBotChat,
            let id = (conversation.placement ?? workspace.projects.defaultPlacement).projectID,
            let name = workspace.projects.project(id)?.name {
-            return String(localized: "Ask about \(name)")
+            return AppLanguage.format("Ask about %@", name)
         }
         // A chat being opened is a reply from the start, while its messages load.
         let isNew = conversation.isEmpty && conversation.sessionID == nil
@@ -1536,7 +1536,7 @@ private struct EffortMenu: View {
     }
 
     private var title: String {
-        conversation.reasoningEffort.map { String(localized: "Think: \(Self.title(for: $0))") } ?? AppLanguage.text("Think")
+        conversation.reasoningEffort.map { AppLanguage.format("Think: %@", Self.title(for: $0)) } ?? AppLanguage.text("Think")
     }
 
     private var symbol: String { conversation.reasoningEffort == nil ? "lightbulb" : "lightbulb.fill" }

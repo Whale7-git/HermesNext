@@ -121,17 +121,17 @@ struct EmptyChatView: View {
         let name = WelcomeProgress.shared.name
         if name.isEmpty {
             return switch hour {
-            case 5..<12: String(localized: "Good morning")
-            case 12..<18: String(localized: "Good afternoon")
-            case 18..<23: String(localized: "Good evening")
-            default: String(localized: "Up late?")
+            case 5..<12: AppLanguage.text("Good morning")
+            case 12..<18: AppLanguage.text("Good afternoon")
+            case 18..<23: AppLanguage.text("Good evening")
+            default: AppLanguage.text("Up late?")
             }
         }
         return switch hour {
-        case 5..<12: String(localized: "Good morning, \(name)")
-        case 12..<18: String(localized: "Good afternoon, \(name)")
-        case 18..<23: String(localized: "Good evening, \(name)")
-        default: String(localized: "Up late, \(name)?")
+        case 5..<12: AppLanguage.format("Good morning, %@", name)
+        case 12..<18: AppLanguage.format("Good afternoon, %@", name)
+        case 18..<23: AppLanguage.format("Good evening, %@", name)
+        default: AppLanguage.format("Up late, %@?", name)
         }
     }
 }

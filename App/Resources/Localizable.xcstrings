@@ -5599,6 +5599,193 @@
           }
         }
       }
+    },
+    "Message %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给 %@ 发送消息"
+          }
+        }
+      }
+    },
+    "Ask about %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "询问有关 %@ 的内容"
+          }
+        }
+      }
+    },
+    "Answer %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回答 %@"
+          }
+        }
+      }
+    },
+    "%@ is busy": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 正在忙"
+          }
+        }
+      }
+    },
+    "Note for helper %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给助手 %lld 的备注"
+          }
+        }
+      }
+    },
+    "Answer question %lld of %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回答问题 %lld / %lld"
+          }
+        }
+      }
+    },
+    "Think: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "思考：%@"
+          }
+        }
+      }
+    },
+    "No key on %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 上没有密钥"
+          }
+        }
+      }
+    },
+    "Good morning, %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "早上好，%@"
+          }
+        }
+      }
+    },
+    "Good afternoon, %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下午好，%@"
+          }
+        }
+      }
+    },
+    "Good evening, %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "晚上好，%@"
+          }
+        }
+      }
+    },
+    "Up late, %@?": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@，还没休息？"
+          }
+        }
+      }
+    },
+    "Hermes on %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 上的 Hermes"
+          }
+        }
+      }
+    },
+    "%@ needs your permission": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 需要你的授权"
+          }
+        }
+      }
+    },
+    "%@'s safety check flagged this": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 的安全检查标记了此操作"
+          }
+        }
+      }
+    },
+    "%lld commands are waiting": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 条命令等待确认"
+          }
+        }
+      }
+    },
+    "Only these %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅允许这 %lld 条"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

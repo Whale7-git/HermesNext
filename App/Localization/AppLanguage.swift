@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 
 /// Local presentation preference, independent of every gateway and conversation.
-nonisolated enum AppLanguage: String, CaseIterable, Sendable {
+nonisolated enum AppLanguage: String, CaseIterable, Hashable, Sendable {
     case system, chinese, english
 
     static let preferenceKey = "hermesnext.interfaceLanguage"
@@ -38,6 +38,9 @@ nonisolated enum AppLanguage: String, CaseIterable, Sendable {
               let url = Bundle.main.url(forResource: "zh-Hans", withExtension: "lproj"),
               let bundle = Bundle(url: url) else { return key }
         return bundle.localizedString(forKey: key, value: key, table: "Localizable")
+    }
+    static func format(_ key: String, _ arguments: CVarArg...) -> String {
+        String(format: text(key), locale: selected.locale, arguments: arguments)
     }
 }
 
