@@ -13,8 +13,8 @@ project = root / "project.yml"
 text = project.read_text()
 bundle = "com.whale7.hermesnext"
 team = os.environ.get("HERMES_SIGNING_TEAM", "").strip()
-build = os.environ.get("BUILD_NUMBER", "3")
-version = os.environ.get("MARKETING_VERSION", "1.0.3")
+build = os.environ.get("BUILD_NUMBER", "4")
+version = os.environ.get("MARKETING_VERSION", "1.0.4")
 if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
     sys.exit("MARKETING_VERSION must be major.minor.patch")
 if not re.fullmatch(r"[1-9][0-9]{0,8}", build):

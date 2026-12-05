@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Small deterministic tests for the isolated overlay and native catalog."""
+import importlib.util
+import json
+import pathlib
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "Scripts" / path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+overlay = load("overlay", "apply-hermesnext-customizations.py")
+validation = load("validation", "check-hermesnext-localization.py")
+
+class CustomizationsTests(unittest.TestCase):
+    def test_unique_anchor_and_fallback(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            p = root / "view.swift"
+            p.write_text("before\nupstream\n")
+            self.assertTrue(overlay.patch(root, "view.swift", "before", "after", "test"))
+            self.assertEqual(p.read_text(), "after\nupstream\n")
+            self.assertFalse(overlay.patch(root, "view.swift", "before", "broken", "test"))
+            self.assertEqual(p.read_text(), "after\nupstream\n")
+
+    def test_theme_is_atomic_when_anchor_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            config = root / "Customizations/Theme/tokens.json"
+            config.parent.mkdir(parents=True)
+            config.write_text(json.dumps([{"expected": "old1", "replacement": "new1"}, {"expected": "old2", "replacement": "new2"}]))
+            theme = root / "App/Design/Theme.swift"
+            theme.parent.mkdir(parents=True)
+            theme.write_text("old1\nchanged upstream\n")
+            self.assertFalse(overlay.apply_theme(root))
+            self.assertEqual(theme.read_text(), "old1\nchanged upstream\n")
+
+    def test_upstream_catalog_precedence_and_missing_translations(self):
+        def entry(value, state="translated"):
+            return {"localizations": {"zh-Hans": {"stringUnit": {"state": state, "value": value}}}}
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            source = root / "Customizations/Localization/Localizable.xcstrings"
+            source.parent.mkdir(parents=True)
+            source.write_text(json.dumps({"sourceLanguage": "en", "version": "1.0", "strings": {
+                "Open": entry("打开"), "Close": entry("关闭"), "Draft": entry("草稿", "needs_review")}}))
+            app = root / "App/Resources/Localizable.xcstrings"
+            app.parent.mkdir(parents=True)
+            app.write_text(json.dumps({"sourceLanguage": "en", "version": "1.0", "strings": {
+                "Open": entry("开启"), "Close": {}, "New feature": {}}}))
+            self.assertEqual(overlay.apply_catalog(root), "App/Resources/Localizable.xcstrings")
+            result = json.loads(app.read_text())["strings"]
+            self.assertEqual(result["Open"], entry("开启"))
+            self.assertEqual(result["Close"], entry("关闭"))
+            self.assertEqual(result["New feature"], {})
+            self.assertNotIn("zh-Hans", result["Draft"].get("localizations", {}))
+
+    def test_format_and_missing(self):
+        self.assertEqual(validation.signature("%@ and %lld"), validation.signature("%2$lld 与 %1$@"))
+        self.assertNotEqual(validation.signature("%@ and %lld"), validation.signature("%lld 与 %@"))
+        self.assertEqual(validation.validate({"sourceLanguage": "en", "strings": {"New feature": {}}}), (0, 1))
+
+if __name__ == "__main__":
+    unittest.main()

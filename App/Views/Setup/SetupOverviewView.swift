@@ -113,7 +113,7 @@ struct SetupOverviewView: View {
                     page(status)
                 }
             }
-            .settingsPage(back: AppLanguage.text("Setup"))
+            .settingsPage(back: String(localized: "Setup"))
         }
     }
 
@@ -181,7 +181,7 @@ struct SetupOverviewView: View {
     }
 
     private func destination(_ status: SetupStatus) -> some View {
-        page(status).settingsPage(back: AppLanguage.text("Setup"))
+        page(status).settingsPage(back: String(localized: "Setup"))
     }
 
     @ViewBuilder
@@ -350,7 +350,7 @@ struct SetupFixes {
             SetupConfirmation(
                 title: String(localized: "Update Hermes on \(workspace.bot.name)?"),
                 message: GatewaySetup.updateConfirmation(setup.facts),
-                action: AppLanguage.text("Update")
+                action: String(localized: "Update")
             )
         default:
             nil

@@ -39,7 +39,7 @@ struct VoiceSettingsView: View {
                 if let hermesVoice {
                     NavigationLink {
                         BotVoiceView(model: hermesVoice)
-                            .settingsPage(back: AppLanguage.text("Voice & Audio"))
+                            .settingsPage(back: String(localized: "Voice & Audio"))
                     } label: {
                         LabeledContent("Hermes’s voice", value: hermesVoice.isLoading ? "" : hermesVoice.realtimeTitle)
                     }
@@ -139,7 +139,7 @@ struct VoiceSettingsView: View {
         .navigationDestination(isPresented: $showsHermesVoice) {
             if let hermesVoice {
                 BotVoiceView(model: hermesVoice)
-                    .settingsPage(back: AppLanguage.text("Voice & Audio"))
+                    .settingsPage(back: String(localized: "Voice & Audio"))
             }
         }
         .task {
@@ -393,7 +393,7 @@ struct VoiceSetupNote: View {
     #endif
 
     var body: some View {
-        SetupNote(status: status, actionTitle: AppLanguage.text("Set Up…"), action: open)
+        SetupNote(status: status, actionTitle: String(localized: "Set Up…"), action: open)
     }
 
     private func open() {

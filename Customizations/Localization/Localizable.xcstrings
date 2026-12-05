@@ -5786,6 +5786,28 @@
           }
         }
       }
+    },
+    "Change the app language in System Settings → General → Language & Region → Applications.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在系统设置 → 通用 → 语言与地区 → 应用程序中更改 App 语言。"
+          }
+        }
+      }
+    },
+    "Change the app language in Settings. iOS may restart the app.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在系统设置中更改 App 语言。iOS 可能会重新启动此 App。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

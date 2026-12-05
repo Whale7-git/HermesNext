@@ -16,19 +16,19 @@ enum WelcomePage: Int, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .chat: AppLanguage.text("Your agent, on your phone.")
-        case .bots: AppLanguage.text("Bots that keep at it.")
-        case .work: AppLanguage.text("Hand it the work.")
-        case .learns: AppLanguage.text("It gets better with you.")
+        case .chat: String(localized: "Your agent, on your phone.")
+        case .bots: String(localized: "Bots that keep at it.")
+        case .work: String(localized: "Hand it the work.")
+        case .learns: String(localized: "It gets better with you.")
         }
     }
 
     var body: String {
         switch self {
-        case .chat: AppLanguage.text("Chat with the Hermes Agent running on your own machine. It asks before it does anything risky.")
-        case .bots: AppLanguage.text("Give a Bot a role and a schedule. It remembers, follows up, and works with the others.")
-        case .work: AppLanguage.text("Cards on a board, pages it builds, files it changes: all beside the chat, so you can watch and step in.")
-        case .learns: AppLanguage.text("Hermes writes skills for what you do often and remembers what matters. You can see and change all of it.")
+        case .chat: String(localized: "Chat with the Hermes Agent running on your own machine. It asks before it does anything risky.")
+        case .bots: String(localized: "Give a Bot a role and a schedule. It remembers, follows up, and works with the others.")
+        case .work: String(localized: "Cards on a board, pages it builds, files it changes: all beside the chat, so you can watch and step in.")
+        case .learns: String(localized: "Hermes writes skills for what you do often and remembers what matters. You can see and change all of it.")
         }
     }
 
@@ -342,11 +342,7 @@ struct WelcomeTourView: View {
         GeometryReader { geometry in
             let vignetteHeight = min(380, max(240, geometry.size.height * 0.47))
             VStack(spacing: 0) {
-                HStack {
-                    WelcomeBrand()
-                    Spacer()
-                    LanguageSettingsMenu()
-                }
+                WelcomeBrand()
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
@@ -403,11 +399,7 @@ struct WelcomeTourView: View {
             .frame(maxWidth: 600, maxHeight: 730)
             .welcomeAutoAdvance(page: $page, touched: $touched)
             VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    WelcomeBrand(size: 26)
-                    Spacer(minLength: 8)
-                    LanguageSettingsMenu()
-                }
+                WelcomeBrand(size: 26)
                     .padding(.bottom, 26)
                 WelcomeWords(page: page, alignment: .leading, titleFont: .largeTitle.weight(.bold))
                     .id(page)

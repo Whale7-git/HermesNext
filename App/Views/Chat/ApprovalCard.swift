@@ -106,7 +106,7 @@ struct ApprovalCard: View {
         VStack(alignment: .leading, spacing: 14) {
             RequestHeader(
                 symbol: "hand.raised.fill",
-                title: hasCommand ? AppLanguage.text("Run this command?") : AppLanguage.format("%@ needs your permission", asker),
+                title: hasCommand ? String(localized: "Run this command?") : String(localized: "\(asker) needs your permission"),
                 subtitle: subtitle,
                 menu: { moreMenu }
             )
@@ -149,11 +149,11 @@ struct ApprovalCard: View {
         let showsAlways = approval.choices.contains(.always)
         return Grid(horizontalSpacing: 10, verticalSpacing: 10) {
             GridRow {
-                ActionTile(symbol: "xmark", title: AppLanguage.text("Deny"), detail: AppLanguage.text("Don't run it"), style: .danger) {
+                ActionTile(symbol: "xmark", title: String(localized: "Deny"), detail: String(localized: "Don't run it"), style: .danger) {
                     onChoice(.deny)
                 }
                 .keyboardShortcut(panelOverChat ? nil : .cancelAction)
-                ActionTile(symbol: "checkmark", title: AppLanguage.text("Allow Once"), detail: AppLanguage.text("Only this command"), style: .primary) {
+                ActionTile(symbol: "checkmark", title: String(localized: "Allow Once"), detail: String(localized: "Only this command"), style: .primary) {
                     onChoice(.once)
                 }
                 .keyboardShortcut(.defaultAction)
@@ -161,12 +161,12 @@ struct ApprovalCard: View {
             if showsSession || showsAlways {
                 GridRow {
                     if showsSession {
-                        ActionTile(symbol: "checkmark.shield.fill", title: AppLanguage.text("Allow in This Chat"), detail: AppLanguage.text("Until this chat ends")) {
+                        ActionTile(symbol: "checkmark.shield.fill", title: String(localized: "Allow in This Chat"), detail: String(localized: "Until this chat ends")) {
                             onChoice(.session)
                         }
                     }
                     if showsAlways {
-                        ActionTile(symbol: "checkmark.seal.fill", title: AppLanguage.text("Always Allow"), detail: AppLanguage.text("Every chat, saved")) {
+                        ActionTile(symbol: "checkmark.seal.fill", title: String(localized: "Always Allow"), detail: String(localized: "Every chat, saved")) {
                             confirmingAlways = true
                         }
                     }
@@ -198,10 +198,10 @@ struct ApprovalCard: View {
                 .foregroundStyle(Theme.secondaryText)
                 .selectableOnMac()
             HStack(spacing: 10) {
-                ActionTile(symbol: "exclamationmark.triangle.fill", title: AppLanguage.text("Run Once Anyway"), detail: AppLanguage.text("Only this command"), style: .danger) {
+                ActionTile(symbol: "exclamationmark.triangle.fill", title: String(localized: "Run Once Anyway"), detail: String(localized: "Only this command"), style: .danger) {
                     onChoice(.once)
                 }
-                ActionTile(symbol: "xmark.shield", title: AppLanguage.text("Keep Blocked"), detail: AppLanguage.text("Recommended"), style: .primary) {
+                ActionTile(symbol: "xmark.shield", title: String(localized: "Keep Blocked"), detail: String(localized: "Recommended"), style: .primary) {
                     onChoice(.deny)
                 }
                 .keyboardShortcut(.defaultAction)
@@ -217,7 +217,7 @@ struct ApprovalCard: View {
         VStack(alignment: .leading, spacing: 14) {
             RequestHeader(
                 symbol: "hand.raised.fill",
-                title: AppLanguage.format("%lld commands are waiting", Int64(all.count)),
+                title: String(localized: "\(all.count) commands are waiting"),
                 subtitle: subtitle,
                 menu: { moreMenu }
             )
@@ -243,24 +243,24 @@ struct ApprovalCard: View {
             }
             Grid(horizontalSpacing: 10, verticalSpacing: 10) {
                 GridRow {
-                    ActionTile(symbol: "xmark", title: AppLanguage.text("Deny All"), detail: AppLanguage.text("None of them run"), style: .danger) {
+                    ActionTile(symbol: "xmark", title: String(localized: "Deny All"), detail: String(localized: "None of them run"), style: .danger) {
                         onChoiceForAll?(.deny, all.map(\.id))
                     }
                     .keyboardShortcut(panelOverChat ? nil : .cancelAction)
-                    ActionTile(symbol: "checkmark", title: AppLanguage.text("Allow All Once"), detail: AppLanguage.format("Only these %lld", Int64(all.count)), style: .primary) {
+                    ActionTile(symbol: "checkmark", title: String(localized: "Allow All Once"), detail: String(localized: "Only these \(all.count)"), style: .primary) {
                         onChoiceForAll?(.once, all.map(\.id))
                     }
                     .keyboardShortcut(.defaultAction)
                 }
                 GridRow {
                     if all.allSatisfy({ $0.choices.contains(.session) }) {
-                        ActionTile(symbol: "checkmark.shield.fill", title: AppLanguage.text("Allow All in Chat"), detail: AppLanguage.text("Until this chat ends")) {
+                        ActionTile(symbol: "checkmark.shield.fill", title: String(localized: "Allow All in Chat"), detail: String(localized: "Until this chat ends")) {
                             onChoiceForAll?(.session, all.map(\.id))
                         }
                     } else {
                         Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
                     }
-                    ActionTile(symbol: "list.bullet", title: AppLanguage.text("Review Each"), detail: AppLanguage.text("One command at a time")) {
+                    ActionTile(symbol: "list.bullet", title: String(localized: "Review Each"), detail: String(localized: "One command at a time")) {
                         reviewingEach = true
                     }
                 }

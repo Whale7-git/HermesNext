@@ -56,7 +56,6 @@ private struct SettingsList: View {
     var body: some View {
         NavigationStack {
             Form {
-                LanguageSettingsSection()
                 GatewaysSection(editing: $editing, isAddingBot: $isAddingBot)
 
                 if let workspace = app.currentWorkspace {
@@ -257,17 +256,17 @@ private struct SettingsSplitView: View {
                         .settingsSidebarRow(SettingsPane.apps, selection: pane)
                     SettingsRowLabel(
                         symbol: "brain", title: "Memory",
-                        summary: pages?.memory.summary ?? AppLanguage.text("What Hermes knows about you"), compact: true)
+                        summary: pages?.memory.summary ?? String(localized: "What Hermes knows about you"), compact: true)
                         .accessibilityHint("What Hermes remembers about you and your setup")
                         .settingsSidebarRow(SettingsPane.memory, selection: pane)
                     SettingsRowLabel(
                         symbol: "key.fill", title: "Passwords",
-                        summary: pages?.passwords.summary ?? AppLanguage.text("Logins Hermes can use"), compact: true)
+                        summary: pages?.passwords.summary ?? String(localized: "Logins Hermes can use"), compact: true)
                         .accessibilityHint("Where Hermes finds logins, cards and addresses")
                         .settingsSidebarRow(SettingsPane.passwords, selection: pane)
                     SettingsRowLabel(
                         symbol: "safari", title: "Browser",
-                        summary: pages?.browser.summary ?? AppLanguage.text("Where Hermes browses"), compact: true)
+                        summary: pages?.browser.summary ?? String(localized: "Where Hermes browses"), compact: true)
                         .accessibilityHint("Where Hermes browses the web for new chats")
                         .settingsSidebarRow(SettingsPane.browser, selection: pane)
                 }
@@ -333,7 +332,6 @@ private struct SettingsSplitView: View {
                 .navigationBarTitleDisplayMode(.inline)
         default:
             Form {
-                LanguageSettingsSection()
                 AppearanceSection()
                 AboutSection()
             }
@@ -672,7 +670,7 @@ struct AboutVersionRow: View {
         LabeledContent("Version") {
             HStack(spacing: 6) {
                 Text(version)
-                TagLabel(title: AppLanguage.text("Beta"))
+                TagLabel(title: String(localized: "Beta"))
             }
             .accessibilityElement(children: .combine)
         }
@@ -705,12 +703,12 @@ struct MemorySettingsRow: View {
         if case .bot(let name) = scope, let bot = workspace.roster?.bot(named: name) {
             return String(localized: "What \(bot.title) Remembers")
         }
-        return AppLanguage.text("Memory")
+        return String(localized: "Memory")
     }
 
     var body: some View {
         NavigationLink {
-            if let model { MemoryView(model: model).settingsPage(back: AppLanguage.text("Back")) }
+            if let model { MemoryView(model: model).settingsPage(back: String(localized: "Back")) }
         } label: {
             HStack(spacing: 12) {
                 if scope == .hermes {
@@ -718,7 +716,7 @@ struct MemorySettingsRow: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).foregroundStyle(Theme.primaryText)
-                    Text(model?.summary ?? AppLanguage.text("What Hermes knows about you"))
+                    Text(model?.summary ?? String(localized: "What Hermes knows about you"))
                         .font(.caption)
                         .foregroundStyle(Theme.secondaryText)
                         .contentTransition(.numericText())
