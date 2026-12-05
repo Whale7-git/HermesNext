@@ -20,8 +20,8 @@ committed upstream files. The app is HermesNext, bundle ID com.whale7.hermesnext
 (initial upstream marketing version), build 1 initially; all three extensions are retained.
 The CI artifact includes an IPA, checksum and source metadata. On main the release job publishes
 the same IPA from that run. Future builds use manual dispatch on main with a fresh build number;
-do not overwrite a published release. For the first build, the setup branch produces a candidate
-and main publishes build1.
+do not overwrite a published release. For build1, main promotes the already verified setup-branch artifact from run 47498011559
+without recompilation, after checking source differences and the pinned IPA checksum.
 
 The IPA is unsigned; re-signing is required. The app and all three extensions need compatible
 provisioning and shared App Group and Keychain access groups. Optionally set repository variable
