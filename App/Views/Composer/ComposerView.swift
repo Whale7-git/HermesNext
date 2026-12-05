@@ -76,10 +76,10 @@ struct ComposerView: View {
     }
 
     private var placeholder: String {
-        if showsHoldHint { return String(localized: "Hold to record") }
+        if showsHoldHint { return AppLanguage.text("Hold to record") }
         // Talk minimised in this chat: what's typed is a turn of the call (`talkMinimised`).
         if let call = TalkCenter.shared.session, call.conversation === conversation, !TalkCenter.shared.isExpanded {
-            return String(localized: "Type into the call")
+            return AppLanguage.text("Type into the call")
         }
         if isWaitingOnBusyMac { return String(localized: "\(workspace.bot.name) is busy") }
         if let target = conversation.helperSteerTarget { return String(localized: "Note for helper \(target.number)") }
@@ -101,28 +101,28 @@ struct ComposerView: View {
         }
         // A chat being opened is a reply from the start, while its messages load.
         let isNew = conversation.isEmpty && conversation.sessionID == nil
-        return isNew ? String(localized: "Ask Hermes anything") : String(localized: "Reply to Hermes")
+        return isNew ? AppLanguage.text("Ask Hermes anything") : AppLanguage.text("Reply to Hermes")
     }
 
     private var hint: String? {
         // The gateway's Mac is overloaded: everything works, slowly. Not "Offline".
-        let busy = workspace.isBusy ? String(localized: "Mac is busy…") : nil
+        let busy = workspace.isBusy ? AppLanguage.text("Mac is busy…") : nil
         // The access gateway wants a sign-in again: the banner above offers it (`chatAccessExpired`).
         if workspace.accessRefusal?.isSignIn == true {
-            return String(localized: "Sign-in needed")
+            return AppLanguage.text("Sign-in needed")
         }
         if let roster {
             switch roster.state {
             case .online: return busy
             // A busy Mac is in the placeholder already.
-            case .connecting, .idle: return isWaitingOnBusyMac ? String(localized: "Connecting…") : busy ?? String(localized: "Connecting…")
-            case .signInRequired: return String(localized: "Sign-in needed")
+            case .connecting, .idle: return isWaitingOnBusyMac ? AppLanguage.text("Connecting…") : busy ?? AppLanguage.text("Connecting…")
+            case .signInRequired: return AppLanguage.text("Sign-in needed")
             // Offline is no reason not to write: what's sent waits for the Mac (`docs/chat.md` §4).
             case .failed: return String(localized: "Offline · messages wait for \(workspace.bot.name)")
             }
         }
         switch workspace.connection {
-        case .connecting: return busy ?? String(localized: "Connecting…")
+        case .connecting: return busy ?? AppLanguage.text("Connecting…")
         case .failed: return String(localized: "Offline · messages wait for \(workspace.bot.name)")
         default: return busy
         }
@@ -167,7 +167,7 @@ struct ComposerView: View {
             case .failure(let error):
                 // The picker couldn't hand the file over: said, never dropped (`docs/composer.md` §2).
                 if (error as? CocoaError)?.code != .userCancelled {
-                    attachError = String(localized: "What you picked couldn't be opened. Try picking it again.")
+                    attachError = AppLanguage.text("What you picked couldn't be opened. Try picking it again.")
                 }
             }
         }
@@ -392,7 +392,7 @@ struct ComposerView: View {
                 .transition(Self.rowAppears)
             }
             if conversation.editing != nil {
-                ComposerStrip(symbol: "pencil", text: String(localized: "Editing · goes in a new chat; this one stays"), closeLabel: "Stop editing") {
+                ComposerStrip(symbol: "pencil", text: AppLanguage.text("Editing · goes in a new chat; this one stays"), closeLabel: "Stop editing") {
                     conversation.cancelEditing()
                 }
                 .padding(.horizontal, 12)
@@ -401,7 +401,7 @@ struct ComposerView: View {
             }
             if conversation.hasUndoneMessage {
                 // After Undo (`composerEditing`): the undone turn's message, back to edit.
-                ComposerStrip(symbol: "arrow.uturn.backward", text: String(localized: "Undone · your message is back to edit"), closeLabel: "Discard the message") {
+                ComposerStrip(symbol: "arrow.uturn.backward", text: AppLanguage.text("Undone · your message is back to edit"), closeLabel: "Discard the message") {
                     conversation.dismissUndoneMessage()
                 }
                 .padding(.horizontal, 12)
@@ -451,7 +451,7 @@ struct ComposerView: View {
             } else {
                 if isHoldingToRecord {
                     // Holding (`recorder`): the words as they're heard, where the text was.
-                    RecorderWords(settled: recorder.settled, volatile: recorder.volatile, placeholder: String(localized: "Listening…"))
+                    RecorderWords(settled: recorder.settled, volatile: recorder.volatile, placeholder: AppLanguage.text("Listening…"))
                         .lineLimit(2)
                         .padding(EdgeInsets(top: 14, leading: 26, bottom: 6, trailing: 26))
                         .transition(.opacity)
@@ -741,7 +741,7 @@ struct ComposerView: View {
             if let roster = workspace.roster {
                 let bots = mentionedBots
                 if !bots.isEmpty {
-                    sections.append(.init(title: String(localized: "Bots"), choices: bots.map { .bot($0, roster.appearance(for: $0)) }))
+                    sections.append(.init(title: AppLanguage.text("Bots"), choices: bots.map { .bot($0, roster.appearance(for: $0)) }))
                 }
             }
             let handles = Set(mentionedBots.flatMap { ReferenceContext.handles(of: $0) })
@@ -757,7 +757,7 @@ struct ComposerView: View {
         case .values(let command, let text):
             let values = catalog.values(for: command, workspace: workspace, conversation: conversation, query: text)
             guard !values.isEmpty else { return [] }
-            let title = command == "model" ? String(localized: "/model · choose a model") : String(localized: "/\(command) · choose a level")
+            let title = command == "model" ? AppLanguage.text("/model · choose a model") : String(localized: "/\(command) · choose a level")
             return [SlashMenu.Section(title: title, choices: values.map { .value(command: command, $0) })]
         case .names(let text):
             var found = catalog.matches(text, includeSkills: conversation.usesGateway && conversation.skills.count < MessageParts.maxSkills)
@@ -874,7 +874,7 @@ struct ComposerView: View {
 
     private func pasteImages(_ images: [PlatformImage]) {
         guard conversation.supportsImages else {
-            attachError = String(localized: "This chat can't send pictures. Turn on Bot Mode to send them.")
+            attachError = AppLanguage.text("This chat can't send pictures. Turn on Bot Mode to send them.")
             return
         }
         Task {
@@ -990,7 +990,7 @@ struct ComposerView: View {
             let transcript = recording.transcript
             if transcript.isEmpty, !conversation.usesGateway {
                 try? FileManager.default.removeItem(at: recording.file)
-                recordingFailure = String(localized: "No words were heard in it, and this chat can only send words. Try again, or type.")
+                recordingFailure = AppLanguage.text("No words were heard in it, and this chat can only send words. Try again, or type.")
                 return
             }
             do {
@@ -1529,27 +1529,27 @@ private struct EffortMenu: View {
         .menuIndicator(.hidden)
         .help("Reasoning effort")
         .accessibilityLabel("Reasoning effort")
-        .accessibilityValue(conversation.reasoningEffort.map(Self.title(for:)) ?? String(localized: "Auto"))
+        .accessibilityValue(conversation.reasoningEffort.map(Self.title(for:)) ?? AppLanguage.text("Auto"))
         .accessibilityShowsLargeContentViewer {
             Label(title, systemImage: symbol)
         }
     }
 
     private var title: String {
-        conversation.reasoningEffort.map { String(localized: "Think: \(Self.title(for: $0))") } ?? String(localized: "Think")
+        conversation.reasoningEffort.map { String(localized: "Think: \(Self.title(for: $0))") } ?? AppLanguage.text("Think")
     }
 
     private var symbol: String { conversation.reasoningEffort == nil ? "lightbulb" : "lightbulb.fill" }
 
     static func title(for level: ReasoningEffort) -> String {
         switch level {
-        case .off: String(localized: "Off")
-        case .minimal: String(localized: "Minimal")
-        case .low: String(localized: "Low")
-        case .medium: String(localized: "Medium")
-        case .high: String(localized: "High")
-        case .xhigh: String(localized: "Extra High")
-        case .max: String(localized: "Max")
+        case .off: AppLanguage.text("Off")
+        case .minimal: AppLanguage.text("Minimal")
+        case .low: AppLanguage.text("Low")
+        case .medium: AppLanguage.text("Medium")
+        case .high: AppLanguage.text("High")
+        case .xhigh: AppLanguage.text("Extra High")
+        case .max: AppLanguage.text("Max")
         }
     }
 }

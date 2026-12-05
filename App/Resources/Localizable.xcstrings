@@ -5588,6 +5588,17 @@
           }
         }
       }
+    },
+    "First Unread": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "首条未读消息"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
