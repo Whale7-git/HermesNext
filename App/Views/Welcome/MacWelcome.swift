@@ -208,7 +208,6 @@ struct MacWelcomeView: View {
                     .foregroundStyle(Theme.primaryText)
             }
             .padding(.bottom, 18)
-            LanguageSettingsMenu()
             Text("Welcome to Hermes")
                 .font(.system(size: 26, weight: .bold))
                 .foregroundStyle(Theme.primaryText)

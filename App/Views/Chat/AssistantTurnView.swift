@@ -542,8 +542,8 @@ struct WorkSummaryView: View, Equatable {
     private var helpersWorking: Bool { helpers?.isWorking == true }
 
     private var title: String {
-        if turn.state == .waitingForApproval { return AppLanguage.text("Waiting for your approval") }
-        if isWaiting { return AppLanguage.text("Waiting for your answer") }
+        if turn.state == .waitingForApproval { return String(localized: "Waiting for your approval") }
+        if isWaiting { return String(localized: "Waiting for your answer") }
         if turn.isWorking, !turn.answer.isEmpty, !isStopping, status == nil { return streamingTitle }
         return turn.isWorking || helpersWorking ? workingTitle : doneTitle
     }
@@ -562,7 +562,7 @@ struct WorkSummaryView: View, Equatable {
         guard turn.isWorking, turn.answer.isEmpty, status == nil, !isStopping, !isWaiting, !helpersWorking,
               let shownTitle, shownTitle == workingTitle else { return nil }
         if let step = turn.runningStepStart { return step }
-        return shownTitle == AppLanguage.text("Thinking…") ? turn.startedAt : nil
+        return shownTitle == String(localized: "Thinking…") ? turn.startedAt : nil
     }
 
     static func counting(_ title: String, since started: Date, now: Date) -> String {
@@ -722,33 +722,33 @@ struct WorkSummaryView: View, Equatable {
     }
 
     private var workingTitle: String {
-        if isStopping { return AppLanguage.text("Stopping…") }
-        if turn.state == .waitingForApproval { return AppLanguage.text("Waiting for your approval") }
+        if isStopping { return String(localized: "Stopping…") }
+        if turn.state == .waitingForApproval { return String(localized: "Waiting for your approval") }
         if let status { return status }
         if let helpers, helpers.isWorking {
-            return helpers.count == 1 ? AppLanguage.text("Working with 1 helper…") : String(localized: "Working with \(helpers.count) helpers…")
+            return helpers.count == 1 ? String(localized: "Working with 1 helper…") : String(localized: "Working with \(helpers.count) helpers…")
         }
         if let current = turn.steps.last {
             switch current {
             case .tool(let tool) where tool.status == .running:
                 return ToolDescriptor.describe(tool.name).activeTitle + "…"
             case .subagent(let agent) where agent.status == .running:
-                return AppLanguage.text("Working with subagents…")
+                return String(localized: "Working with subagents…")
             default:
                 break
             }
         }
-        return AppLanguage.text("Thinking…")
+        return String(localized: "Thinking…")
     }
 
     /// While the reply streams: still words, what it took so far ("Working · 3 tools").
     private var streamingTitle: String {
         if let helpers, helpers.count > 0 {
-            return helpers.count == 1 ? AppLanguage.text("Working · 1 helper") : String(localized: "Working · \(helpers.count) helpers")
+            return helpers.count == 1 ? String(localized: "Working · 1 helper") : String(localized: "Working · \(helpers.count) helpers")
         }
         switch turn.toolCount {
-        case 0: return AppLanguage.text("Working")
-        case 1: return AppLanguage.text("Working · 1 tool")
+        case 0: return String(localized: "Working")
+        case 1: return String(localized: "Working · 1 tool")
         case let count: return String(localized: "Working · \(count) tools")
         }
     }
@@ -765,11 +765,11 @@ struct WorkSummaryView: View, Equatable {
         if let line = WorkLine.text(for: turn) { return line }
         switch (tools, time) {
         case (0, let time?): return String(localized: "Thought for \(time)")
-        case (0, nil): return AppLanguage.text("Thoughts")
+        case (0, nil): return String(localized: "Thoughts")
         case (let count, let time?): return count == 1
             ? String(localized: "Worked for \(time) · 1 tool")
             : String(localized: "Worked for \(time) · \(count) tools")
-        case (let count, nil): return count == 1 ? AppLanguage.text("Used 1 tool") : String(localized: "Used \(count) tools")
+        case (let count, nil): return count == 1 ? String(localized: "Used 1 tool") : String(localized: "Used \(count) tools")
         }
     }
 }
@@ -1085,12 +1085,12 @@ extension AssistantTurn {
         for step in steps[..<index].reversed() {
             switch step {
             case .tool(let tool):
-                if tool.status == .failed, tool.name == "terminal" { return AppLanguage.text("Command failed") }
+                if tool.status == .failed, tool.name == "terminal" { return String(localized: "Command failed") }
                 return ToolDescriptor.describe(tool.name).doneTitle
             case .subagent:
                 return String(localized: "Worked with subagents")
             case .reasoning:
-                return AppLanguage.text("Thought")
+                return String(localized: "Thought")
             case .narration:
                 continue
             }
@@ -1275,7 +1275,7 @@ private struct ReasoningLine: View {
     let isLast: Bool
 
     var body: some View {
-        StepLine(symbol: "brain", title: AppLanguage.text("Thought"), preview: oneLine(text), isLast: isLast, hasDetails: true) {
+        StepLine(symbol: "brain", title: String(localized: "Thought"), preview: oneLine(text), isLast: isLast, hasDetails: true) {
             Text(text)
                 .font(.footnote)
                 .foregroundStyle(Theme.secondaryText)
@@ -1327,7 +1327,7 @@ private struct ToolStepLine: View {
         switch tool.status {
         case .running: return descriptor.activeTitle
         case .succeeded: return descriptor.doneTitle
-        case .failed: return tool.name == "terminal" ? AppLanguage.text("Command failed") : descriptor.doneTitle
+        case .failed: return tool.name == "terminal" ? String(localized: "Command failed") : descriptor.doneTitle
         }
     }
 
@@ -1506,7 +1506,7 @@ private struct ProcessStepLine: View {
                     .contentTransition(.opacity)
             } else if let state {
                 ProcessStateGlyph(state: state)
-                Text(process?.stateLabel(now: now) ?? AppLanguage.text("Ended"))
+                Text(process?.stateLabel(now: now) ?? String(localized: "Ended"))
                     .font(.footnote)
                     .foregroundStyle(state == .failed ? Theme.danger : Theme.secondaryText)
                     .lineLimit(1)
@@ -1551,7 +1551,7 @@ private struct ProcessStepLine: View {
                         Image(systemName: answer.failed ? "exclamationmark.triangle" : "arrowshape.turn.up.left")
                             .font(.system(size: 12))
                             .accessibilityHidden(true)
-                        Text(answer.failed ? AppLanguage.text("Not delivered") : String(localized: "\(name) replied"))
+                        Text(answer.failed ? String(localized: "Not delivered") : String(localized: "\(name) replied"))
                             .font(Theme.Typography.caption.weight(.semibold))
                     }
                     .foregroundStyle(answer.failed ? Theme.danger : Theme.secondaryText)

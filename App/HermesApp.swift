@@ -8,7 +8,6 @@ import HermesMacSupport
 struct HermesApp: App {
     static let mainWindow = "main"
     @State private var model = AppModel()
-    @AppStorage(AppLanguage.preferenceKey) private var interfaceLanguage = AppLanguage.system
     /// The app-wide phase: active while any window is.
     @Environment(\.scenePhase) private var scenePhase
     #if os(macOS)
@@ -96,7 +95,6 @@ struct HermesApp: App {
                 #endif
             }
                 .environment(model)
-                .environment(\.locale, interfaceLanguage.locale)
                 #if os(macOS)
                 .frame(minWidth: 480, minHeight: 520)
                 #endif
@@ -138,7 +136,6 @@ struct HermesApp: App {
         Settings {
             MacSettingsView(updater: updater)
                 .environment(model)
-                .environment(\.locale, interfaceLanguage.locale)
                 .pausesMotionWhenAway()
         }
 
@@ -147,7 +144,6 @@ struct HermesApp: App {
             if let ref {
                 InspectorTabWindow(ref: ref)
                     .environment(model)
-                    .environment(\.locale, interfaceLanguage.locale)
                     .pausesMotionWhenAway()
             }
         }
@@ -158,7 +154,6 @@ struct HermesApp: App {
         Window("Talk", id: TalkCenter.windowID) {
             TalkWindowContent()
                 .environment(model)
-                .environment(\.locale, interfaceLanguage.locale)
         }
         .windowLevel(.floating)
         .windowResizability(.contentSize)
@@ -173,7 +168,6 @@ struct HermesApp: App {
         )) {
             TalkMenuBar()
                 .environment(model)
-                .environment(\.locale, interfaceLanguage.locale)
         } label: {
             Label("Hermes Call", systemImage: "waveform")
         }

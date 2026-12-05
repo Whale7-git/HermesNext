@@ -370,13 +370,13 @@ struct BotEditorView: View {
     private func signInTitle(_ option: BackendLink.SignIn) -> String {
         switch option {
         #if os(macOS)
-        case .automatic: AppLanguage.text("Automatic (this Mac)")
-        case .password: AppLanguage.text("Username & password")
+        case .automatic: String(localized: "Automatic (this Mac)")
+        case .password: String(localized: "Username & password")
         #else
-        case .automatic: AppLanguage.text("Automatic")
-        case .password: AppLanguage.text("Password")
+        case .automatic: String(localized: "Automatic")
+        case .password: String(localized: "Password")
         #endif
-        case .token: AppLanguage.text("Session token")
+        case .token: String(localized: "Session token")
         }
     }
 
@@ -426,7 +426,7 @@ struct BotEditorView: View {
         case .automatic:
             EmptyView()
         case .token:
-            secretField(AppLanguage.text("Session token"))
+            secretField(String(localized: "Session token"))
         case .password:
             TextField("Username", text: $backendUsername, prompt: Text("admin"))
                 .textContentType(.username)
@@ -434,7 +434,7 @@ struct BotEditorView: View {
                 #if os(iOS)
                 .textInputAutocapitalization(.never)
                 #endif
-            secretField(AppLanguage.text("Password"))
+            secretField(String(localized: "Password"))
         }
     }
 
@@ -525,7 +525,7 @@ struct BotEditorView: View {
     }
 
     private var keepsBackendCredentialPrompt: String {
-        editingBot?.backend != nil ? AppLanguage.text("Unchanged") : ""
+        editingBot?.backend != nil ? String(localized: "Unchanged") : ""
     }
 
     /// `http://127.0.0.1:9119` → `127.0.0.1:9119`; HTTPS addresses stay as they are.

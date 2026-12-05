@@ -13,12 +13,12 @@ struct MacSettingsView: View {
     /// The tabs' titles, in order, for `SettingsTabsFit`.
     static var tabTitles: [String] {
         var titles = [
-            AppLanguage.text("General"), AppLanguage.text("Gateways"), AppLanguage.text("Setup"),
-            AppLanguage.text("Apps & Tools"), AppLanguage.text("Passwords"), AppLanguage.text("Memory"), AppLanguage.text("Chat"),
-            AppLanguage.text("Voice & Audio"), AppLanguage.text("Developer"),
+            String(localized: "General"), String(localized: "Gateways"), String(localized: "Setup"),
+            String(localized: "Apps & Tools"), String(localized: "Passwords"), String(localized: "Memory"), String(localized: "Chat"),
+            String(localized: "Voice & Audio"), String(localized: "Developer"),
         ]
         #if HERMES_PUSH
-        titles.append(AppLanguage.text("Notifications"))
+        titles.append(String(localized: "Notifications"))
         #endif
         return titles
     }
@@ -195,7 +195,7 @@ private struct MacSetupPane: View {
 
     private var checkAgain: TryAgainAction? {
         guard let setup = app.currentWorkspace?.setup else { return nil }
-        return TryAgainAction(title: AppLanguage.text("Check Again"), isEnabled: setup.checkPhase.canCheck) {
+        return TryAgainAction(title: String(localized: "Check Again"), isEnabled: setup.checkPhase.canCheck) {
             Task { await setup.check() }
         }
     }
@@ -208,7 +208,6 @@ private struct GeneralPane: View {
 
     var body: some View {
         Form {
-            LanguageSettingsSection()
             Section {
                 Picker("Appearance", selection: $appearance) {
                     ForEach(AppearancePreference.allCases) { option in
@@ -221,7 +220,7 @@ private struct GeneralPane: View {
                 AboutVersionRow(version: Self.versionString)
                 Toggle(isOn: $updater.checksAutomatically) {
                     Text("Check for updates automatically")
-                    Text(updater.isAvailable ? AppLanguage.text("Updates with Sparkle.") : AppLanguage.text("This build doesn't update itself."))
+                    Text(updater.isAvailable ? String(localized: "Updates with Sparkle.") : String(localized: "This build doesn't update itself."))
                 }
                 .disabled(!updater.isAvailable)
                 Link(destination: URL(string: "https://github.com/vburojevic/hermes")!) {
@@ -405,7 +404,7 @@ private struct GatewayListRow: View {
     var body: some View {
         let status = workspace.map { ConnectionStatus($0) }
         let color = status?.color ?? Theme.placeholderText
-        let title = status?.title ?? AppLanguage.text("Not connected")
+        let title = status?.title ?? String(localized: "Not connected")
         // Bot Mode's sign-in was refused: that, after the address, until it's fixed
         // (`docs/setup.md` §4.1).
         let stopped = workspace?.botModeStopLine
@@ -443,7 +442,7 @@ private struct GatewayListRow: View {
     /// The address, and Bot Mode when the gateway has it on. The state is beside the dot.
     private var subtitle: String {
         var parts = [bot.displayAddress]
-        if bot.backend != nil { parts.append(AppLanguage.text("Bot Mode")) }
+        if bot.backend != nil { parts.append(String(localized: "Bot Mode")) }
         return parts.joined(separator: " · ")
     }
 }
