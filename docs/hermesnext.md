@@ -1,0 +1,41 @@
+# HermesNext
+
+Independent distribution of vburojevic/hermes. The upstream MIT license and attribution remain intact.
+The upstream-sync branch tracks untouched upstream source. main carries only our small independent additions.
+Initial upstream commit: 5cf0a5435c65b61ec4cea730e8edecd9eb77544b.
+
+## Development rules
+
+Read upstream AGENTS.md first. Do not import HermesBuild's message state machine, send guards,
+recovery center, queue locks, scroll engine, historical issues or release gates. Keep upstream chat,
+protocols, UI, tests and feature behavior intact. Add user-visible features only for concrete needs,
+after checking whether upstream already offers them. Prefer isolated changes and upstream fixes.
+Never run the studio's signed release pipeline or use its signing credentials.
+
+## iOS distribution
+
+GitHub Actions uses xcode-27, XcodeGen and an unsigned Release build for generic iOS devices.
+Scripts/prepare-hermesnext.py adjusts build settings only in the disposable checkout, not in
+committed upstream files. The app is HermesNext, bundle ID com.whale7.hermesnext, version 1.0
+(initial upstream marketing version), build 1 initially; all three extensions are retained.
+The CI artifact includes an IPA, checksum and source metadata. On main the release job publishes
+the same IPA from that run. Future builds use manual dispatch on main with a fresh build number;
+do not overwrite a published release. For build1, main promotes the already verified setup-branch artifact from run 47498011559
+without recompilation, after checking source differences and the pinned IPA checksum.
+
+The IPA is unsigned; re-signing is required. The app and all three extensions need compatible
+provisioning and shared App Group and Keychain access groups. Optionally set repository variable
+HERMES_SIGNING_TEAM to your own 10-character Apple team ID before building so the embedded
+Keychain group has the correct prefix. If the signer changes identifiers, the embedded
+HermesAppGroup and HermesKeychainGroup values must match the final signing entitlements.
+Do not use the upstream team's identity. Official APNs, associated domains, communication
+notifications, shared extension data, iCloud and Live Activities depend on the user's signing
+capabilities and have not been validated; iCloud plugin preference sync is disabled in our build.
+The upstream pairing URL scheme is intentionally unchanged for compatibility and may conflict
+if the official app is also installed. The original Mac update feed is disabled in the overlay.
+This workflow distributes iOS only. Test installation and credentials persistence on a device.
+
+Optional release notification: set repository Actions secret BARK_URL to your own Bark device
+endpoint (including device key); never put it in Git. If absent, skip notification.
+No automatic upstream merge is configured initially: fetch upstream, update upstream-sync
+without local changes, review a merge into main, build and test, then release a fresh build number.
