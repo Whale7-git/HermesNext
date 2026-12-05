@@ -1,32 +1,34 @@
 name: HermesNext iOS
 on:
   push:
-    branches: ['feature/1.0.2']
+    branches: [main]
+    paths:
+      - 'Scripts/hermesnext-release.json'
   workflow_dispatch:
     inputs:
       build_number:
         description: Unique build number (use a new number for each release)
         required: true
-        default: '2'
+        default: '3'
         type: string
       marketing_version:
         description: Marketing version (major.minor.patch)
         required: true
-        default: '1.0.2'
+        default: '1.0.3'
         type: string
 permissions:
   contents: read
 concurrency:
-  group: hermesnext-ios-${{ github.ref }}
+  group: hermesnext-ios-release
   cancel-in-progress: false
 jobs:
   build:
-    if: github.repository == 'Whale7-git/HermesNext'
+    if: github.repository == 'Whale7-git/HermesNext' && github.ref == 'refs/heads/main'
     runs-on: xcode-27
     timeout-minutes: 45
     env:
-      BUILD_NUMBER: ${{ inputs.build_number || '2' }}
-      MARKETING_VERSION: ${{ inputs.marketing_version || '1.0.2' }}
+      BUILD_NUMBER: ${{ inputs.build_number || '3' }}
+      MARKETING_VERSION: ${{ inputs.marketing_version || '1.0.3' }}
       HERMES_SIGNING_TEAM: ${{ vars.HERMES_SIGNING_TEAM }}
     steps:
       - uses: actions/checkout@v4
@@ -34,17 +36,39 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Toolchain
+        id: toolchain
         run: |
           set -euo pipefail
           xcodebuild -version
           xcodebuild -version | grep -E '^Xcode 27([.]|$)'
           command -v xcodegen || brew install xcodegen
           xcodegen --version
+          { xcodebuild -version; xcrun --sdk iphoneos --show-sdk-build-version; sw_vers; uname -m; xcodegen --version; } > "$RUNNER_TEMP/hermesnext-toolchain.txt"
+          echo "fingerprint=$(shasum -a 256 "$RUNNER_TEMP/hermesnext-toolchain.txt" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Verify release version
+        if: github.event_name == 'push'
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          release = json.loads(Path("Scripts/hermesnext-release.json").read_text())
+          assert str(release["build"]) == os.environ["BUILD_NUMBER"]
+          assert release["version"] == os.environ["MARKETING_VERSION"]
+          PY
       - name: Restore Swift package and binary dependency cache
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/hermesnext-packages
           key: hermesnext-spm-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift') }}
+      - name: Restore compiler CAS
+        id: cas
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/hermesnext-cas
+          key: hermesnext-wmo-cas-v1-${{ steps.toolchain.outputs.fingerprint }}-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            hermesnext-wmo-cas-v1-${{ steps.toolchain.outputs.fingerprint }}-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift') }}-
       - name: Check language catalog
         run: python3 Scripts/check-hermesnext-localization.py
       - name: Configure independent app
@@ -60,12 +84,32 @@ jobs:
       - name: Build iOS device app
         run: |
           set -euo pipefail
-          time xcodebuild -project Hermes.xcodeproj -scheme Hermes -configuration Release \
+          mkdir -p "$RUNNER_TEMP/hermesnext-cas"
+          start="$(date +%s)"
+          xcodebuild -showBuildTimingSummary -project Hermes.xcodeproj -scheme Hermes -configuration Release \
+            COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES \
+            "COMPILATION_CACHE_CAS_PATH=$RUNNER_TEMP/hermesnext-cas" \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/hermesnext-packages" -disableAutomaticPackageResolution \
             -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/hermesnext-build" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" PROVISIONING_PROFILE_SPECIFIER="" PROVISIONING_PROFILE="" \
-            COMPILER_INDEX_STORE_ENABLE=NO build
+            COMPILER_INDEX_STORE_ENABLE=NO build 2>&1 | tee "$RUNNER_TEMP/hermesnext-xcode.log"
+          echo "XCODE_SECONDS=$(( $(date +%s) - start ))" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Compiler cache diagnostics
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re
+          path = pathlib.Path(os.environ["RUNNER_TEMP"]) / "hermesnext-xcode.log"
+          if path.exists():
+              lines = path.read_text(errors="replace").splitlines()
+              counts = {word: sum(bool(re.search(r"note:\s*replay cache " + word + r"\b", line, re.I)) for line in lines) for word in ("hit", "miss")}
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+                  for word, count in counts.items():
+                      message = f"CAS replay {word} diagnostic lines: {count}"
+                      print(message)
+                      f.write(message + "\n")
+          PY
       - name: Package and validate IPA
         run: |
           set -euo pipefail
@@ -100,6 +144,13 @@ jobs:
           printf 'source=%s\nupstream=%s\nbuild=%s\nversion=%s\n' "$GITHUB_SHA" "$(git merge-base HEAD origin/upstream-sync)" "$BUILD_NUMBER" "$MARKETING_VERSION" > dist/source.txt
           xcodebuild -version >> dist/source.txt
           cat dist/SHA256SUMS
+      - name: Save compiler CAS
+        if: success() && steps.cas.outputs.cache-primary-key != '' && steps.cas.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/hermesnext-cas
+          key: ${{ steps.cas.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v4
         with:
           name: hermesnext-ios-${{ github.sha }}
@@ -107,21 +158,20 @@ jobs:
           if-no-files-found: error
   release:
     needs: build
-    if: needs.build.result == 'success' && github.repository == 'Whale7-git/HermesNext' && (github.ref == 'refs/heads/feature/1.0.2' || github.ref == 'refs/heads/main')
+    if: needs.build.result == 'success' && github.repository == 'Whale7-git/HermesNext' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      pull-requests: write
     env:
-      BUILD_NUMBER: ${{ inputs.build_number || '2' }}
-      MARKETING_VERSION: ${{ inputs.marketing_version || '1.0.2' }}
+      BUILD_NUMBER: ${{ inputs.build_number || '3' }}
+      MARKETING_VERSION: ${{ inputs.marketing_version || '1.0.3' }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: hermesnext-ios-${{ github.sha }}
           path: dist
-      - name: Verify candidate and merge its PR
+      - name: Verify candidate provenance and release availability
         id: promote
         run: |
           set -euo pipefail
@@ -135,27 +185,13 @@ jobs:
             exit 1
           fi
           target="$GITHUB_SHA"
-          if [ "$GITHUB_REF" != refs/heads/main ]; then
-            pr="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$GITHUB_REF_NAME" --base main --state open --json number,headRefOid --jq ".[] | select(.headRefOid == \"$GITHUB_SHA\") | .number")"
-            test -n "$pr"
-            main_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
-            status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$main_sha...$GITHUB_SHA" --jq .status)"
-            test "$status" = ahead
-            gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --merge --match-head-commit "$GITHUB_SHA"
-            target="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .merge_commit_sha)"
-            test -n "$target"
-            test "$target" != null
-            candidate_tree="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha)"
-            merged_tree="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$target" --jq .tree.sha)"
-            test "$candidate_tree" = "$merged_tree"
-          fi
           echo "target=$target" >> "$GITHUB_OUTPUT"
       - name: Publish same verified IPA
         env:
           TARGET_SHA: ${{ steps.promote.outputs.target }}
         run: |
           set -euo pipefail
-          printf 'HermesNext %s / build%s. Simplified Chinese interface, language selector and HermesBuild-inspired visual styling. Unsigned; re-signing required.\n\nTranslation coverage is incremental; untranslated or server-provided text remains unchanged. Real-device and extension signing capabilities are unverified.\n\n' "$MARKETING_VERSION" "$BUILD_NUMBER" > notes.md
+          printf 'HermesNext %s / build%s. Build infrastructure: cross-runner compiler CAS caching, preserving upstream Release optimization settings. Product behavior unchanged from build2. Unsigned; re-signing required.\n\nTranslation coverage is incremental; untranslated or server-provided text remains unchanged. Real-device and extension signing capabilities are unverified.\n\n' "$MARKETING_VERSION" "$BUILD_NUMBER" > notes.md
           cat dist/source.txt >> notes.md
           gh release create "build${BUILD_NUMBER}" dist/* --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" \
             --title "HermesNext ${MARKETING_VERSION} build${BUILD_NUMBER}" --notes-file notes.md
