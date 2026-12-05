@@ -1,0 +1,192 @@
+name: HermesNext Upstream Sync
+on:
+  schedule:
+    # Check upstream every 6 hours; zero macOS compilation is triggered by this workflow.
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Check upstream diff and overlay compatibility without pushing branches or opening a PR
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: hermesnext-upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'Whale7-git/HermesNext'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DRY_RUN: ${{ inputs.dry_run || false }}
+      UPSTREAM_REPO: https://github.com/vburojevic/hermes.git
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream and check for new commits
+        id: check
+        run: |
+          set -euo pipefail
+          git remote add upstream "$UPSTREAM_REPO" || git remote set-url upstream "$UPSTREAM_REPO"
+          git fetch --no-tags upstream main
+          git fetch --no-tags origin main upstream-sync
+
+          sync_sha="$(git rev-parse origin/upstream-sync)"
+          upstream_sha="$(git rev-parse upstream/main)"
+          main_sha="$(git rev-parse origin/main)"
+          short_sha="$(git rev-parse --short=7 upstream/main)"
+          ahead="$(git rev-list --count "${sync_sha}..${upstream_sha}")"
+
+          echo "sync_sha=${sync_sha}" >> "$GITHUB_OUTPUT"
+          echo "upstream_sha=${upstream_sha}" >> "$GITHUB_OUTPUT"
+          echo "main_sha=${main_sha}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${short_sha}" >> "$GITHUB_OUTPUT"
+          echo "ahead=${ahead}" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### HermesNext Upstream Sync Check"
+            echo "- \`origin/main\`: \`${main_sha}\`"
+            echo "- \`origin/upstream-sync\`: \`${sync_sha}\`"
+            echo "- \`upstream/main\` (\`vburojevic/hermes\`): \`${upstream_sha}\`"
+            echo "- New upstream commits: **${ahead}**"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$ahead" -eq 0 ]; then
+            echo "Upstream is up to date; no sync PR needed and no macOS build triggered." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if git diff --name-only "${sync_sha}..${upstream_sha}" | grep -q '^\.github/workflows/'; then
+            echo "touches_workflows=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "touches_workflows=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          git log --oneline --no-merges "${sync_sha}..${upstream_sha}" | head -n 30 > "$RUNNER_TEMP/upstream-commits.txt"
+          git diff --stat "${sync_sha}..${upstream_sha}" > "$RUNNER_TEMP/upstream-diffstat.txt"
+
+      - name: Test merge and overlay compatibility in disposable workspace
+        if: steps.check.outputs.ahead != '0'
+        id: compat
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          branch="sync/upstream-${{ steps.check.outputs.short_sha }}"
+          echo "branch=${branch}" >> "$GITHUB_OUTPUT"
+
+          git checkout -B "$branch" origin/main
+
+          if ! git merge --no-commit --no-ff "${{ steps.check.outputs.upstream_sha }}"; then
+            git diff --name-only --diff-filter=U > "$RUNNER_TEMP/conflicts.txt" || true
+            git merge --abort || true
+            {
+              echo ""
+              echo "#### Merge Conflict Detected"
+              echo "Automatic merge of \`upstream/main\` (\`${{ steps.check.outputs.short_sha }}\`) into \`main\` has conflicts:"
+              echo '```'
+              cat "$RUNNER_TEMP/conflicts.txt"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Upstream merge conflict detected; manual resolution required."
+            exit 1
+          fi
+
+          git commit -m "Sync: merge upstream vburojevic/hermes @ ${{ steps.check.outputs.short_sha }}"
+
+          # Copy to a disposable directory to dry-run prepare + overlay scripts without dirtying git.
+          work="$RUNNER_TEMP/compat-work"
+          rm -rf "$work"
+          mkdir -p "$work"
+          git archive HEAD | tar -x -C "$work"
+
+          python3 "$work/Scripts/check-hermesnext-localization.py"
+          python3 "$work/Scripts/test-hermesnext-customizations.py"
+          python3 "$work/Scripts/prepare-hermesnext.py" > "$RUNNER_TEMP/prepare.log" 2>&1
+          python3 "$work/Scripts/apply-hermesnext-customizations.py" --report "$RUNNER_TEMP/overlay-report.json" > "$RUNNER_TEMP/overlay.log" 2>&1
+
+          grep '^::warning::' "$RUNNER_TEMP/overlay.log" > "$RUNNER_TEMP/overlay-warnings.txt" || true
+          if [ -s "$RUNNER_TEMP/overlay-warnings.txt" ]; then
+            echo "overlay_warnings=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "overlay_warnings=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          {
+            echo ""
+            echo "#### Overlay Compatibility Dry-Run (Ubuntu, no macOS build)"
+            echo '```json'
+            cat "$RUNNER_TEMP/overlay-report.json"
+            echo '```'
+            if [ -s "$RUNNER_TEMP/overlay-warnings.txt" ]; then
+              echo "#### Overlay Warnings"
+              echo '```'
+              cat "$RUNNER_TEMP/overlay-warnings.txt"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Push upstream-sync mirror and open sync PR
+        if: steps.check.outputs.ahead != '0' && env.DRY_RUN != 'true'
+        run: |
+          set -euo pipefail
+          branch="${{ steps.compat.outputs.branch }}"
+          upstream_sha="${{ steps.check.outputs.upstream_sha }}"
+          short_sha="${{ steps.check.outputs.short_sha }}"
+
+          if [ "${{ steps.check.outputs.touches_workflows }}" = "true" ]; then
+            echo "::warning::Upstream commits modify .github/workflows/; default GITHUB_TOKEN may lack workflows write permission to push."
+          fi
+
+          # Update pure upstream-sync mirror first (fast-forward only).
+          git push origin "${upstream_sha}:refs/heads/upstream-sync"
+          git push --force-with-lease origin "HEAD:refs/heads/${branch}"
+
+          {
+            echo "## Upstream Sync: \`vburojevic/hermes\` → \`${short_sha}\`"
+            echo ""
+            echo "- Previous \`upstream-sync\`: \`${{ steps.check.outputs.sync_sha }}\`"
+            echo "- New \`upstream/main\`: \`${upstream_sha}\` (${{ steps.check.outputs.ahead }} new commit(s))"
+            echo "- Note: Does **not** modify \`Scripts/hermesnext-release.json\` and does **not** auto-merge or trigger an IPA release."
+            echo ""
+            echo "### Overlay Compatibility Check"
+            echo '```json'
+            cat "$RUNNER_TEMP/overlay-report.json"
+            echo '```'
+            if [ -s "$RUNNER_TEMP/overlay-warnings.txt" ]; then
+              echo "### Overlay Warnings (Action Needed)"
+              echo '```'
+              cat "$RUNNER_TEMP/overlay-warnings.txt"
+              echo '```'
+            fi
+            echo "### Upstream Commits (up to 30)"
+            echo '```'
+            cat "$RUNNER_TEMP/upstream-commits.txt"
+            echo '```'
+          } > "$RUNNER_TEMP/pr-body.md"
+
+          existing="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$existing" ]; then
+            gh pr edit "$existing" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/pr-body.md"
+            echo "Updated existing sync PR #${existing}."
+          else
+            if ! gh pr create --repo "$GITHUB_REPOSITORY" \
+              --base main \
+              --head "$branch" \
+              --title "Sync: upstream vburojevic/hermes @ ${short_sha}" \
+              --body-file "$RUNNER_TEMP/pr-body.md"; then
+              echo "::error::Failed to create PR. Ensure Settings -> Actions -> General -> 'Allow GitHub Actions to create and approve pull requests' is enabled."
+              exit 1
+            fi
+          fi
