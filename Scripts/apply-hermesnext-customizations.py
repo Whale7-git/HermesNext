@@ -30,12 +30,17 @@ def apply_theme(root):
         warning("theme source missing; keeping upstream theme")
         return False
     text = target.read_text()
-    if any(text.count(item["expected"]) != 1 for item in tokens):
+    lines = text.splitlines(keepends=True)
+    expected = {item["expected"]: item["replacement"] for item in tokens}
+    counts = {key: sum(line.rstrip("\r\n") == key for line in lines) for key in expected}
+    if any(count != 1 for count in counts.values()):
         warning("theme token changed; keeping complete upstream theme")
         return False
-    for item in tokens:
-        text = text.replace(item["expected"], item["replacement"], 1)
-    target.write_text(text)
+    result = []
+    for line in lines:
+        body = line.rstrip("\r\n")
+        result.append(expected.get(body, body) + line[len(body):])
+    target.write_text("".join(result))
     return True
 
 def apply_catalog(root):
