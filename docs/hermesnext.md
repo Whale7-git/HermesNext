@@ -39,3 +39,7 @@ Optional release notification: set repository Actions secret BARK_URL to your ow
 endpoint (including device key); never put it in Git. If absent, skip notification.
 No automatic upstream merge is configured initially: fetch upstream, update upstream-sync
 without local changes, review a merge into main, build and test, then release a fresh build number.
+
+## 1.0.2 (build2)
+
+Device-local language preference (system, Simplified Chinese, English) is available in Settings and before gateway setup. The App String Catalog covers common UI vocabulary; untranslated text, dynamic strings and server content may remain English. The fork theme uses the HermesBuild color and size reference while preserving upstream navigation, chat and access-control logic. Check Chinese/English switching, appearance, credentials, active chat and accessibility on a real device; no real-device validation yet. CI caches resolved Swift packages and separates dependency resolution from compilation. The version branch builds a single candidate; only a successful run may merge its matching PR and publish the verified artifact. No upstream business-state code is imported.

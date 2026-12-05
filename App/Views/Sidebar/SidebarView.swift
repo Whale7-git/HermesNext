@@ -69,7 +69,7 @@ struct SidebarView: View {
     }
 
     private var searchPrompt: String {
-        botRoster == nil ? String(localized: "Search chats") : String(localized: "Search Bots")
+        botRoster == nil ? AppLanguage.text("Search chats") : AppLanguage.text("Search Bots")
     }
 
     var body: some View {
@@ -504,7 +504,7 @@ struct SidebarView: View {
             case .online:
                 SidebarState(
                     symbol: "bubble.left.and.bubble.right",
-                    title: String(localized: "No chats yet"),
+                    title: AppLanguage.text("No chats yet"),
                     message: String(localized: "Your conversations with \(workspace.bot.name) appear here, including ones from Telegram, Discord and the CLI.")
                 )
             case .connecting, .idle:
@@ -514,7 +514,7 @@ struct SidebarView: View {
                     symbol: "wifi.slash",
                     title: String(localized: "Can't reach \(workspace.bot.name)"),
                     message: error.errorDescription,
-                    actionTitle: String(localized: "Retry")
+                    actionTitle: AppLanguage.text("Retry")
                 ) {
                     Task { await workspace.connect() }
                 }
@@ -527,14 +527,14 @@ struct SidebarView: View {
         switch roster.state {
         case .connecting, .idle:
             if !roster.hasLoaded {
-                SidebarState(isLoading: true, title: String(localized: "Connecting to your Bots…"))
+                SidebarState(isLoading: true, title: AppLanguage.text("Connecting to your Bots…"))
             }
         case .signInRequired(let message):
             SidebarState(
                 symbol: "person.badge.key",
-                title: String(localized: "Sign in to see your Bots"),
+                title: AppLanguage.text("Sign in to see your Bots"),
                 message: message,
-                actionTitle: String(localized: "Sign In…")
+                actionTitle: AppLanguage.text("Sign In…")
             ) {
                 router?.sheet = .editGateway(workspace.bot)
             }
@@ -546,9 +546,9 @@ struct SidebarView: View {
             let refusal = workspace.accessRefusal
             SidebarState(
                 symbol: "wifi.slash",
-                title: String(localized: "Bots are offline"),
+                title: AppLanguage.text("Bots are offline"),
                 message: reason.isEmpty ? String(localized: "Check that hermes serve is running on \(workspace.bot.name), then try again.") : reason,
-                actionTitle: refusal == nil ? String(localized: "Retry") : refusal?.isSignIn == true ? String(localized: "Sign In…") : String(localized: "Access")
+                actionTitle: refusal == nil ? AppLanguage.text("Retry") : refusal?.isSignIn == true ? AppLanguage.text("Sign In…") : AppLanguage.text("Access")
             ) {
                 if refusal == nil {
                     Task { await roster.reconnectNow() }
@@ -562,9 +562,9 @@ struct SidebarView: View {
             if roster.hasLiveList, roster.profiles.isEmpty {
                 SidebarState(
                     symbol: "face.smiling",
-                    title: String(localized: "No Bots yet"),
-                    message: String(localized: "Create one to give it a name, a face and its own chat."),
-                    actionTitle: String(localized: "New Bot")
+                    title: AppLanguage.text("No Bots yet"),
+                    message: AppLanguage.text("Create one to give it a name, a face and its own chat."),
+                    actionTitle: AppLanguage.text("New Bot")
                 ) {
                     roster.isCreatingBot = true
                 }
@@ -658,10 +658,10 @@ struct BotSwitcher: View {
     private var statusLine: String {
         switch workspace.connection {
         case .online where workspace.isBusy: String(localized: "Connected · \(workspace.bot.name) is busy, replies are slow")
-        case .online(let version): version.map { String(localized: "Connected to Hermes \($0)") } ?? String(localized: "Connected")
+        case .online(let version): version.map { String(localized: "Connected to Hermes \($0)") } ?? AppLanguage.text("Connected")
         case .connecting where workspace.isBusy: String(localized: "Waiting for \(workspace.bot.name), it's busy…")
-        case .connecting, .idle: String(localized: "Connecting…")
-        case .failed: String(localized: "Offline")
+        case .connecting, .idle: AppLanguage.text("Connecting…")
+        case .failed: AppLanguage.text("Offline")
         }
     }
 
@@ -735,9 +735,9 @@ struct GatewayMenuContent: View {
     private func subtitle(for bot: BotConfiguration) -> String {
         guard bot.id == workspace.id else { return bot.displayAddress }
         let state: String = switch workspace.connection {
-        case .online: String(localized: "Connected")
-        case .connecting, .idle: String(localized: "Connecting…")
-        case .failed: String(localized: "Offline")
+        case .online: AppLanguage.text("Connected")
+        case .connecting, .idle: AppLanguage.text("Connecting…")
+        case .failed: AppLanguage.text("Offline")
         }
         return bot.backend == nil ? state : String(localized: "\(state) · Bot Mode")
     }
@@ -898,7 +898,7 @@ private struct GatewayMenuHint: UIViewControllerRepresentable {
                 #endif
                 return
             }
-            button.accessibilityHint = String(localized: "Switches gateways, or adds or pairs one.")
+            button.accessibilityHint = AppLanguage.text("Switches gateways, or adds or pairs one.")
         }
     }
 }
@@ -1072,17 +1072,17 @@ struct ConnectionStatus {
         switch workspace.connection {
         case .online where workspace.isBusy:
             // Its Mac is overloaded: everything still works, only slowly.
-            self.init(color: Theme.warning, line: String(localized: "Connected · busy, replies are slow"),
-                      title: String(localized: "Busy"), detail: String(localized: "replies are slow"))
+            self.init(color: Theme.warning, line: AppLanguage.text("Connected · busy, replies are slow"),
+                      title: AppLanguage.text("Busy"), detail: String(localized: "replies are slow"))
         case .online(let version):
             self.init(online: version)
         case .connecting where workspace.isBusy:
             self.init(color: Theme.warning, line: String(localized: "Waiting for a busy Mac…"),
-                      title: String(localized: "Waiting…"), detail: String(localized: "its Mac is busy"))
+                      title: AppLanguage.text("Waiting…"), detail: String(localized: "its Mac is busy"))
         case .connecting, .idle:
-            self.init(color: Theme.warning, line: String(localized: "Connecting…"), title: String(localized: "Connecting…"))
+            self.init(color: Theme.warning, line: AppLanguage.text("Connecting…"), title: AppLanguage.text("Connecting…"))
         case .failed:
-            self.init(color: Theme.danger, line: String(localized: "Offline"), title: String(localized: "Offline"))
+            self.init(color: Theme.danger, line: AppLanguage.text("Offline"), title: AppLanguage.text("Offline"))
         }
     }
 
@@ -1090,29 +1090,29 @@ struct ConnectionStatus {
         switch roster.state {
         case .online where roster.isBusy:
             self.init(color: Theme.warning, line: String(localized: "\(botName) is busy · Bots are slow"),
-                      title: String(localized: "Busy"), detail: String(localized: "Bots are slow"))
+                      title: AppLanguage.text("Busy"), detail: String(localized: "Bots are slow"))
         case .online(let version):
             self.init(online: version)
         case .connecting, .idle:
             if roster.isBusy {
                 self.init(color: Theme.warning, line: String(localized: "\(botName) is busy · Bots will catch up"),
-                          title: String(localized: "Busy"), detail: String(localized: "Bots will catch up"))
+                          title: AppLanguage.text("Busy"), detail: String(localized: "Bots will catch up"))
             } else {
-                let title = roster.hasLoaded ? String(localized: "Reconnecting…") : String(localized: "Connecting…")
+                let title = roster.hasLoaded ? AppLanguage.text("Reconnecting…") : AppLanguage.text("Connecting…")
                 self.init(color: Theme.warning, line: title, title: title)
             }
         case .signInRequired:
-            self.init(color: Theme.warning, line: String(localized: "Sign-in needed"), title: String(localized: "Sign-in needed"))
+            self.init(color: Theme.warning, line: AppLanguage.text("Sign-in needed"), title: AppLanguage.text("Sign-in needed"))
         case .failed:
-            self.init(color: Theme.danger, line: String(localized: "Bots offline · chats still work"),
-                      title: String(localized: "Bots offline"), detail: String(localized: "chats still work"))
+            self.init(color: Theme.danger, line: AppLanguage.text("Bots offline · chats still work"),
+                      title: AppLanguage.text("Bots offline"), detail: AppLanguage.text("chats still work"))
         }
     }
 
     private init(online version: String?) {
         self.init(color: Theme.success,
-                  line: version.map { String(localized: "Connected · Hermes \($0)") } ?? String(localized: "Connected"),
-                  title: String(localized: "Connected"),
+                  line: version.map { String(localized: "Connected · Hermes \($0)") } ?? AppLanguage.text("Connected"),
+                  title: AppLanguage.text("Connected"),
                   detail: version.map { String(localized: "Hermes \($0)") })
     }
 }
@@ -1120,7 +1120,7 @@ struct ConnectionStatus {
 /// The search field at the top of the sidebar (iPad, Mac).
 struct SearchField: View {
     @Binding var text: String
-    var prompt = String(localized: "Search chats")
+    var prompt = AppLanguage.text("Search chats")
     /// Bumped to put the field in focus (⌥⌘F, Show All Results).
     var focusRequest = 0
 

@@ -95,7 +95,7 @@ struct ModelPickerView: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(provider.name).foregroundStyle(Theme.primaryText)
-                Text(provider.warning ?? String(localized: "No key on \(workspace.bot.name)"))
+                Text(provider.warning ?? AppLanguage.format("No key on %@", workspace.bot.name))
                     .font(.caption)
                     .foregroundStyle(Theme.secondaryText)
             }
@@ -126,7 +126,7 @@ struct ModelPickerView: View {
             .padding(8)
             ScrollView {
                 VStack(spacing: 2) {
-                    macRow(title: String(localized: "Gateway default"), subtitle: workspace.defaultModelName, isSelected: conversation.model == nil) {
+                    macRow(title: AppLanguage.text("Gateway default"), subtitle: workspace.defaultModelName, isSelected: conversation.model == nil) {
                         select(nil)
                     }
                     ForEach(providers) { provider in
@@ -136,7 +136,7 @@ struct ModelPickerView: View {
                             ForEach(models, id: \.self) { model in
                                 macRow(
                                     title: ModelNames.display(model),
-                                    subtitle: [provider.name, provider.isCurrent && model == workspace.modelOptions?.model ? String(localized: "Default") : nil, provider.pricing?[model].flatMap(shortPrice)].compactMap { $0 }.joined(separator: " · "),
+                                    subtitle: [provider.name, provider.isCurrent && model == workspace.modelOptions?.model ? AppLanguage.text("Default") : nil, provider.pricing?[model].flatMap(shortPrice)].compactMap { $0 }.joined(separator: " · "),
                                     isSelected: conversation.model == ModelSelection(provider: provider.slug, model: model),
                                     isDisabled: provider.isUnavailable(model)
                                 ) {
@@ -179,7 +179,7 @@ struct ModelPickerView: View {
             }
             Divider()
             HStack {
-                Text(providers.isEmpty ? String(localized: "No other models on this gateway") : String(localized: "\(providers.reduce(0) { $0 + $1.models.count }) models"))
+                Text(providers.isEmpty ? AppLanguage.text("No other models on this gateway") : String(localized: "\(providers.reduce(0) { $0 + $1.models.count }) models"))
                     .font(.caption)
                     .foregroundStyle(Theme.secondaryText)
                 Spacer()
@@ -233,7 +233,7 @@ struct ModelPickerView: View {
     }
 
     private func shortPrice(_ pricing: ModelProvider.Pricing) -> String? {
-        if pricing.free == true { return String(localized: "Free") }
+        if pricing.free == true { return AppLanguage.text("Free") }
         guard let input = pricing.input, let output = pricing.output else { return nil }
         return "\(input) / \(output)"
     }
@@ -244,7 +244,7 @@ struct ModelPickerView: View {
             List {
                 Section {
                     row(
-                        title: String(localized: "Gateway default"),
+                        title: AppLanguage.text("Gateway default"),
                         subtitle: workspace.defaultModelName,
                         isSelected: conversation.model == nil
                     ) {
@@ -379,7 +379,7 @@ struct ModelPickerView: View {
     }
 
     private func priceLabel(_ pricing: ModelProvider.Pricing) -> String? {
-        if pricing.free == true { return String(localized: "Free") }
+        if pricing.free == true { return AppLanguage.text("Free") }
         guard let input = pricing.input, let output = pricing.output else { return nil }
         return String(localized: "\(input) in · \(output) out per 1M")
     }

@@ -8,13 +8,13 @@ nonisolated enum Theme {
     // names the views use.
 
     /// The app canvas: pure white or pure black, like ink on paper.
-    static let canvas = Palette.canvas
+    static let canvas = Color(light: Color(.sRGB, red: 1.00000, green: 1.00000, blue: 1.00000), dark: Color(.sRGB, red: 0.08235, green: 0.08627, blue: 0.09412), increasedContrastLight: Color(.sRGB, red: 1.00000, green: 1.00000, blue: 1.00000), increasedContrastDark: Color(.sRGB, red: 0.00000, green: 0.00000, blue: 0.00000))
     /// The sidebar's background, a half-step off the canvas.
-    static let sidebar = Palette.sidebar
+    static let sidebar = Color(light: Color(.sRGB, red: 0.94118, green: 0.94510, blue: 0.94902), dark: Color(.sRGB, red: 0.12549, green: 0.13333, blue: 0.14902), increasedContrastLight: Color(.sRGB, red: 1.00000, green: 1.00000, blue: 1.00000), increasedContrastDark: Color(.sRGB, red: 0.08235, green: 0.08627, blue: 0.09412))
     /// User bubbles, code blocks, chips, cards in the transcript.
-    static let surface = Palette.surface
+    static let surface = Color(light: Color(.sRGB, red: 0.94902, green: 0.94902, blue: 0.94902), dark: Color(.sRGB, red: 0.18824, green: 0.19216, blue: 0.20392), increasedContrastLight: Color(.sRGB, red: 0.89804, green: 0.89804, blue: 0.89804), increasedContrastDark: Color(.sRGB, red: 0.21176, green: 0.22353, blue: 0.24706))
     /// Pressed rows and nested surfaces.
-    static let surfaceRaised = Palette.surfaceRaised
+    static let surfaceRaised = Color(light: Color(.sRGB, red: 0.94118, green: 0.94510, blue: 0.94902), dark: Color(.sRGB, red: 0.16078, green: 0.17255, blue: 0.19216), increasedContrastLight: Color(.sRGB, red: 0.89020, green: 0.89804, blue: 0.90980), increasedContrastDark: Color(.sRGB, red: 0.21176, green: 0.22353, blue: 0.24706))
     /// A selected sidebar row: a quiet wash that reads on the vibrant Mac and iPad sidebars (the
     /// design's surface-raised over the sidebar). Increase Contrast deepens it, but in Dark Mode
     /// only so far that a status line in the row (warning orange) keeps 4.5:1 on the Mac's
@@ -36,7 +36,7 @@ nonisolated enum Theme {
         light: Color(.sRGB, red: 0.431, green: 0.431, blue: 0.451), dark: Color(.sRGB, red: 0.227, green: 0.227, blue: 0.235),
         increasedContrastLight: Color(.sRGB, red: 0.333, green: 0.333, blue: 0.345), increasedContrastDark: Color(.sRGB, red: 0.18, green: 0.18, blue: 0.188)
     )
-    static let hairline = Palette.hairline
+    static let hairline = Color(light: Color(.sRGB, red: 0.89020, green: 0.89804, blue: 0.90980), dark: Color(.sRGB, red: 0.21176, green: 0.22353, blue: 0.24706), increasedContrastLight: Color(.sRGB, red: 0.55686, green: 0.55686, blue: 0.57647), increasedContrastDark: Color(.sRGB, red: 0.55686, green: 0.55686, blue: 0.57647))
     static let separator = Palette.separator
     static let primaryText = Palette.textPrimary
     // Both greys clear WCAG AA (4.5:1) on every surface, light and dark, and keep their order:
@@ -47,20 +47,20 @@ nonisolated enum Theme {
     static let placeholderText = Palette.textPlaceholder
     /// The monochrome action colour: the one primary action in a group. Not the app's accent;
     /// links and selection stay system blue.
-    static let ink = Palette.ink
-    static let inkForeground = Palette.onInk
+    static let ink = Color(light: Color(.sRGB, red: 0.12549, green: 0.16863, blue: 0.22353), dark: Color(.sRGB, red: 0.90980, green: 0.93333, blue: 0.96471), increasedContrastLight: Color(.sRGB, red: 0.00000, green: 0.00000, blue: 0.00000), increasedContrastDark: Color(.sRGB, red: 1.00000, green: 1.00000, blue: 1.00000))
+    static let inkForeground = Color(light: Color(.sRGB, red: 1.00000, green: 1.00000, blue: 1.00000), dark: Color(.sRGB, red: 0.09412, green: 0.12941, blue: 0.17647), increasedContrastLight: Color(.sRGB, red: 1.00000, green: 1.00000, blue: 1.00000), increasedContrastDark: Color(.sRGB, red: 0.00000, green: 0.00000, blue: 0.00000))
     static let inkForegroundSecondary = Palette.onInkSecondary
     static let success = Palette.success
     /// A switch that's on: the system green, brighter than `success`, which is for text.
     static let switchOn = Palette.switchOn
     static let warning = Palette.warning
     static let danger = Palette.danger
-    static let link = Palette.link
-    static let controlFill = Palette.controlFill
-    static let groupedBackground = Palette.groupedBackground
-    static let groupedCell = Palette.groupedCell
-    static let sheetBackground = Palette.sheetBackground
-    static let sheetCell = Palette.sheetCell
+    static let link = Color(light: Color(.sRGB, red: 0.09020, green: 0.40392, blue: 0.80784), dark: Color(.sRGB, red: 0.52157, green: 0.72157, blue: 1.00000), increasedContrastLight: Color(.sRGB, red: 0.00000, green: 0.30196, blue: 0.66667), increasedContrastDark: Color(.sRGB, red: 0.65882, green: 0.80000, blue: 1.00000))
+    static let controlFill = Color(light: Color(.sRGB, red: 0.94118, green: 0.94510, blue: 0.94902), dark: Color(.sRGB, red: 0.16078, green: 0.17255, blue: 0.19216), increasedContrastLight: Color(.sRGB, red: 0.89020, green: 0.89804, blue: 0.90980), increasedContrastDark: Color(.sRGB, red: 0.21176, green: 0.22353, blue: 0.24706))
+    static let groupedBackground = Color(light: Color(.sRGB, red: 0.94118, green: 0.94510, blue: 0.94902), dark: Color(.sRGB, red: 0.08235, green: 0.08627, blue: 0.09412), increasedContrastLight: Color(.sRGB, red: 1.00000, green: 1.00000, blue: 1.00000), increasedContrastDark: Color(.sRGB, red: 0.00000, green: 0.00000, blue: 0.00000))
+    static let groupedCell = Color(light: Color(.sRGB, red: 1.00000, green: 1.00000, blue: 1.00000), dark: Color(.sRGB, red: 0.12549, green: 0.13333, blue: 0.14902), increasedContrastLight: Color(.sRGB, red: 1.00000, green: 1.00000, blue: 1.00000), increasedContrastDark: Color(.sRGB, red: 0.08235, green: 0.08627, blue: 0.09412))
+    static let sheetBackground = Color(light: Color(.sRGB, red: 0.94118, green: 0.94510, blue: 0.94902), dark: Color(.sRGB, red: 0.08235, green: 0.08627, blue: 0.09412), increasedContrastLight: Color(.sRGB, red: 1.00000, green: 1.00000, blue: 1.00000), increasedContrastDark: Color(.sRGB, red: 0.00000, green: 0.00000, blue: 0.00000))
+    static let sheetCell = Color(light: Color(.sRGB, red: 1.00000, green: 1.00000, blue: 1.00000), dark: Color(.sRGB, red: 0.12549, green: 0.13333, blue: 0.14902), increasedContrastLight: Color(.sRGB, red: 1.00000, green: 1.00000, blue: 1.00000), increasedContrastDark: Color(.sRGB, red: 0.08235, green: 0.08627, blue: 0.09412))
     static let scrim = Palette.scrim
     static let shadow = Palette.shadow
     static let thinkingShimmer = Palette.thinkingShimmer
@@ -138,8 +138,8 @@ nonisolated enum Theme {
 
     enum Radius {
         static let bubble: CGFloat = 22
-        static let composer: CGFloat = 28
-        static let card: CGFloat = 18
+        static let composer: CGFloat = 27
+        static let card: CGFloat = 16
         static let code: CGFloat = 14
         static let row: CGFloat = 12
     }

@@ -176,15 +176,15 @@ struct QueueTray: View {
             case .chatLimit?: return String(localized: "sends when a chat finishes")
             default: break
             }
-            return conversation.isBotChat ? String(localized: "sends when \(conversation.askerName) is free") : String(localized: "sends when this chat is free")
+            return conversation.isBotChat ? String(localized: "sends when \(conversation.askerName) is free") : AppLanguage.text("sends when this chat is free")
         case .gatewayTurn:
             return String(localized: "sends when the gateway's turn ends")
         case .reply:
-            return String(localized: "sends when this reply is done")
+            return AppLanguage.text("sends when this reply is done")
         case .gatewayAway:
             return String(localized: "sends when \(conversation.gatewayName) is back")
         case .yourSend:
-            return String(localized: "waits for you to send")
+            return AppLanguage.text("waits for you to send")
         case .sendSendsFirst:
             return String(localized: "Send sends the first")
         }
@@ -304,7 +304,7 @@ private struct QueueRow: View {
 
     private var note: String? { item.note?.line(gateway: conversation.gatewayName) }
     private var heldLabel: String {
-        item.note == .mayHaveArrived ? String(localized: "Maybe sent") : String(localized: "Not sent")
+        item.note == .mayHaveArrived ? AppLanguage.text("Maybe sent") : AppLanguage.text("Not sent")
     }
 
     /// The quotes it goes with, in the order they were picked.
