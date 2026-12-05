@@ -1,0 +1,113 @@
+name: HermesNext incremental CI benchmark v2
+on:
+  push:
+    branches: [perf/ci-incremental-v2]
+    paths:
+      - '.github/workflows/benchmark-incremental-v2.yml'
+      - 'Scripts/benchmark-incremental-v2.sh'
+permissions:
+  contents: read
+concurrency:
+  group: hermesnext-incremental-benchmark-v2
+  cancel-in-progress: false
+jobs:
+  seed:
+    name: seed / ${{ matrix.mode }}
+    runs-on: xcode-27
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [wmo, singlefile]
+    env:
+      HERMES_SIGNING_TEAM: ${{ vars.HERMES_SIGNING_TEAM }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fingerprint exact toolchain
+        id: tool
+        run: |
+          set -euo pipefail
+          xcodebuild -version | grep -E '^Xcode 27([.]|$)'
+          command -v xcodegen || brew install xcodegen
+          { xcodebuild -version; xcrun --sdk iphoneos --show-sdk-build-version; sw_vers; uname -m; xcodegen --version; } | tee "$RUNNER_TEMP/toolchain.txt"
+          echo "fingerprint=$(shasum -a 256 "$RUNNER_TEMP/toolchain.txt" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          bash -n Scripts/benchmark-incremental-v2.sh
+      - name: Seed current build4 overlay and validate
+        run: bash Scripts/benchmark-incremental-v2.sh "${{ matrix.mode }}" seed cas
+      - uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ runner.temp }}/hermesnext-cas
+            ${{ runner.temp }}/hermesnext-packages
+          key: hermesnext-v2-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.mode }}-${{ steps.tool.outputs.fingerprint }}-${{ github.sha }}-cas
+      - uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/hermesnext-build
+          key: hermesnext-v2-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.mode }}-${{ steps.tool.outputs.fingerprint }}-${{ github.sha }}-dd
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v2-${{ matrix.mode }}-${{ matrix.phase || 'seed' }}-${{ matrix.state || 'cas' }}
+          path: benchmark-v2-out/
+          if-no-files-found: warn
+          retention-days: 14
+  replay:
+    name: ${{ matrix.phase }} / ${{ matrix.mode }} / ${{ matrix.state }}
+    needs: seed
+    if: always() && !cancelled()
+    runs-on: xcode-27
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - {mode: wmo, phase: version, state: cas}
+          - {mode: wmo, phase: resource, state: cas}
+          - {mode: wmo, phase: leaf, state: cas}
+          - {mode: wmo, phase: shared, state: cas}
+          - {mode: wmo, phase: leaf, state: dd}
+          - {mode: singlefile, phase: leaf, state: cas}
+          - {mode: singlefile, phase: version, state: dd}
+          - {mode: singlefile, phase: resource, state: dd}
+          - {mode: singlefile, phase: leaf, state: dd}
+          - {mode: singlefile, phase: shared, state: dd}
+    env:
+      HERMES_SIGNING_TEAM: ${{ vars.HERMES_SIGNING_TEAM }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fingerprint exact toolchain
+        id: tool
+        run: |
+          set -euo pipefail
+          xcodebuild -version | grep -E '^Xcode 27([.]|$)'
+          command -v xcodegen || brew install xcodegen
+          { xcodebuild -version; xcrun --sdk iphoneos --show-sdk-build-version; sw_vers; uname -m; xcodegen --version; } | tee "$RUNNER_TEMP/toolchain.txt"
+          echo "fingerprint=$(shasum -a 256 "$RUNNER_TEMP/toolchain.txt" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          bash -n Scripts/benchmark-incremental-v2.sh
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ runner.temp }}/hermesnext-cas
+            ${{ runner.temp }}/hermesnext-packages
+          key: hermesnext-v2-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.mode }}-${{ steps.tool.outputs.fingerprint }}-${{ github.sha }}-cas
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        if: matrix.state == 'dd'
+        with:
+          path: ${{ runner.temp }}/hermesnext-build
+          key: hermesnext-v2-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.mode }}-${{ steps.tool.outputs.fingerprint }}-${{ github.sha }}-dd
+          fail-on-cache-miss: true
+      - name: Fresh runner build and verify changes
+        run: bash Scripts/benchmark-incremental-v2.sh "${{ matrix.mode }}" "${{ matrix.phase }}" "${{ matrix.state }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v2-${{ matrix.mode }}-${{ matrix.phase || 'seed' }}-${{ matrix.state || 'cas' }}
+          path: benchmark-v2-out/
+          if-no-files-found: warn
+          retention-days: 14
