@@ -225,10 +225,10 @@ struct ChatScreen: View {
             isPresented: Binding(get: { conversation.modelConfirmation != nil }, set: { if !$0 { conversation.modelConfirmation = nil } }),
             presenting: conversation.modelConfirmation
         ) { confirmation in
-            Button(String(localized: "Switch")) { conversation.confirmModel(confirmation) }
-            Button(String(localized: "Keep Current Model"), role: .cancel) {}
+            Button(AppLanguage.text("Switch")) { conversation.confirmModel(confirmation) }
+            Button(AppLanguage.text("Keep Current Model"), role: .cancel) {}
         } message: { confirmation in
-            Text(confirmation.message.isEmpty ? String(localized: "Hermes asks before switching to this model.") : confirmation.message)
+            Text(confirmation.message.isEmpty ? AppLanguage.text("Hermes asks before switching to this model.") : confirmation.message)
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { screenSize = $0 }
         // Steer from the inspector: the chat's composer takes the note.
@@ -501,9 +501,9 @@ struct ChatScreen: View {
         case .failed(let error) where conversation.isEmpty:
             StateMessage(
                 symbol: "exclamationmark.bubble",
-                title: String(localized: "Couldn't load this chat"),
+                title: AppLanguage.text("Couldn't load this chat"),
                 message: error.errorDescription,
-                actionTitle: String(localized: "Try Again"),
+                actionTitle: AppLanguage.text("Try Again"),
                 action: conversation.reload
             )
         default:
@@ -951,7 +951,7 @@ private struct ChatSkeleton: View {
         .opacity(shows ? 1 : 0)
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(localized: "Loading the chat"))
+        .accessibilityLabel(AppLanguage.text("Loading the chat"))
         // Gone as the chat fades in (`TranscriptView`'s `settled`): one crossfade, no blank frame.
         .transition(.opacity.animation(.easeOut(duration: 0.2)))
         .task {

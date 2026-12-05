@@ -193,7 +193,7 @@ private struct ClarifyCard: View {
 
     private var title: String {
         if isSteps { return String(localized: "Question \(step + 1) of \(questions.count)") }
-        return question.multiSelect ? String(localized: "Pick what to include") : String(localized: "\(conversation.askerName) has a question")
+        return question.multiSelect ? AppLanguage.text("Pick what to include") : String(localized: "\(conversation.askerName) has a question")
     }
 
     private var progress: some View {
@@ -212,18 +212,18 @@ private struct ClarifyCard: View {
         if question.multiSelect {
             let count = picked[question.id, default: []].count
             CardFooter(
-                secondary: isSteps && step > 0 ? String(localized: "Back") : String(localized: "Skip"),
+                secondary: isSteps && step > 0 ? AppLanguage.text("Back") : AppLanguage.text("Skip"),
                 onSecondary: { isSteps && step > 0 ? (step -= 1) : skipQuestion() },
-                primary: isLast ? (count > 0 ? String(localized: "Submit \(count)") : String(localized: "Submit")) : String(localized: "Next"),
+                primary: isLast ? (count > 0 ? String(localized: "Submit \(count)") : AppLanguage.text("Submit")) : AppLanguage.text("Next"),
                 primaryEnabled: count > 0
             ) {
                 record(question.choices.filter { picked[question.id, default: []].contains($0) }.joined(separator: ", "))
             }
         } else if question.choices.isEmpty {
             CardFooter(
-                secondary: isSteps && step > 0 ? String(localized: "Back") : String(localized: "Skip"),
+                secondary: isSteps && step > 0 ? AppLanguage.text("Back") : AppLanguage.text("Skip"),
                 onSecondary: { isSteps && step > 0 ? (step -= 1) : skipQuestion() },
-                primary: isLast ? String(localized: "Send") : String(localized: "Next"),
+                primary: isLast ? AppLanguage.text("Send") : AppLanguage.text("Next"),
                 primaryEnabled: !freeText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ) {
                 record(freeText.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -231,9 +231,9 @@ private struct ClarifyCard: View {
         } else {
             // A pick is a choice, not a send: it's confirmed here (Return too, on a keyboard).
             CardFooter(
-                secondary: isSteps && step > 0 ? String(localized: "Back") : String(localized: "Skip"),
+                secondary: isSteps && step > 0 ? AppLanguage.text("Back") : AppLanguage.text("Skip"),
                 onSecondary: { isSteps && step > 0 ? (step -= 1) : skipQuestion() },
-                primary: isLast ? String(localized: "Send") : String(localized: "Next"),
+                primary: isLast ? AppLanguage.text("Send") : AppLanguage.text("Next"),
                 primaryEnabled: hasAnswer
             ) {
                 advance()
@@ -300,9 +300,9 @@ private struct SecretCard: View {
             }
             TagLabel(title: envVar)
                 .font(.caption2.monospaced())
-            MaskedField(placeholder: String(localized: "Paste or type the key"), text: $value, onSubmit: save)
-            FinePrint(text: String(localized: "Saved to the gateway's .env. Never shown in chat or sent to the model."))
-            CardFooter(secondary: String(localized: "Skip"), onSecondary: { conversation.skip(request) }, primary: String(localized: "Save Key"), primaryEnabled: !value.isEmpty, onPrimary: save)
+            MaskedField(placeholder: AppLanguage.text("Paste or type the key"), text: $value, onSubmit: save)
+            FinePrint(text: AppLanguage.text("Saved to the gateway's .env. Never shown in chat or sent to the model."))
+            CardFooter(secondary: AppLanguage.text("Skip"), onSecondary: { conversation.skip(request) }, primary: AppLanguage.text("Save Key"), primaryEnabled: !value.isEmpty, onPrimary: save)
         }
     }
 
@@ -322,11 +322,11 @@ private struct SudoCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            RequestHeader(symbol: "lock.fill", title: String(localized: "Administrator password"), subtitle: conversation.askerName, deadline: request.deadline)
+            RequestHeader(symbol: "lock.fill", title: AppLanguage.text("Administrator password"), subtitle: conversation.askerName, deadline: request.deadline)
             if !command.isEmpty { CodeBox(text: command) }
-            MaskedField(placeholder: String(localized: "Password"), text: $password, symbol: "lock", isPassword: true, allowsPaste: false, onSubmit: run)
-            FinePrint(text: String(localized: "Used for this command only. Hermes doesn't keep it."))
-            CardFooter(secondary: String(localized: "Cancel"), onSecondary: { conversation.skip(request) }, primary: String(localized: "Run"), primaryEnabled: !password.isEmpty, onPrimary: run)
+            MaskedField(placeholder: AppLanguage.text("Password"), text: $password, symbol: "lock", isPassword: true, allowsPaste: false, onSubmit: run)
+            FinePrint(text: AppLanguage.text("Used for this command only. Hermes doesn't keep it."))
+            CardFooter(secondary: AppLanguage.text("Cancel"), onSecondary: { conversation.skip(request) }, primary: AppLanguage.text("Run"), primaryEnabled: !password.isEmpty, onPrimary: run)
         }
     }
 
@@ -351,10 +351,10 @@ private struct VaultUnlockCard: View {
                 .font(.subheadline)
                 .foregroundStyle(Theme.primaryText)
                 .selectableOnMac()
-            MaskedField(placeholder: String(localized: "Master password"), text: $password, symbol: "lock", isPassword: true, allowsPaste: false, onSubmit: unlock)
+            MaskedField(placeholder: AppLanguage.text("Master password"), text: $password, symbol: "lock", isPassword: true, allowsPaste: false, onSubmit: unlock)
                 .privacySensitive()
             FinePrint(text: String(localized: "Goes straight to \(name) on \(conversation.gatewayName). Only a session token stays, and it locks after 30 minutes idle."))
-            CardFooter(secondary: String(localized: "Keep Locked"), onSecondary: { conversation.skip(request) }, primary: String(localized: "Unlock"), primaryEnabled: !password.isEmpty, onPrimary: unlock)
+            CardFooter(secondary: AppLanguage.text("Keep Locked"), onSecondary: { conversation.skip(request) }, primary: AppLanguage.text("Unlock"), primaryEnabled: !password.isEmpty, onPrimary: unlock)
         }
     }
 
@@ -383,11 +383,11 @@ private struct SaveLoginCard: View {
                     .foregroundStyle(Theme.secondaryText)
                     .lineLimit(1)
             }
-            PlainField(placeholder: String(localized: "Email or username"), text: $username, symbol: "person", contentType: .username)
-            MaskedField(placeholder: String(localized: "Password"), text: $password, symbol: "lock", isPassword: true, allowsPaste: false)
+            PlainField(placeholder: AppLanguage.text("Email or username"), text: $username, symbol: "person", contentType: .username)
+            MaskedField(placeholder: AppLanguage.text("Password"), text: $password, symbol: "lock", isPassword: true, allowsPaste: false)
                 .privacySensitive()
             FinePrint(text: String(localized: "Saved encrypted in Hermes's vault on \(conversation.gatewayName). Hermes fills it in and never sees it."))
-            CardFooter(secondary: String(localized: "Not Now"), onSecondary: { conversation.skip(request) }, primary: String(localized: "Save & Sign In"), primaryEnabled: !username.isEmpty && !password.isEmpty) {
+            CardFooter(secondary: AppLanguage.text("Not Now"), onSecondary: { conversation.skip(request) }, primary: AppLanguage.text("Save & Sign In"), primaryEnabled: !username.isEmpty && !password.isEmpty) {
                 let login: JSONValue = .object(["identifier": .string(username), "password": .string(password)])
                 let json = (try? JSONEncoder().encode(login)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
                 conversation.answer(request, with: .object(["value": .string(json)]), receipt: String(localized: "Saved a login for \(site)"), symbol: "person.badge.key")
@@ -413,7 +413,7 @@ private struct CodeCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            RequestHeader(symbol: "number.square.fill", title: String(localized: "Enter the 2FA code"), subtitle: [conversation.askerName, site].compactMap { $0 }.joined(separator: " · "), deadline: request.deadline)
+            RequestHeader(symbol: "number.square.fill", title: AppLanguage.text("Enter the 2FA code"), subtitle: [conversation.askerName, site].compactMap { $0 }.joined(separator: " · "), deadline: request.deadline)
             Text(hint ?? String(localized: "Open your authenticator app and type the code for \(site ?? "this sign-in")."))
                 .font(.subheadline)
                 .foregroundStyle(Theme.primaryText)
@@ -454,7 +454,7 @@ private struct CodeCard: View {
             .onTapGesture { focused = true }
             .accessibilityElement()
             .accessibilityLabel("Code")
-            .accessibilityValue(Text(code.isEmpty ? String(localized: "Empty") : code.map(String.init).joined(separator: " ")))
+            .accessibilityValue(Text(code.isEmpty ? AppLanguage.text("Empty") : code.map(String.init).joined(separator: " ")))
             Group {
                 #if os(iOS)
                 PasteButton(payloadType: String.self) { strings in
@@ -478,7 +478,7 @@ private struct CodeCard: View {
                 #endif
             }
             .frame(maxWidth: .infinity)
-            CardFooter(secondary: String(localized: "Cancel"), onSecondary: { conversation.skip(request) }, primary: String(localized: "Continue"), primaryEnabled: code.count == length, onPrimary: submit)
+            CardFooter(secondary: AppLanguage.text("Cancel"), onSecondary: { conversation.skip(request) }, primary: AppLanguage.text("Continue"), primaryEnabled: code.count == length, onPrimary: submit)
         }
         .onAppear { focused = true }
     }
@@ -517,9 +517,9 @@ private struct ChooseCard: View {
             default: options
             }
             CardFooter(
-                secondary: String(localized: "Skip"),
+                secondary: AppLanguage.text("Skip"),
                 onSecondary: { conversation.skip(request) },
-                primary: choice.multiSelect && selected.count > 0 ? String(localized: "Continue with \(selected.count)") : String(localized: "Continue"),
+                primary: choice.multiSelect && selected.count > 0 ? String(localized: "Continue with \(selected.count)") : AppLanguage.text("Continue"),
                 primaryEnabled: !selected.isEmpty || !said.isEmpty
             ) {
                 send()
@@ -542,10 +542,10 @@ private struct ChooseCard: View {
 
     private var title: String {
         switch choice.kind {
-        case "accent": String(localized: "Pick an accent")
-        case "theme": String(localized: "Choose an appearance")
-        case "connectors": String(localized: "Connect your apps")
-        case "plugins": String(localized: "Add plugins")
+        case "accent": AppLanguage.text("Pick an accent")
+        case "theme": AppLanguage.text("Choose an appearance")
+        case "connectors": AppLanguage.text("Connect your apps")
+        case "plugins": AppLanguage.text("Add plugins")
         default: String(localized: "\(conversation.askerName) has a question")
         }
     }
@@ -677,10 +677,10 @@ private struct ConnectionCard: View {
 
     private func kindLabel(_ target: HermesRequest.Target) -> String {
         switch target.kind {
-        case "mcp": String(localized: "MCP server")
-        case "plugin": String(localized: "Plugin")
-        case "skill": String(localized: "Skill")
-        default: String(localized: "App")
+        case "mcp": AppLanguage.text("MCP server")
+        case "plugin": AppLanguage.text("Plugin")
+        case "skill": AppLanguage.text("Skill")
+        default: AppLanguage.text("App")
         }
     }
 
@@ -704,17 +704,17 @@ private struct ConnectionCard: View {
             badges(origin: target.origin, scan: target.scan)
             ForEach(target.requiredEnv) { field in
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("\(field.name) · \(field.required ? String(localized: "required") : String(localized: "optional"))")
+                    Text("\(field.name) · \(field.required ? AppLanguage.text("required") : AppLanguage.text("optional"))")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Theme.secondaryText)
                     if field.secret {
-                        MaskedField(placeholder: field.prompt ?? String(localized: "Paste or type the key"), text: binding(field.name))
+                        MaskedField(placeholder: field.prompt ?? AppLanguage.text("Paste or type the key"), text: binding(field.name))
                     } else {
                         PlainField(placeholder: field.prompt ?? field.name, text: binding(field.name))
                     }
                 }
             }
-            CardFooter(secondary: String(localized: "Skip"), onSecondary: skipAll, primary: String(localized: "Connect"), primaryEnabled: !missing) {
+            CardFooter(secondary: AppLanguage.text("Skip"), onSecondary: skipAll, primary: AppLanguage.text("Connect"), primaryEnabled: !missing) {
                 var env: [String: JSONValue] = [:]
                 for field in target.requiredEnv {
                     let value = values[field.name] ?? ""
@@ -731,7 +731,7 @@ private struct ConnectionCard: View {
             HStack(spacing: 6) {
                 if let origin { TagLabel(title: origin.capitalized) }
                 if let scan {
-                    TagLabel(title: scan == "passed" ? String(localized: "Scan passed") : String(localized: "Scan \(scan)"), symbol: scan == "passed" ? "checkmark.shield.fill" : "exclamationmark.triangle.fill", style: scan == "passed" ? .success : .warning)
+                    TagLabel(title: scan == "passed" ? AppLanguage.text("Scan passed") : String(localized: "Scan \(scan)"), symbol: scan == "passed" ? "checkmark.shield.fill" : "exclamationmark.triangle.fill", style: scan == "passed" ? .success : .warning)
                 }
             }
         }
@@ -761,7 +761,7 @@ private struct ConnectionCard: View {
                             .font(.subheadline)
                             .foregroundStyle(Theme.secondaryText)
                     }
-                    CardFooter(secondary: String(localized: "Cancel"), onSecondary: skipAll, primary: String(localized: "Open Again")) {
+                    CardFooter(secondary: AppLanguage.text("Cancel"), onSecondary: skipAll, primary: AppLanguage.text("Open Again")) {
                         if let url = target.connectURL { Task { await conversation.signIn(request, at: url) } }
                     }
                 } else {
@@ -835,7 +835,7 @@ private struct ConnectionCard: View {
                 .padding(12)
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
-            CardFooter(secondary: String(localized: "Skip All"), onSecondary: skipAll, primary: String(localized: "Install \(enabled.count)"), primaryEnabled: !enabled.isEmpty) {
+            CardFooter(secondary: AppLanguage.text("Skip All"), onSecondary: skipAll, primary: String(localized: "Install \(enabled.count)"), primaryEnabled: !enabled.isEmpty) {
                 var answers: [String: (String, [String: JSONValue])] = [:]
                 for target in addOns { answers[target.name] = (enabled.contains(target.name) ? "approved" : "skipped", [:]) }
                 respond(answers, receipt: String(localized: "Installed \(addOns.filter { enabled.contains($0.name) }.map(\.name).formatted(.list(type: .and)))"))
@@ -846,7 +846,7 @@ private struct ConnectionCard: View {
     private var generic: some View {
         VStack(alignment: .leading, spacing: 12) {
             RequestHeader(symbol: "app.connected.to.app.below.fill", title: String(localized: "Connect \(connection.targets.map(\.name).formatted(.list(type: .and)))?"), subtitle: conversation.askerName, deadline: request.deadline)
-            CardFooter(secondary: String(localized: "Skip"), onSecondary: skipAll, primary: String(localized: "Connect")) {
+            CardFooter(secondary: AppLanguage.text("Skip"), onSecondary: skipAll, primary: AppLanguage.text("Connect")) {
                 var answers: [String: (String, [String: JSONValue])] = [:]
                 for target in connection.targets { answers[target.name] = ("approved", [:]) }
                 respond(answers, receipt: String(localized: "Connected · \(connection.targets.map(\.name).formatted(.list(type: .and)))"))
