@@ -97,3 +97,7 @@ Expanded reviewed Simplified Chinese resources for high-frequency main-app views
 ## 1.0.9 (build9) — Settings subpages & HermesKit localization sweep
 
 Incrementally added reviewed Simplified Chinese (`zh-Hans`) translations covering Settings subpages (`App/Views/Web/` Browser & Passwords/Vault, `App/Views/Plugins/` Plugin Catalog & Review, `App/Views/Memory/` Memory & Review Queue, `App/Views/Checkpoints/` Undo for Files, `App/Views/Talk/` Voice Calls, `App/Views/Onboarding/` & `Welcome/`) as well as `HermesKit`/`HermesPush` dynamic notification and status copy. Preserved all 2,034 existing translations intact. Upstream product source and message-origin classification remain untouched; real-device validation remains outstanding.
+
+## 1.0.10 (build10) — core chat, tasks, search, Inspector & HermesKit localization
+
+Incrementally added reviewed Simplified Chinese (`zh-Hans`) translations covering core chat/conversation/follow-up/talk models, tasks, search, references, push setup, connections, helpers, Inspector, memory/checkpoint/device-setup models, and high-frequency `HermesKit` status/error strings. Preserved all 2,608 existing translations intact and skipped model-bound prompts and pure format tokens. Upstream product source and message-origin classification remain untouched; real-device validation remains outstanding.
