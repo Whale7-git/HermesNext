@@ -13,7 +13,10 @@ project = root / "project.yml"
 text = project.read_text()
 bundle = "com.whale7.hermesnext"
 team = os.environ.get("HERMES_SIGNING_TEAM", "").strip()
-build = os.environ.get("BUILD_NUMBER", "1")
+build = os.environ.get("BUILD_NUMBER", "2")
+version = os.environ.get("MARKETING_VERSION", "1.0.2")
+if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+    sys.exit("MARKETING_VERSION must be major.minor.patch")
 if not re.fullmatch(r"[1-9][0-9]{0,8}", build):
     sys.exit("BUILD_NUMBER must be a positive integer (1–9 digits)")
 if team and not re.fullmatch(r"[A-Z0-9]{10}", team):
@@ -29,6 +32,7 @@ replace_required("bundleIdPrefix: co.caffeinatedcode", "bundleIdPrefix: com.whal
 replace_required("co.caffeinatedcode.hermes", bundle)
 replace_required("HERMES_KEYCHAIN_PREFIX: 29ZNGBT83H.", 'HERMES_KEYCHAIN_PREFIX: "' + (team + "." if team else "") + '"')
 replace_required("DEVELOPMENT_TEAM: 29ZNGBT83H", 'DEVELOPMENT_TEAM: "' + team + '"')
+replace_required('MARKETING_VERSION: "1.0"', 'MARKETING_VERSION: "' + version + '"')
 replace_required('CURRENT_PROJECT_VERSION: "1"', 'CURRENT_PROJECT_VERSION: "' + build + '"')
 replace_required("INFOPLIST_KEY_CFBundleDisplayName: Hermes\n", "INFOPLIST_KEY_CFBundleDisplayName: HermesNext\n")
 replace_required("INFOPLIST_KEY_CFBundleDisplayName: Hermes Dev", "INFOPLIST_KEY_CFBundleDisplayName: HermesNext Dev")
