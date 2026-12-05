@@ -43,25 +43,26 @@ def apply_theme(root):
     target.write_text("".join(result))
     return True
 
-def apply_catalog(root):
-    app = root / "App"
-    source = root / "Customizations/Localization/Localizable.xcstrings"
+def _load_reviewed_catalog(source):
     local = json.loads(source.read_text())
     # Draft/unreviewed translations never enter the compiled fork resource.
     for entry in local["strings"].values():
         zh = entry.get("localizations", {}).get("zh-Hans")
         if zh and zh.get("stringUnit", {}).get("state") != "translated":
             del entry["localizations"]["zh-Hans"]
-    catalogs = sorted(app.rglob("Localizable.xcstrings"))
-    legacy = list(app.rglob("Localizable.strings")) + list(app.rglob("Localizable.stringsdict"))
+    return local
+
+def _merge_or_write_catalog(local, search_dir, default_target, table_name, root):
+    catalogs = sorted(search_dir.rglob(f"{table_name}.xcstrings"))
+    legacy = list(search_dir.rglob(f"{table_name}.strings")) + list(search_dir.rglob(f"{table_name}.stringsdict"))
     if legacy or len(catalogs) > 1:
-        warning("upstream localization layout changed; leaving upstream resources untouched")
+        warning(f"upstream {table_name} layout in {search_dir.relative_to(root)} changed; leaving upstream resources untouched")
         return None
     if catalogs:
         target = catalogs[0]
         original = json.loads(target.read_text())
         if original.get("sourceLanguage") != local.get("sourceLanguage"):
-            warning("upstream development language changed; keeping upstream catalog")
+            warning(f"upstream development language in {target.relative_to(root)} changed; keeping upstream catalog")
             return None
         for key, entry in local["strings"].items():
             existing = original["strings"].get(key)
@@ -73,9 +74,35 @@ def apply_catalog(root):
                     existing.setdefault("localizations", {}).setdefault("zh-Hans", incoming)
         target.write_text(json.dumps(original, ensure_ascii=False, indent=2) + "\n")
     else:
-        target = app / "Resources/Localizable.xcstrings"
+        target = default_target
+        target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(json.dumps(local, ensure_ascii=False, indent=2) + "\n")
     return str(target.relative_to(root))
+
+def apply_catalog(root):
+    app = root / "App"
+    source = root / "Customizations/Localization/Localizable.xcstrings"
+    local = _load_reviewed_catalog(source)
+    return _merge_or_write_catalog(local, app, app / "Resources/Localizable.xcstrings", "Localizable", root)
+
+def apply_hermespush_catalog(root):
+    """Inject reviewed Localizable.xcstrings into HermesPush's Bundle.module resources."""
+    push_res = root / "Packages/HermesKit/Sources/HermesPush/Resources"
+    if not push_res.is_dir():
+        warning("HermesPush Resources dir missing; skipping module catalog")
+        return None
+    source = root / "Customizations/Localization/Localizable.xcstrings"
+    local = _load_reviewed_catalog(source)
+    return _merge_or_write_catalog(local, push_res, push_res / "Localizable.xcstrings", "Localizable", root)
+
+def apply_infoplist_catalog(root):
+    """Inject reviewed InfoPlist.xcstrings for iOS system permission prompts."""
+    source = root / "Customizations/Localization/InfoPlist.xcstrings"
+    if not source.is_file():
+        return None
+    app = root / "App"
+    local = _load_reviewed_catalog(source)
+    return _merge_or_write_catalog(local, app, app / "Resources/InfoPlist.xcstrings", "InfoPlist", root)
 
 def apply_language_entry(root):
     destination = root / "App/HermesNext/HermesNextLanguageSettings.swift"
@@ -103,14 +130,22 @@ def apply_language_entry(root):
 
 def apply(root):
     catalog = apply_catalog(root)
+    hermespush_catalog = apply_hermespush_catalog(root)
+    infoplist_catalog = apply_infoplist_catalog(root)
     plist_path = root / "App/Resources/Info.plist"
     with plist_path.open("rb") as f:
         plist = plistlib.load(f)
     plist["UIPrefersShowingLanguageSettings"] = True
     with plist_path.open("wb") as f:
         plistlib.dump(plist, f, sort_keys=False)
-    return {"catalog": catalog, "native_language_settings": True,
-            "theme": apply_theme(root), "language_entry": apply_language_entry(root)}
+    return {
+        "catalog": catalog,
+        "hermespush_catalog": hermespush_catalog,
+        "infoplist_catalog": infoplist_catalog,
+        "native_language_settings": True,
+        "theme": apply_theme(root),
+        "language_entry": apply_language_entry(root),
+    }
 
 def main():
     parser = argparse.ArgumentParser()
