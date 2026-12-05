@@ -12,10 +12,13 @@ string in a compiler inventory.
 | Settings | 设置 |
 | Interface language | 界面语言 |
 | Gateway | 网关 |
+| Agent | 智能体 |
 | Bot | Bot（Hermes 专有概念） |
 | Bot Mode | Bot 模式 |
 | Bots | Bot（按上下文添加数量或限定词） |
+| New Bot | 新建 Bot |
 | Routine | 例行任务 |
+| Automation | 自动化 |
 | Inspector | Inspector（专有界面名，待术语统一） |
 | Hermes Voice | Hermes Voice |
 | Realtime | Realtime |

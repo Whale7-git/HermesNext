@@ -16,6 +16,7 @@ def load(name, path):
 
 overlay = load("overlay", "apply-hermesnext-customizations.py")
 validation = load("validation", "check-hermesnext-localization.py")
+reporting = load("reporting", "report-hermesnext-localization.py")
 
 class CustomizationsTests(unittest.TestCase):
     def test_unique_anchor_and_fallback(self):
@@ -64,6 +65,22 @@ class CustomizationsTests(unittest.TestCase):
         self.assertEqual(validation.signature("%@ and %lld"), validation.signature("%2$lld 与 %1$@"))
         self.assertNotEqual(validation.signature("%@ and %lld"), validation.signature("%lld 与 %@"))
         self.assertEqual(validation.validate({"sourceLanguage": "en", "strings": {"New feature": {}}}), (0, 1))
+
+    def test_module_localization_inventory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            dd = pathlib.Path(directory)
+            main_file = dd / "Build/Intermediates.noindex/Hermes.build/Release-iphoneos/Hermes.build/App.stringsdata"
+            kit_file = dd / "Build/Intermediates.noindex/HermesKit.build/Release-iphoneos/HermesKit.build/Kit.stringsdata"
+            main_file.parent.mkdir(parents=True)
+            kit_file.parent.mkdir(parents=True)
+            main_file.write_text(json.dumps({"source": "App/Main.swift", "tables": {"Localizable": [{"key": "MainKey"}]}}))
+            kit_file.write_text(json.dumps({"source": "Packages/HermesKit/Kit.swift", "tables": {"Localizable": [{"key": "KitTranslated"}, {"key": "KitMissing"}]}}))
+            catalog = {"KitTranslated": {"localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "已译"}}}}}
+            modules = reporting.collect_module_inventories(dd, catalog, dd)
+            self.assertIn("HermesKit", modules)
+            self.assertEqual(modules["HermesKit"]["extracted_keys"], 2)
+            self.assertEqual(modules["HermesKit"]["matched_in_main_catalog"], 1)
+            self.assertEqual(modules["HermesKit"]["missing_in_main_catalog_count"], 1)
 
 if __name__ == "__main__":
     unittest.main()
