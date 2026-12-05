@@ -9,12 +9,12 @@ on:
       build_number:
         description: Unique build number (use a new number for each release)
         required: true
-        default: '9'
+        default: '10'
         type: string
       marketing_version:
         description: Marketing version (major.minor.patch)
         required: true
-        default: '1.0.9'
+        default: '1.0.10'
         type: string
 permissions:
   contents: read
@@ -27,8 +27,8 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 45
     env:
-      BUILD_NUMBER: ${{ inputs.build_number || '9' }}
-      MARKETING_VERSION: ${{ inputs.marketing_version || '1.0.9' }}
+      BUILD_NUMBER: ${{ inputs.build_number || '10' }}
+      MARKETING_VERSION: ${{ inputs.marketing_version || '1.0.10' }}
       HERMES_SIGNING_TEAM: ${{ vars.HERMES_SIGNING_TEAM }}
     steps:
       - uses: actions/checkout@v4
@@ -195,8 +195,8 @@ jobs:
     permissions:
       contents: write
     env:
-      BUILD_NUMBER: ${{ inputs.build_number || '9' }}
-      MARKETING_VERSION: ${{ inputs.marketing_version || '1.0.9' }}
+      BUILD_NUMBER: ${{ inputs.build_number || '10' }}
+      MARKETING_VERSION: ${{ inputs.marketing_version || '1.0.10' }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/download-artifact@v4
@@ -223,7 +223,7 @@ jobs:
           TARGET_SHA: ${{ steps.promote.outputs.target }}
         run: |
           set -euo pipefail
-          printf 'HermesNext %s / build%s. Comprehensive Simplified Chinese localization sweep across Settings subpages (Browser & Passwords, Plugins & Catalog, Memory & Review Queue, Checkpoints/Undo, Voice Talk, Onboarding) and HermesKit/HermesPush dynamic notices. Message-origin classification and upstream product source unchanged. Unsigned; re-signing required.\n\nUntranslated UI falls back to the development language. System language changes may restart the app. Real-device localization, signing and extension capabilities remain unverified.\n\n' "$MARKETING_VERSION" "$BUILD_NUMBER" > notes.md
+          printf 'HermesNext %s / build%s. Expanded native Simplified Chinese UI coverage for core chat models, follow-ups, voice talk, tasks, search, references, push setup, connections, helpers, Inspector, memory/checkpoint models and HermesKit status strings. Message-origin classification and upstream product source unchanged. Unsigned; re-signing required.\n\nUntranslated UI falls back to the development language. System language changes may restart the app. Real-device localization, signing and extension capabilities remain unverified.\n\n' "$MARKETING_VERSION" "$BUILD_NUMBER" > notes.md
           cat dist/source.txt >> notes.md
           gh release create "build${BUILD_NUMBER}" dist/* --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" \
             --title "HermesNext ${MARKETING_VERSION} build${BUILD_NUMBER}" --notes-file notes.md

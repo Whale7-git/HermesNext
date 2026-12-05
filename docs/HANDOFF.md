@@ -15,20 +15,18 @@ GitHub `main`, PRs, Actions, Releases, and repository docs are the single source
 
 ## 2. Active Tracked Items
 
-- **Completed in PR #8 (`35ba9bc`) & PR #9 (`e767f34`)**:
-  - Added `.github/workflows/upstream-sync.yml` (6-hour schedule + `workflow_dispatch`, Ubuntu-only overlay dry-run). Owner confirmed `Allow GitHub Actions to create and approve pull requests` is enabled.
-  - Added `docs/DEVELOPMENT.md`, `docs/HANDOFF.md`, and multi-module localization inventory in `Scripts/report-hermesnext-localization.py`.
-  - Shipped `1.0.8 / build8` (`2,034` reviewed `zh-Hans` entries).
-- **In progress for `1.0.9 / build9`**:
-  - Comprehensive Simplified Chinese sweep across Settings subpages (`Web/` Browser & Passwords, `Plugins/`, `Memory/`, `Checkpoints/`, `Talk/`, `Onboarding/`) and `HermesKit`/`HermesPush` dynamic notices.
-- **Next candidates (`build10+`)**:
-  - Review remaining high-traffic untranslated views (e.g., `BoardCopy`, `FollowUps`, `LearnedModel`, `InspectorModel`, `Info.plist` permission prompts, extension catalogs).
-  - UI/theme refinements or custom features once owner finalizes preferred visual direction.
+- **Completed in PR #8–#10**:
+  - Added `.github/workflows/upstream-sync.yml`, `docs/DEVELOPMENT.md`, `docs/HANDOFF.md`, and multi-module localization inventory.
+  - Shipped `1.0.8 / build8` (`2,034` entries) and `1.0.9 / build9` (`2,608` entries, Settings subpages sweep).
+- **In progress for `1.0.10 / build10` (combined full localization sweep)**:
+  - Merged both remaining localization batches into a single `1.0.10 / build10` IPA build (avoiding redundant double macOS compilation): core chat/follow-ups/talk/tasks/search/references/push/connections/helpers/Inspector/memory/checkpoints models, `HermesKit`, plus `Widgets`, `Board`, `Projects`, `Learned`, `Audio`, `Skills`, `Groups`, `Inbox`, `Routines`, and `Pairing`.
+- **Next candidates (`build11+`)**:
+  - Optional: `Info.plist` 6 system permission prompts (`InfoPlist.xcstrings`), extension-bundle catalogs (`HermesWidgets`, `HermesNotificationContent`), custom App icon, or user-selected UI/theme refinements.
 - **Tracked externally (do not patch in client)**:
   - **Gateway `Automation` label on manual `/v1/runs` messages**: Confirmed in `NousResearch/hermes-agent#156802`. Project owner decided not to patch local `v0.23.0` Gateway or add client heuristics; monitor upstream fix.
 
 ## 3. Verified Baseline (update after each release)
 
-- **Target Release**: `HermesNext 1.0.9 build9`
+- **Target Release**: `HermesNext 1.0.10 build10`
 - **Upstream `vburojevic/hermes` (`upstream-sync`)**: `5cf0a5435c65b61ec4cea730e8edecd9eb77544b` (0 commits behind)
-- **Active Release Owner**: Gemini (`1.0.9 / build9`)
+- **Active Release Owner**: Gemini (`1.0.10 / build10`)
