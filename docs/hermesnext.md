@@ -85,3 +85,7 @@ Expanded the reviewed catalog from 528 to 1229 entries using the build4 iOS comp
 ## 1.0.6 (build6) — Chinese chat and onboarding
 
 Added 284 reviewed resource entries based on the build5 compiler report, focusing on chat rows, source labels, approvals, file changes, voice controls and onboarding. Automation is translated as 自动化; the origin classifier is untouched. Do not infer human authorship from message text or hide genuine automation. The build5 report matched 1,196 of 3,788 main app compiler keys; missing translations still use English. No core source changes.
+
+## 1.0.7 (build7) — additional native Chinese resources
+
+Merged 264 unique UI translation entries into the independently published build6 catalog, keeping existing main translations unchanged (including Automation and its reply caption). Prioritize chat, onboarding, Bot routines, boards and Inspector. The 122 overlapping entries from the parallel translation pass retain main's existing translations. No change to message-origin recognition or upstream product source. Actual localization coverage and on-device rendering require the new build report and device validation.
