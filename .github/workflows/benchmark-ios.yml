@@ -1,0 +1,99 @@
+name: HermesNext CI performance benchmark
+on:
+  push:
+    branches: [perf/ci-build-benchmark]
+    paths:
+      - '.github/workflows/benchmark-ios.yml'
+      - 'Scripts/benchmark-ios.sh'
+permissions:
+  contents: read
+concurrency:
+  group: hermesnext-benchmark
+  cancel-in-progress: false
+jobs:
+  cold:
+    name: Cold / ${{ matrix.mode }}
+    runs-on: xcode-27
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [baseline, wmo-cas, singlefile-cas]
+    env:
+      HERMES_SIGNING_TEAM: ${{ vars.HERMES_SIGNING_TEAM }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Inspect toolchain and establish cache identity
+        id: toolchain
+        run: |
+          set -euo pipefail
+          xcodebuild -version | grep -E '^Xcode 27([.]|$)'
+          command -v xcodegen || brew install xcodegen
+          { xcodebuild -version; xcrun --sdk iphoneos --show-sdk-build-version; sw_vers; uname -m; xcodegen --version; } | tee "$RUNNER_TEMP/toolchain.txt"
+          echo "fingerprint=$(shasum -a 256 "$RUNNER_TEMP/toolchain.txt" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          bash -n Scripts/benchmark-ios.sh
+      - name: Cold build and validate unsigned IPA
+        run: bash Scripts/benchmark-ios.sh "${{ matrix.mode }}" cold
+      - uses: actions/cache/save@v4
+        if: matrix.mode != 'baseline'
+        with:
+          path: |
+            ${{ runner.temp }}/hermesnext-cas
+            ${{ runner.temp }}/hermesnext-spm
+          key: hermesnext-bench-v1-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.mode }}-${{ steps.toolchain.outputs.fingerprint }}-${{ github.sha }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: benchmark-${{ matrix.mode }}-${{ matrix.phase || 'cold' }}
+          path: benchmark-out/
+          if-no-files-found: warn
+          retention-days: 14
+  replay:
+    name: ${{ matrix.phase }} / ${{ matrix.mode }}
+    needs: cold
+    if: always() && !cancelled()
+    runs-on: xcode-27
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [wmo-cas, singlefile-cas]
+        phase: [warm, edit]
+    env:
+      HERMES_SIGNING_TEAM: ${{ vars.HERMES_SIGNING_TEAM }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Inspect toolchain and establish cache identity
+        id: toolchain
+        run: |
+          set -euo pipefail
+          xcodebuild -version | grep -E '^Xcode 27([.]|$)'
+          command -v xcodegen || brew install xcodegen
+          { xcodebuild -version; xcrun --sdk iphoneos --show-sdk-build-version; sw_vers; uname -m; xcodegen --version; } | tee "$RUNNER_TEMP/toolchain.txt"
+          echo "fingerprint=$(shasum -a 256 "$RUNNER_TEMP/toolchain.txt" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          bash -n Scripts/benchmark-ios.sh
+      - uses: actions/cache/restore@v4
+        id: restore
+        with:
+          path: |
+            ${{ runner.temp }}/hermesnext-cas
+            ${{ runner.temp }}/hermesnext-spm
+          key: hermesnext-bench-v1-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.mode }}-${{ steps.toolchain.outputs.fingerprint }}-${{ github.sha }}
+          fail-on-cache-miss: true
+      - name: Confirm exact cache restoration
+        run: |
+          test "${{ steps.restore.outputs.cache-hit }}" = true
+          du -sk "$RUNNER_TEMP/hermesnext-cas" "$RUNNER_TEMP/hermesnext-spm"
+      - name: Fresh runner build and validate unsigned IPA
+        run: bash Scripts/benchmark-ios.sh "${{ matrix.mode }}" "${{ matrix.phase }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: benchmark-${{ matrix.mode }}-${{ matrix.phase || 'cold' }}
+          path: benchmark-out/
+          if-no-files-found: warn
+          retention-days: 14
