@@ -101,3 +101,7 @@ Incrementally added reviewed Simplified Chinese (`zh-Hans`) translations coverin
 ## 1.0.10 (build10) — core chat, tasks, search, Inspector & HermesKit localization
 
 Incrementally added reviewed Simplified Chinese (`zh-Hans`) translations covering core chat/conversation/follow-up/talk models, tasks, search, references, push setup, connections, helpers, Inspector, memory/checkpoint/device-setup models, and high-frequency `HermesKit` status/error strings. Preserved all 2,608 existing translations intact and skipped model-bound prompts and pure format tokens. Upstream product source and message-origin classification remain untouched; real-device validation remains outstanding.
+
+## 1.0.11 (build11) — HermesPush module bundle & iOS permission prompts localization
+
+Extended `Scripts/apply-hermesnext-customizations.py` to inject the reviewed `Localizable.xcstrings` into `Packages/HermesKit/Sources/HermesPush/Resources/` at build time (resolving `bundle: .module` lookups such as Lock Screen / Dynamic Island notification wording without modifying tracked upstream files), and added `Customizations/Localization/InfoPlist.xcstrings` to localize all 6 iOS system permission prompts (`NSLocalNetworkUsageDescription`, `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription`, `NSFaceIDUsageDescription`, `NSPhotoLibraryAddUsageDescription`). Upstream product source and message-origin classification remain untouched; real-device validation remains outstanding.

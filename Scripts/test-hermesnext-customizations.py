@@ -61,6 +61,27 @@ class CustomizationsTests(unittest.TestCase):
             self.assertEqual(result["New feature"], {})
             self.assertNotIn("zh-Hans", result["Draft"].get("localizations", {}))
 
+    def test_hermespush_and_infoplist_catalog_injection(self):
+        def entry(value, state="translated"):
+            return {"localizations": {"zh-Hans": {"stringUnit": {"state": state, "value": value}}}}
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / "Customizations/Localization").mkdir(parents=True)
+            (root / "Packages/HermesKit/Sources/HermesPush/Resources").mkdir(parents=True)
+            (root / "App/Resources").mkdir(parents=True)
+            (root / "Customizations/Localization/Localizable.xcstrings").write_text(
+                json.dumps({"sourceLanguage": "en", "version": "1.0", "strings": {"Lock": entry("锁定")}})
+            )
+            (root / "Customizations/Localization/InfoPlist.xcstrings").write_text(
+                json.dumps({"sourceLanguage": "en", "version": "1.0", "strings": {"NSCameraUsageDescription": entry("相机权限")}})
+            )
+            push_out = overlay.apply_hermespush_catalog(root)
+            info_out = overlay.apply_infoplist_catalog(root)
+            self.assertEqual(push_out, "Packages/HermesKit/Sources/HermesPush/Resources/Localizable.xcstrings")
+            self.assertEqual(info_out, "App/Resources/InfoPlist.xcstrings")
+            self.assertTrue((root / push_out).is_file())
+            self.assertTrue((root / info_out).is_file())
+
     def test_format_and_missing(self):
         self.assertEqual(validation.signature("%@ and %lld"), validation.signature("%2$lld 与 %1$@"))
         self.assertNotEqual(validation.signature("%@ and %lld"), validation.signature("%lld 与 %@"))
