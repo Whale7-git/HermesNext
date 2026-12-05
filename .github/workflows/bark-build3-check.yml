@@ -1,0 +1,49 @@
+name: Bark build3 delivery check
+on:
+  push:
+    branches: [ci/bark-build3-check]
+    paths:
+      - '.github/workflows/bark-build3-check.yml'
+permissions:
+  contents: read
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      BARK_URL: ${{ secrets.BARK_URL }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Verify published release and send one notification
+        run: |
+          set -euo pipefail
+          gh release view build3 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx 'HermesNext-build3-unsigned.ipa'
+          if [ -z "$BARK_URL" ]; then
+            echo "::error::BARK_URL is missing"
+            exit 1
+          fi
+          response="$(mktemp)"
+          trap 'rm -f "$response"' EXIT
+          if ! code="$(curl --silent --max-time 20 --request POST --output "$response" --write-out '%{http_code}' \
+            --data-urlencode 'title=HermesNext 1.0.3 build3' \
+            --data-urlencode 'body=Unsigned IPA released (Bark delivery check)' \
+            --data-urlencode "url=https://github.com/$GITHUB_REPOSITORY/releases/tag/build3" \
+            "$BARK_URL")"; then
+            echo "::error::Bark request failed"
+            exit 1
+          fi
+          if [ "$code" != 200 ]; then
+            echo "::error::Bark returned HTTP $code"
+            exit 1
+          fi
+          python3 - "$response" <<'PY'
+          import json, sys
+          try:
+              with open(sys.argv[1]) as f:
+                  success = json.load(f).get("code") == 200
+          except Exception:
+              success = False
+          if not success:
+              sys.exit("Bark response did not confirm acceptance")
+          print("Bark accepted build3 notification (HTTP 200, API code 200).")
+          PY
