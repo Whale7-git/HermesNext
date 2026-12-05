@@ -82,7 +82,7 @@ struct ComposerView: View {
             return AppLanguage.text("Type into the call")
         }
         if isWaitingOnBusyMac { return AppLanguage.format("%@ is busy", workspace.bot.name) }
-        if let target = conversation.helperSteerTarget { return AppLanguage.format("Note for helper %lld", Int64(target.number)) }
+        if let target = conversation.helperSteerTarget { return AppLanguage.format("Note for helper %@", target.number) }
         // Sending answers the question on show (`docs/quick-actions.md` §1).
         switch conversation.composerRoute {
         case .answer: return AppLanguage.format("Answer %@", conversation.askerName)

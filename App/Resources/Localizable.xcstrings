@@ -5644,17 +5644,6 @@
         }
       }
     },
-    "Note for helper %lld": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "给助手 %lld 的备注"
-          }
-        }
-      }
-    },
     "Answer question %lld of %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -5783,6 +5772,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "仅允许这 %lld 条"
+          }
+        }
+      }
+    },
+    "Note for helper %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给助手 %@ 的备注"
           }
         }
       }
