@@ -66,9 +66,9 @@ jobs:
         continue-on-error: true
         with:
           path: ${{ runner.temp }}/hermesnext-cas
-          key: hermesnext-wmo-cas-v1-${{ steps.toolchain.outputs.fingerprint }}-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift', 'Scripts/prepare-hermesnext.py') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: hermesnext-wmo-cas-v1-${{ steps.toolchain.outputs.fingerprint }}-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            hermesnext-wmo-cas-v1-${{ steps.toolchain.outputs.fingerprint }}-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift', 'Scripts/prepare-hermesnext.py') }}-
+            hermesnext-wmo-cas-v1-${{ steps.toolchain.outputs.fingerprint }}-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift') }}-
       - name: Check language catalog
         run: python3 Scripts/check-hermesnext-localization.py
       - name: Configure independent app
