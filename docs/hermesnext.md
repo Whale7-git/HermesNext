@@ -49,3 +49,31 @@ Device-local language preference (system, Simplified Chinese, English) is availa
 Benchmark: https://github.com/Whale7-git/HermesNext/actions/runs/47500023926. Keep upstream Release optimization and use Xcode compiler CAS plus the separate existing Swift package cache. CAS compatibility includes the toolchain (Xcode, SDK, OS, architecture, XcodeGen), package manifests and the unmodified upstream project configuration; bump the explicit CAS schema prefix when compiler flags or build-overlay compatibility changes. Do not hash the overlay's version defaults, since these change each release. Unique run/attempt keys allow refreshed snapshots; the matching prefix allows restoring earlier compatible snapshots. Successful validated IPA builds save the CAS. Cache restore/save action errors are non-blocking; a missing cache uses normal cold compilation. Compiler failures still stop the release. Diagnostics count replay-hit and replay-miss lines (not unique tasks or a measured hit rate).
 
 Release builds run on main after a reviewed PR has merged, so future releases can reuse the default branch cache. A change to Scripts/hermesnext-release.json explicitly requests the release via push; update matching workflow defaults and overlay defaults for future versions, or dispatch main with a fresh build number and version. No automatic builds from old feature branches. The same verified artifact is released, without a second compilation. The first production CAS build is cold; benchmark branch caches are deliberately isolated. Product source, Swift optimization mode, signing behavior, and app identifier are unchanged from build2.
+
+## 1.0.4 (build4) — native localization and customization boundaries
+
+The tracked App, Packages, Push, UITests, project.yml and generated project are identical to
+the integrated upstream base. The build checks this before modifying its disposable checkout.
+Fork resources live in Customizations/Localization, Customizations/Theme and
+Customizations/Components. The overlay applies exact anchors; if a theme anchor changes,
+use the complete upstream theme, and if a language-entry anchor changes, keep that upstream
+view. An explicit warning is emitted. Never replace an upstream screen wholesale.
+The language picker and custom Bundle lookup are removed; iOS uses its per-app language
+settings (public openSettingsURLString, UIPrefersShowingLanguageSettings), with an in-app
+Settings link and welcome entry. macOS uses System Settings language selection (guidance in
+General). iOS may restart the app when changing language. The old internal selection is not
+migrated; select the preferred language once in system settings.
+The reviewed 528-entry catalog includes all 526 prior translations plus two new UI strings.
+The normal compiler emits .stringsdata; an advisory report inventories main-app Localizable
+keys, source contexts, missing/unfinished and unobserved keys. It never changes translations,
+automatically sends strings to a translator, or blocks releases because of coverage. Review
+contexts before adding translations; protocol values, identifiers, prompts and content must
+not be translated. For native Xcode localization export use xcodebuild -exportLocalizations
+in a prepared disposable checkout. Separate package/extension catalogs and full Mac
+extraction remain future work. A future upstream catalog retains its own translations and
+new functionality; conflicting legacy resource layouts retain upstream resources with a warning.
+New independent components should live in Customizations; any unavoidable tracked source
+change needs explicit review and an updated boundary policy. Upstream synchronization itself
+still requires review; the release checks report divergence from upstream-sync but do not
+automatically merge upstream main. Keep the same single-build CAS, IPA validation and Bark
+pipeline. Real-device language switching and layout have not yet been validated.

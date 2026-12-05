@@ -9,12 +9,12 @@ on:
       build_number:
         description: Unique build number (use a new number for each release)
         required: true
-        default: '3'
+        default: '4'
         type: string
       marketing_version:
         description: Marketing version (major.minor.patch)
         required: true
-        default: '1.0.3'
+        default: '1.0.4'
         type: string
 permissions:
   contents: read
@@ -27,8 +27,8 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 45
     env:
-      BUILD_NUMBER: ${{ inputs.build_number || '3' }}
-      MARKETING_VERSION: ${{ inputs.marketing_version || '1.0.3' }}
+      BUILD_NUMBER: ${{ inputs.build_number || '4' }}
+      MARKETING_VERSION: ${{ inputs.marketing_version || '1.0.4' }}
       HERMES_SIGNING_TEAM: ${{ vars.HERMES_SIGNING_TEAM }}
     steps:
       - uses: actions/checkout@v4
@@ -69,12 +69,23 @@ jobs:
           key: hermesnext-wmo-cas-v1-${{ steps.toolchain.outputs.fingerprint }}-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             hermesnext-wmo-cas-v1-${{ steps.toolchain.outputs.fingerprint }}-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift') }}-
-      - name: Check language catalog
-        run: python3 Scripts/check-hermesnext-localization.py
+      - name: Verify upstream source boundary
+        run: |
+          set -euo pipefail
+          base="$(git merge-base HEAD origin/upstream-sync)"
+          echo "Upstream base: $base"
+          git diff --stat "$base" HEAD
+          git diff --exit-code "$base" HEAD -- App Packages Push UITests project.yml Hermes.xcodeproj
+          echo "Commits not yet integrated from upstream-sync: $(git rev-list --count HEAD..origin/upstream-sync)"
+      - name: Check language catalog and overlay tests
+        run: |
+          python3 Scripts/check-hermesnext-localization.py
+          python3 Scripts/test-hermesnext-customizations.py
       - name: Configure independent app
         run: |
           set -euo pipefail
           python3 Scripts/prepare-hermesnext.py
+          python3 Scripts/apply-hermesnext-customizations.py --report "$RUNNER_TEMP/hermesnext-customizations.json"
           xcodegen generate
       - name: Resolve dependencies (timed)
         run: |
@@ -110,6 +121,14 @@ jobs:
                       print(message)
                       f.write(message + "\n")
           PY
+      - name: Inventory compiler-extracted UI strings (advisory)
+        id: localization
+        continue-on-error: true
+        run: |
+          python3 Scripts/report-hermesnext-localization.py \
+            --derived-data "$RUNNER_TEMP/hermesnext-build" \
+            --overlay-report "$RUNNER_TEMP/hermesnext-customizations.json" \
+            --output localization-report/localization-report.json
       - name: Package and validate IPA
         run: |
           set -euo pipefail
@@ -117,7 +136,7 @@ jobs:
           test -d "$app"
           export APP_PATH="$app"
           python3 - <<'PY'
-          import os, pathlib, plistlib
+          import json, os, pathlib, plistlib
           app = pathlib.Path(os.environ["APP_PATH"])
           build = os.environ["BUILD_NUMBER"]
           bundles = [(app, "com.whale7.hermesnext")]
@@ -133,8 +152,13 @@ jobs:
               assert (bundle / p["CFBundleExecutable"]).is_file(), bundle
               assert "iPhoneOS" in p["CFBundleSupportedPlatforms"], bundle
               print(expected, p["CFBundleShortVersionString"], p["CFBundleVersion"])
+          assert plistlib.loads((app / "Info.plist").read_bytes()).get("UIPrefersShowingLanguageSettings") is True
+          overlay = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "hermesnext-customizations.json").read_text())
+          if overlay["catalog"]:
+              assert (app / "zh-Hans.lproj/Localizable.strings").is_file(), "Missing compiled Chinese catalog"
+          else:
+              print("::warning::Optional fork catalog was skipped; using upstream localization")
           PY
-          test -f "$app/zh-Hans.lproj/Localizable.strings"
           mkdir -p "$RUNNER_TEMP/ipa/Payload" dist
           ditto "$app" "$RUNNER_TEMP/ipa/Payload/Hermes.app"
           name="HermesNext-build${BUILD_NUMBER}-unsigned.ipa"
@@ -156,6 +180,14 @@ jobs:
           name: hermesnext-ios-${{ github.sha }}
           path: dist/
           if-no-files-found: error
+      - name: Upload localization inventory (not a release asset)
+        if: steps.localization.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: hermesnext-localization-${{ github.sha }}
+          path: localization-report/
+          if-no-files-found: warn
   release:
     needs: build
     if: needs.build.result == 'success' && github.repository == 'Whale7-git/HermesNext' && github.ref == 'refs/heads/main'
@@ -163,8 +195,8 @@ jobs:
     permissions:
       contents: write
     env:
-      BUILD_NUMBER: ${{ inputs.build_number || '3' }}
-      MARKETING_VERSION: ${{ inputs.marketing_version || '1.0.3' }}
+      BUILD_NUMBER: ${{ inputs.build_number || '4' }}
+      MARKETING_VERSION: ${{ inputs.marketing_version || '1.0.4' }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/download-artifact@v4
@@ -191,7 +223,7 @@ jobs:
           TARGET_SHA: ${{ steps.promote.outputs.target }}
         run: |
           set -euo pipefail
-          printf 'HermesNext %s / build%s. Build infrastructure: cross-runner compiler CAS caching, preserving upstream Release optimization settings. Product behavior unchanged from build2. Unsigned; re-signing required.\n\nTranslation coverage is incremental; untranslated or server-provided text remains unchanged. Real-device and extension signing capabilities are unverified.\n\n' "$MARKETING_VERSION" "$BUILD_NUMBER" > notes.md
+          printf 'HermesNext %s / build%s. Native system-managed app language, independent reviewed Chinese catalog and guarded UI theme/entry overlays. Upstream product source restored; no business-code changes. Unsigned; re-signing required.\n\nUntranslated UI falls back to the development language. System language changes may restart the app. Real-device localization, signing and extension capabilities remain unverified.\n\n' "$MARKETING_VERSION" "$BUILD_NUMBER" > notes.md
           cat dist/source.txt >> notes.md
           gh release create "build${BUILD_NUMBER}" dist/* --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" \
             --title "HermesNext ${MARKETING_VERSION} build${BUILD_NUMBER}" --notes-file notes.md

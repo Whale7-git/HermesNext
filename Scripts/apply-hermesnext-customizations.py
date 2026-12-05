@@ -42,6 +42,11 @@ def apply_catalog(root):
     app = root / "App"
     source = root / "Customizations/Localization/Localizable.xcstrings"
     local = json.loads(source.read_text())
+    # Draft/unreviewed translations never enter the compiled fork resource.
+    for entry in local["strings"].values():
+        zh = entry.get("localizations", {}).get("zh-Hans")
+        if zh and zh.get("stringUnit", {}).get("state") != "translated":
+            del entry["localizations"]["zh-Hans"]
     catalogs = sorted(app.rglob("Localizable.xcstrings"))
     legacy = list(app.rglob("Localizable.strings")) + list(app.rglob("Localizable.stringsdict"))
     if legacy or len(catalogs) > 1:
@@ -64,7 +69,7 @@ def apply_catalog(root):
         target.write_text(json.dumps(original, ensure_ascii=False, indent=2) + "\n")
     else:
         target = app / "Resources/Localizable.xcstrings"
-        shutil.copyfile(source, target)
+        target.write_text(json.dumps(local, ensure_ascii=False, indent=2) + "\n")
     return str(target.relative_to(root))
 
 def apply_language_entry(root):

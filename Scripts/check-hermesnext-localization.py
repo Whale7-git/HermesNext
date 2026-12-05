@@ -45,15 +45,15 @@ def validate(catalog):
         unit = zh.get("stringUnit")
         if not unit:
             raise ValueError(f"Unsupported translation shape; review before importing: {key}")
+        if unit.get("state") != "translated":
+            missing += 1
+            continue
         value = unit.get("value", "")
         if not value.strip():
             raise ValueError(f"Empty translation: {key}")
         if signature(key) != signature(value):
             raise ValueError(f"Format argument mismatch: {key!r}")
-        if unit.get("state") == "translated":
-            translated += 1
-        else:
-            missing += 1
+        translated += 1
     return translated, missing
 
 if __name__ == "__main__":
