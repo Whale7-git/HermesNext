@@ -12,9 +12,18 @@ string in a compiler inventory.
 | Settings | 设置 |
 | Interface language | 界面语言 |
 | Gateway | 网关 |
-| Bot | 智能体（按界面上下文确认） |
+| Bot | Bot（Hermes 专有概念） |
+| Bot Mode | Bot 模式 |
+| Bots | Bot（按上下文添加数量或限定词） |
+| Routine | 例行任务 |
+| Inspector | Inspector（专有界面名，待术语统一） |
+| Hermes Voice | Hermes Voice |
+| Realtime | Realtime |
+| MCP Server | MCP 服务器 |
 | Allow Once | 仅允许一次 |
 | Deny | 拒绝 |
 
 Review approval and destructive-action wording against the English source.
 Missing Chinese text is acceptable; the development language is English.
+
+Keep Hermes-specific names in English when there is no established translation. Translate common UI labels naturally. Do not translate brand names, command strings, API identifiers or agent prompts. Bot is distinct from the generic agent (智能体).

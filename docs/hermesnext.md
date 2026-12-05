@@ -77,3 +77,7 @@ change needs explicit review and an updated boundary policy. Upstream synchroniz
 still requires review; the release checks report divergence from upstream-sync but do not
 automatically merge upstream main. Keep the same single-build CAS, IPA validation and Bark
 pipeline. Real-device language switching and layout have not yet been validated.
+
+## 1.0.5 (build5) — Simplified Chinese expansion
+
+Expanded the reviewed catalog from 528 to 1229 entries using the build4 iOS compiler inventory (3,788 extracted keys; 498 originally matched). Prioritize settings, connection/pairing, voice, notification, browser, apps/tools, Bot and common chat controls. Bot Mode is “Bot 模式”; Bot is distinct from the generic agent. Preserve server content, API values and command text. Compiler-discovered strings are not automatically all safe to translate; missing strings still fall back to English. The app's Swift source, overlay implementation and build cache strategy are unchanged. Coverage and UI rendering require the build5 inventory and device validation.
