@@ -18,7 +18,7 @@ python3 Scripts/prepare-hermesnext.py
 xcodegen generate
 dd="$RUNNER_TEMP/hermesnext-build"
 test ! -e "$dd"
-flags=()
+flags=("-showBuildTimingSummary")
 if [[ "$mode" != baseline ]]; then
   mkdir -p "$RUNNER_TEMP/hermesnext-cas" "$RUNNER_TEMP/hermesnext-spm"
   flags+=("-clonedSourcePackagesDirPath" "$RUNNER_TEMP/hermesnext-spm"
@@ -40,7 +40,7 @@ xcodebuild -project Hermes.xcodeproj -scheme Hermes -configuration Release \
   -destination 'generic/platform=iOS' -derivedDataPath "$dd" \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
   DEVELOPMENT_TEAM="" PROVISIONING_PROFILE_SPECIFIER="" PROVISIONING_PROFILE="" \
-  COMPILER_INDEX_STORE_ENABLE=NO "${flags[@]}" -showBuildTimingSummary build \
+  COMPILER_INDEX_STORE_ENABLE=NO "${flags[@]}" build \
   2>&1 | tee "$out/xcodebuild.log"
 rc=${PIPESTATUS[0]}
 set -e
