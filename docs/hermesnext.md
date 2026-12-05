@@ -81,3 +81,7 @@ pipeline. Real-device language switching and layout have not yet been validated.
 ## 1.0.5 (build5) — Simplified Chinese expansion
 
 Expanded the reviewed catalog from 528 to 1229 entries using the build4 iOS compiler inventory (3,788 extracted keys; 498 originally matched). Prioritize settings, connection/pairing, voice, notification, browser, apps/tools, Bot and common chat controls. Bot Mode is “Bot 模式”; Bot is distinct from the generic agent. Preserve server content, API values and command text. Compiler-discovered strings are not automatically all safe to translate; missing strings still fall back to English. The app's Swift source, overlay implementation and build cache strategy are unchanged. Coverage and UI rendering require the build5 inventory and device validation.
+
+## 1.0.6 (build6) — additional Chinese UI resources
+
+Build5 matched 1,196 of 3,788 extracted iOS main-app keys. This pass adds 386 catalog entries focused on delivery captions, dates, onboarding, Bot routines, inbox, boards and Inspector. Automation is translated as 自动化 and Replying to an automated message as 回复自动化消息. Preserve actual message-origin semantics; do not suppress or reclassify unknown internal notifications, alter sending, or modify server metadata. Manual message misclassification needs a separate reproducible investigation. Catalog coverage is not full screen coverage. Native language selection, upstream source and customization scripts are unchanged except version metadata.
