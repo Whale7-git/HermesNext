@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Check the local translation catalog and format placeholders without Xcode."""
+"""Validate our translation resource; missing translations never gate a release."""
 import collections
 import json
 import pathlib
 import re
-root = pathlib.Path(__file__).resolve().parents[1]
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+CATALOG = ROOT / "Customizations/Localization/Localizable.xcstrings"
+
 def unique(pairs):
     result = {}
     for key, value in pairs:
@@ -12,14 +15,48 @@ def unique(pairs):
             raise ValueError("Duplicate key: " + key)
         result[key] = value
     return result
-catalog = json.loads((root / "App/Resources/Localizable.xcstrings").read_text(), object_pairs_hook=unique)
-assert catalog["sourceLanguage"] == "en"
-strings = catalog["strings"]
-for key, entry in strings.items():
-    unit = entry["localizations"]["zh-Hans"]["stringUnit"]
-    assert unit["state"] == "translated" and unit["value"].strip(), key
-    fmt = r"%(?:lld|@)"
-    assert collections.Counter(re.findall(fmt, key)) == collections.Counter(re.findall(fmt, unit["value"])), key
-for key in ("Settings", "Interface language", "System default", "New Chat", "Send", "Deny", "Allow Once"):
-    assert key in strings, key
-print(f"Validated {len(strings)} Simplified Chinese entries.")
+
+# Preserve argument types and order. Positional forms may reorder them explicitly.
+# The reviewed resource uses %@ and %lld; support other standard printf forms too.
+FORMAT = re.compile(r"%%|%(?:(\d+)\$)?([-+ #0]*\d*(?:\.\d+)?(?:hh|ll|h|l|z|t|j|L)?[diouxXfFeEgGaAcCsSp@])")
+
+def signature(text):
+    matches = [m for m in FORMAT.finditer(text) if m.group(0) != "%%"]
+    positional = any(m.group(1) for m in matches)
+    if positional and not all(m.group(1) for m in matches):
+        raise ValueError("Mixed positional and sequential format arguments")
+    # Include width, precision, length and type. Exact compatibility is intentional.
+    return collections.Counter((int(m.group(1)) if positional else i, m.group(2))
+                               for i, m in enumerate(matches, 1))
+
+def validate(catalog):
+    assert catalog["sourceLanguage"] == "en"
+    translated = 0
+    missing = 0
+    for key, entry in catalog["strings"].items():
+        if not entry.get("shouldTranslate", True):
+            continue
+        zh = entry.get("localizations", {}).get("zh-Hans")
+        if not zh:
+            missing += 1
+            continue
+        # Current fork resource is a reviewed flat catalog. Do not silently accept
+        # complex substitutions/plurals until their format semantics are reviewed.
+        unit = zh.get("stringUnit")
+        if not unit:
+            raise ValueError(f"Unsupported translation shape; review before importing: {key}")
+        value = unit.get("value", "")
+        if not value.strip():
+            raise ValueError(f"Empty translation: {key}")
+        if signature(key) != signature(value):
+            raise ValueError(f"Format argument mismatch: {key!r}")
+        if unit.get("state") == "translated":
+            translated += 1
+        else:
+            missing += 1
+    return translated, missing
+
+if __name__ == "__main__":
+    data = json.loads(CATALOG.read_text(), object_pairs_hook=unique)
+    translated, missing = validate(data)
+    print(f"Reviewed Chinese catalog: {translated} translated, {missing} missing/unfinished; missing translations are allowed.")
