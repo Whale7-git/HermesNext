@@ -56,6 +56,7 @@ private struct SettingsList: View {
     var body: some View {
         NavigationStack {
             Form {
+                LanguageSettingsSection()
                 GatewaysSection(editing: $editing, isAddingBot: $isAddingBot)
 
                 if let workspace = app.currentWorkspace {
@@ -332,6 +333,7 @@ private struct SettingsSplitView: View {
                 .navigationBarTitleDisplayMode(.inline)
         default:
             Form {
+                LanguageSettingsSection()
                 AppearanceSection()
                 AboutSection()
             }
@@ -434,7 +436,7 @@ private struct AppearanceSection: View {
 
     @ViewBuilder private var options: some View {
         ForEach(AppearancePreference.allCases) { option in
-            Text(option.title).tag(option)
+            Text(AppLanguage.text(option.title)).tag(option)
         }
     }
 }
@@ -458,7 +460,7 @@ private struct ChatSettingsSection: View {
             Toggle("Send with Return", isOn: $sendWithReturn)
             Picker("Open chats at", selection: $openChatsAt) {
                 ForEach(OpenChatsAt.allCases) { option in
-                    Text(option.title).tag(option)
+                    Text(AppLanguage.text(option.title)).tag(option)
                 }
             }
             Toggle("Keep chat at bottom when sending", isOn: $keepChatAtBottom)

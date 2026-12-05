@@ -342,7 +342,11 @@ struct WelcomeTourView: View {
         GeometryReader { geometry in
             let vignetteHeight = min(380, max(240, geometry.size.height * 0.47))
             VStack(spacing: 0) {
-                WelcomeBrand()
+                HStack {
+                    WelcomeBrand()
+                    Spacer()
+                    LanguageSettingsMenu()
+                }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
@@ -399,7 +403,11 @@ struct WelcomeTourView: View {
             .frame(maxWidth: 600, maxHeight: 730)
             .welcomeAutoAdvance(page: $page, touched: $touched)
             VStack(alignment: .leading, spacing: 0) {
-                WelcomeBrand(size: 26)
+                HStack {
+                    WelcomeBrand(size: 26)
+                    Spacer(minLength: 8)
+                    LanguageSettingsMenu()
+                }
                     .padding(.bottom, 26)
                 WelcomeWords(page: page, alignment: .leading, titleFont: .largeTitle.weight(.bold))
                     .id(page)

@@ -208,10 +208,11 @@ private struct GeneralPane: View {
 
     var body: some View {
         Form {
+            LanguageSettingsSection()
             Section {
                 Picker("Appearance", selection: $appearance) {
                     ForEach(AppearancePreference.allCases) { option in
-                        Text(option.title).tag(option)
+                        Text(AppLanguage.text(option.title)).tag(option)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -461,7 +462,7 @@ private struct ChatPane: View {
             Section {
                 Picker(selection: $openChatsAt) {
                     ForEach(OpenChatsAt.allCases) { option in
-                        Text(option.title).tag(option)
+                        Text(AppLanguage.text(option.title)).tag(option)
                     }
                 } label: {
                     Text("Open chats at")
