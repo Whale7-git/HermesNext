@@ -41,6 +41,33 @@ class CustomizationsTests(unittest.TestCase):
             self.assertFalse(overlay.apply_theme(root))
             self.assertEqual(theme.read_text(), "old1\nchanged upstream\n")
 
+    def test_keyboard_send_overlay_and_atomic_fallback(self):
+        sample = (
+            '        view.accessibilityLabel = String(localized: "Message")\n'
+            "        view.onKey = onKey\n"
+            "        view.menuOpen = menuOpen\n"
+            "        view.isEditable = isEnabled\n"
+            "    func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {\n"
+            '        // "@writer " typed out in full becomes the pill it names.\n'
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            target = root / "App/Views/Composer/PillTextView.swift"
+            target.parent.mkdir(parents=True)
+            target.write_text(sample)
+            self.assertTrue(overlay.apply_keyboard_send(root))
+            patched = target.read_text()
+            self.assertIn("view.returnKeyType = sendWithReturn ? .send : .default", patched)
+            self.assertIn("view.reloadInputViews()", patched)
+            self.assertIn('textView.markedTextRange == nil', patched)
+            self.assertIn("return !parent.onKey(.send)", patched)
+
+            # Atomic fallback when an anchor drifts
+            drifted = sample.replace("view.menuOpen = menuOpen", "view.menuOpen = changed")
+            target.write_text(drifted)
+            self.assertFalse(overlay.apply_keyboard_send(root))
+            self.assertEqual(target.read_text(), drifted)
+
     def test_upstream_catalog_precedence_and_missing_translations(self):
         def entry(value, state="translated"):
             return {"localizations": {"zh-Hans": {"stringUnit": {"state": state, "value": value}}}}
