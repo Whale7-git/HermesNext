@@ -155,6 +155,7 @@ def apply_widgets_catalog(root):
         "Didn't finish": "未完成",
         "Deny": "拒绝",
         "Allow Once": "允许一次",
+        "Stop": "停止",
         "Step %lld of %lld": "第 %1$lld 步 / 共 %2$lld 步",
         "Working": "处理中",
         "Continuing": "继续执行",
@@ -582,13 +583,15 @@ def apply_url_scheme(root):
     return True
 
 def apply_local_live_activity(root):
-    """Add opt-in local Live Activity fallback (pushType: nil) with plan progress, questions, multi-task badge, 2-line steps, and configurable 3km keep-alive."""
+    """Add opt-in local Live Activity fallback (pushType: nil) with Stop button intent, local completion notification, plan progress, questions, multi-task badge, 2-line steps, and configurable 3km keep-alive."""
     source = root / "Customizations/Components/HermesNextLocalLiveActivity.swift"
     destination = root / "App/HermesNext/HermesNextLocalLiveActivity.swift"
+    intent_source = root / "Customizations/Components/HermesNextStopTurnIntent.swift"
+    intent_destination = root / "Push/Shared/HermesNextStopTurnIntent.swift"
     plist_path = root / "App/Resources/Info.plist"
     controller_path = root / "Push/App/TurnActivityController.swift"
     widget_path = root / "Push/Widgets/HermesWidgets.swift"
-    if not source.is_file() or destination.exists():
+    if not source.is_file() or destination.exists() or not intent_source.is_file() or intent_destination.exists():
         warning("local live activity component unavailable; keeping upstream")
         return False
     if not plist_path.is_file() or not controller_path.is_file() or not widget_path.is_file():
@@ -628,11 +631,15 @@ def apply_local_live_activity(root):
             "        }\n"
             "    }",
             "    func turnFinished(in conversation: ConversationModel, ok: Bool, result: String?) {\n"
-            "        guard running.removeValue(forKey: ObjectIdentifier(conversation)) != nil else { return }\n"
+            "        guard let finished = running.removeValue(forKey: ObjectIdentifier(conversation)) else { return }\n"
             "        if running.isEmpty {\n"
             "            HermesNextLocationKeepAlive.shared.endKeepAlive()\n"
             "        }\n"
             "        guard let session = conversation.sessionID else { return }\n"
+            "        if usesLocalFallback, isBackground {\n"
+            "            let chatTitle = center.model?.workspaces[finished.gatewayID].map { center.chatTitle(of: conversation, in: $0) } ?? \"HermesNext\"\n"
+            "            HermesNextLocalNotification.postTurnFinished(title: chatTitle, body: result, ok: ok, sessionID: session)\n"
+            "        }\n"
             "        let dismissSeconds: TimeInterval = usesLocalFallback ? TimeInterval(HermesNextLocalLiveActivitySettings.shared.doneDismissDuration.rawValue) : 240\n"
             "        for activity in Activity<TurnActivityAttributes>.activities where activity.attributes.sessionID == session {\n"
             "            let current = activity.content.state.state(keys: center.shared.keys(for: activity.attributes.gatewayID), token: center.shared.activityToken(creating: false))\n"
@@ -732,6 +739,17 @@ def apply_local_live_activity(root):
             "    private func forget(_ activity: Activity<TurnActivityAttributes>) {\n"
             "        tokenTasks.removeValue(forKey: activity.id)?.cancel()\n"
             "        guard let workspace = center.model?.workspaces[activity.attributes.gatewayID] else { return }",
+            "    func stopTurn(gatewayID: UUID, sessionID: String) {\n"
+            "        if let entry = running.values.first(where: { $0.gatewayID == gatewayID && $0.conversation?.sessionID == sessionID }),\n"
+            "           let conversation = entry.conversation {\n"
+            "            conversation.stop()\n"
+            "            return\n"
+            "        }\n"
+            "        if let workspace = center.model?.workspaces[gatewayID],\n"
+            "           let conversation = workspace.attachedConversations.first(where: { $0.1.sessionID == sessionID })?.1 {\n"
+            "            conversation.stop()\n"
+            "        }\n"
+            "    }\n\n"
             "    private func buildLocalState(for conversation: ConversationModel, workspace: BotWorkspace, gatewayID: UUID, startedAt: Date, title: String, stepOverride: String? = nil) -> TurnActivityState {\n"
             "        let otherRunning = running.values.filter { $0.gatewayID == gatewayID && $0.conversation !== conversation && $0.conversation?.isWorking == true }.count\n"
             '        let gatewaySubtitle = otherRunning > 0 ? "\\(workspace.bot.name) · 另有 \\(otherRunning) 个任务" : workspace.bot.name\n'
@@ -834,10 +852,54 @@ def apply_local_live_activity(root):
             "                        .lineLimit(1)\n"
             "                }",
             "            case .working:\n"
+            "                HStack(alignment: .center, spacing: 10) {\n"
+            "                    if let step = state.step {\n"
+            '                        Label(step, systemImage: "apple.terminal")\n'
+            "                            .font(.subheadline)\n"
+            "                            .lineLimit(2)\n"
+            "                            .frame(maxWidth: .infinity, alignment: .leading)\n"
+            "                    } else {\n"
+            "                        Spacer(minLength: 0)\n"
+            "                    }\n"
+            "                    Button(intent: StopTurnFromActivityIntent(gatewayID: attributes.gatewayID, sessionID: attributes.sessionID)) {\n"
+            '                        Label("Stop", systemImage: "stop.fill")\n'
+            "                            .font(.caption.weight(.semibold))\n"
+            "                            .foregroundStyle(Palette.danger)\n"
+            "                            .padding(.horizontal, 10)\n"
+            "                            .padding(.vertical, 6)\n"
+            "                            .background(.fill.tertiary, in: .capsule)\n"
+            "                    }\n"
+            "                    .buttonStyle(.plain)\n"
+            "                }",
+        ),
+        (
+            "            case .working:\n"
             "                if let step = state.step {\n"
-            '                    Label(step, systemImage: "apple.terminal")\n'
+            "                    Text(step)\n"
             "                        .font(.subheadline)\n"
-            "                        .lineLimit(2)\n"
+            "                        .foregroundStyle(.white.opacity(0.85))\n"
+            "                        .lineLimit(1)\n"
+            "                }",
+            "            case .working:\n"
+            "                HStack(alignment: .center, spacing: 10) {\n"
+            "                    if let step = state.step {\n"
+            "                        Text(step)\n"
+            "                            .font(.subheadline)\n"
+            "                            .foregroundStyle(.white.opacity(0.85))\n"
+            "                            .lineLimit(2)\n"
+            "                            .frame(maxWidth: .infinity, alignment: .leading)\n"
+            "                    } else {\n"
+            "                        Spacer(minLength: 0)\n"
+            "                    }\n"
+            "                    Button(intent: StopTurnFromActivityIntent(gatewayID: attributes.gatewayID, sessionID: attributes.sessionID)) {\n"
+            '                        Label("Stop", systemImage: "stop.fill")\n'
+            "                            .font(.caption.weight(.semibold))\n"
+            "                            .foregroundStyle(Palette.danger)\n"
+            "                            .padding(.horizontal, 10)\n"
+            "                            .padding(.vertical, 6)\n"
+            "                            .background(Color.white.opacity(0.14), in: .capsule)\n"
+            "                    }\n"
+            "                    .buttonStyle(.plain)\n"
             "                }",
         ),
     ]
@@ -850,6 +912,8 @@ def apply_local_live_activity(root):
 
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, destination)
+    intent_destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(intent_source, intent_destination)
     for e, r in controller_patches:
         c_text = c_text.replace(e, r, 1)
     controller_path.write_text(c_text)
