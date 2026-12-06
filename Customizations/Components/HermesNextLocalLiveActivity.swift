@@ -5,6 +5,27 @@ import ActivityKit
 import CoreLocation
 #endif
 
+/// User-selectable maximum background location keep-alive window per turn.
+enum HermesNextKeepAliveDuration: Int, CaseIterable, Identifiable, Sendable {
+    case fifteenMinutes = 15
+    case thirtyMinutes = 30
+    case oneHour = 60
+    case twoHours = 120
+    case untilFinished = 0
+
+    var id: Int { rawValue }
+
+    var label: String {
+        switch self {
+        case .fifteenMinutes: return "15 分钟"
+        case .thirtyMinutes: return "30 分钟"
+        case .oneHour: return "60 分钟"
+        case .twoHours: return "2 小时"
+        case .untilFinished: return "持续到任务结束"
+        }
+    }
+}
+
 /// Persists opt-in settings for local Live Activity fallback and on-demand low-accuracy location keep-alive.
 @MainActor
 @Observable
@@ -12,6 +33,7 @@ final class HermesNextLocalLiveActivitySettings {
     static let shared = HermesNextLocalLiveActivitySettings()
     private static let enabledKey = "hermesnext.localLiveActivityEnabled"
     private static let keepAliveKey = "hermesnext.locationKeepAliveEnabled"
+    private static let durationKey = "hermesnext.locationKeepAliveMinutes"
 
     var isEnabled: Bool {
         didSet {
@@ -35,12 +57,29 @@ final class HermesNextLocalLiveActivitySettings {
         }
     }
 
+    var keepAliveDuration: HermesNextKeepAliveDuration {
+        didSet {
+            UserDefaults.standard.set(keepAliveDuration.rawValue, forKey: Self.durationKey)
+            #if os(iOS)
+            if HermesNextLocationKeepAlive.shared.isKeepingAlive {
+                HermesNextLocationKeepAlive.shared.beginKeepAlive()
+            }
+            #endif
+        }
+    }
+
     private init() {
         self.isEnabled = UserDefaults.standard.bool(forKey: Self.enabledKey)
         if UserDefaults.standard.object(forKey: Self.keepAliveKey) == nil {
             self.locationKeepAliveEnabled = true
         } else {
             self.locationKeepAliveEnabled = UserDefaults.standard.bool(forKey: Self.keepAliveKey)
+        }
+        if UserDefaults.standard.object(forKey: Self.durationKey) == nil {
+            self.keepAliveDuration = .fifteenMinutes
+        } else {
+            let stored = UserDefaults.standard.integer(forKey: Self.durationKey)
+            self.keepAliveDuration = HermesNextKeepAliveDuration(rawValue: stored) ?? .fifteenMinutes
         }
     }
 }
@@ -64,7 +103,8 @@ private nonisolated final class HermesNextLocationDelegateProxy: NSObject, CLLoc
 }
 
 /// On-demand 3 km coarse location keep-alive: active only while a Hermes turn runs in the background,
-/// stopped immediately when the turn finishes, when returning to foreground, or after a safety timeout.
+/// stopped immediately when the turn finishes, when returning to foreground, when disconnected > 3 min,
+/// or after the user-selected safety timeout.
 @MainActor
 @Observable
 final class HermesNextLocationKeepAlive {
@@ -123,7 +163,7 @@ final class HermesNextLocationKeepAlive {
         }
     }
 
-    func beginKeepAlive(maxMinutes: Int = 15) {
+    func beginKeepAlive() {
         let settings = HermesNextLocalLiveActivitySettings.shared
         guard settings.isEnabled, settings.locationKeepAliveEnabled else { return }
         let status = manager.authorizationStatus
@@ -137,10 +177,14 @@ final class HermesNextLocationKeepAlive {
             isKeepingAlive = true
         }
         safetyStopTask?.cancel()
-        safetyStopTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(maxMinutes * 60))
-            guard !Task.isCancelled else { return }
-            self?.endKeepAlive()
+        safetyStopTask = nil
+        let limitMinutes = settings.keepAliveDuration.rawValue
+        if limitMinutes > 0 {
+            safetyStopTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(limitMinutes * 60))
+                guard !Task.isCancelled else { return }
+                self?.endKeepAlive()
+            }
         }
     }
 
