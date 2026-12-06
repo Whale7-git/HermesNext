@@ -140,7 +140,6 @@ class CustomizationsTests(unittest.TestCase):
             root = pathlib.Path(directory)
             for rel in (
                 "Customizations/Components/HermesNextLocalLiveActivity.swift",
-                "Customizations/Components/HermesNextStopTurnIntent.swift",
                 "App/Resources/Info.plist",
                 "Push/App/TurnActivityController.swift",
                 "Push/Widgets/HermesWidgets.swift",
@@ -153,15 +152,13 @@ class CustomizationsTests(unittest.TestCase):
             widgets_cat = overlay.apply_widgets_catalog(root)
             self.assertEqual(widgets_cat, "Push/Widgets/Localizable.xcstrings")
             self.assertTrue((root / "App/HermesNext/HermesNextLocalLiveActivity.swift").is_file())
-            self.assertTrue((root / "Push/Shared/HermesNextStopTurnIntent.swift").is_file())
             controller = (root / "Push/App/TurnActivityController.swift").read_text()
             widget = (root / "Push/Widgets/HermesWidgets.swift").read_text()
             self.assertIn("usesLocalFallback", controller)
             self.assertIn("pushType: localMode ? nil : .token", controller)
-            self.assertIn("func stopTurn(", controller)
             self.assertIn("HermesNextLocalNotification.postTurnFinished", controller)
             self.assertIn('let scheme = "hermesnext"', widget)
-            self.assertIn("StopTurnFromActivityIntent(", widget)
+            self.assertIn('Text("\\(progress.done)/\\(progress.total)")', widget)
             self.assertIn("Text(state.gateway ?? attributes.gatewayName)", widget)
             self.assertIn(".lineLimit(2)", widget)
             with (root / "App/Resources/Info.plist").open("rb") as f:

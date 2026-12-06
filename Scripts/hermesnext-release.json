@@ -1,5 +1,5 @@
 {
   "version": "1.0.20",
   "build": 20,
-  "notes": "Added one-tap Stop button (StopTurnFromActivityIntent) on both Lock Screen Live Activity and expanded Dynamic Island cards, plus an opt-in local completion notification toggle (default off to avoid duplicating Bark) inside Settings -> About -> HermesNext 定制 -> 本地灵动岛与定位保活."
+  "notes": "Added compact Dynamic Island step progress display (e.g. 3/5 when a multi-step plan is active, falling back to elapsed timer otherwise) and an opt-in local completion notification toggle (default off to avoid duplicating Bark) inside Settings -> About -> HermesNext 定制 -> 本地灵动岛与定位保活."
 }

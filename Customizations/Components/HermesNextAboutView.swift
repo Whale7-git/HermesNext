@@ -135,7 +135,7 @@ struct HermesNextCustomizationsView: View {
                     applied: HermesNextBuildManifest.isApplied("bot_reconnect_refresh") && HermesNextBuildManifest.isApplied("usage_millions")
                 )
                 builtInRow(title: "hermesnext:// 专属深链", detail: "独立 URL Scheme，与官方版互不抢占", applied: HermesNextBuildManifest.isApplied("url_scheme"))
-                builtInRow(title: "本地灵动岛与按需定位保活", detail: "进度条、提问、一键停止、本地完成提醒与保活控制", applied: HermesNextBuildManifest.isApplied("local_live_activity"))
+                builtInRow(title: "本地灵动岛与按需定位保活", detail: "紧凑态步骤计数、进度条、提问、本地完成提醒与保活控制", applied: HermesNextBuildManifest.isApplied("local_live_activity"))
                 NavigationLink {
                     HermesNextPatchReportView()
                 } label: {
@@ -209,7 +209,7 @@ struct HermesNextLocalLiveActivityView: View {
                 Toggle(isOn: $settings.isEnabled) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("启用本地灵动岛（无需 APNs）")
-                        Text("发消息后秒锁屏或切出 App，立即显示原生 Hermes 灵动岛与锁屏卡片，支持卡片内一键停止")
+                        Text("发消息后秒锁屏或切出 App，立即显示原生 Hermes 灵动岛（多步任务紧凑态显示进度如 3/5）与锁屏卡片")
                             .font(.caption)
                             .foregroundStyle(Theme.secondaryText)
                     }
@@ -247,7 +247,7 @@ struct HermesNextLocalLiveActivityView: View {
             } header: {
                 Text("功能开关")
             } footer: {
-                Text("本地灵动岛支持步骤进度条、Agent 提问、多任务数与一键停止；平时关闭「后台完成时发本地通知」即可与 Bark 完美互补，不重复弹窗。")
+                Text("本地灵动岛支持紧凑态步骤计数、分段进度条、Agent 提问与多任务数；平时关闭「后台完成时发本地通知」即可与 Bark 完美互补，不重复弹窗。")
             }
 
             Section {
