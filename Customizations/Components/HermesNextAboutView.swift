@@ -35,10 +35,11 @@ struct HermesNextAboutEntryRow: View {
     }
 }
 
-/// Dedicated secondary page for HermesNext UI toggles, Bark deep-link helper, built-in enhancements, and release links.
+/// Dedicated secondary page for HermesNext UI toggles, Bark deep-link helper, local Live Activity, built-in enhancements, and release links.
 struct HermesNextCustomizationsView: View {
     @Bindable private var prefs = HermesNextPreferences.shared
     @Bindable private var gatewayOrder = HermesNextGatewayOrder.shared
+    @Bindable private var localLiveActivity = HermesNextLocalLiveActivitySettings.shared
 
     var body: some View {
         Form {
@@ -103,10 +104,26 @@ struct HermesNextCustomizationsView: View {
                         }
                     }
                 }
+                #if os(iOS)
+                NavigationLink {
+                    HermesNextLocalLiveActivityView()
+                } label: {
+                    HStack(spacing: 12) {
+                        HermesNextIconTile(symbol: "platter.filled.top.iphone")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("本地灵动岛与定位保活")
+                                .foregroundStyle(Theme.primaryText)
+                            Text(localLiveActivity.isEnabled ? "已开启 · 与 Bark 互补不冲突" : "已关闭 · 无需 APNs 的原生灵动岛实验功能")
+                                .font(.caption)
+                                .foregroundStyle(Theme.secondaryText)
+                        }
+                    }
+                }
+                #endif
             } header: {
-                Text("通知与深链")
+                Text("通知、灵动岛与深链")
             } footer: {
-                Text("通过 Bark 接收远程推送，点击横幅用 hermesnext:// 专属协议直达对应会话，不与官方 TestFlight 版冲突。")
+                Text("Bark 负责远程通知与完成提醒，本地灵动岛负责锁屏与灵动岛进度展示，两者共享 hermesnext:// 跳转协议，互不冲突。")
             }
 
             Section {
@@ -118,6 +135,7 @@ struct HermesNextCustomizationsView: View {
                     applied: HermesNextBuildManifest.isApplied("bot_reconnect_refresh") && HermesNextBuildManifest.isApplied("usage_millions")
                 )
                 builtInRow(title: "hermesnext:// 专属深链", detail: "独立 URL Scheme，与官方版互不抢占", applied: HermesNextBuildManifest.isApplied("url_scheme"))
+                builtInRow(title: "本地灵动岛与按需定位保活", detail: "无 APNs 本地降级 + 3km 粗定位按需保活", applied: HermesNextBuildManifest.isApplied("local_live_activity"))
                 NavigationLink {
                     HermesNextPatchReportView()
                 } label: {
@@ -178,6 +196,78 @@ struct HermesNextCustomizationsView: View {
         }
     }
 }
+
+#if os(iOS)
+/// Settings page for local Live Activity fallback and on-demand 3 km location keep-alive.
+struct HermesNextLocalLiveActivityView: View {
+    @Bindable private var settings = HermesNextLocalLiveActivitySettings.shared
+    @Bindable private var keepAlive = HermesNextLocationKeepAlive.shared
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: $settings.isEnabled) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("启用本地灵动岛（无需 APNs）")
+                        Text("发消息后锁屏或切出 App，立即显示原生 Hermes 灵动岛与锁屏卡片")
+                            .font(.caption)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                }
+                if settings.isEnabled {
+                    Toggle(isOn: $settings.locationKeepAliveEnabled) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("按需低精度定位保活")
+                            Text("仅在长任务退后台期间开启 3km 粗定位保活，任务完成或满 15 分钟自动停止")
+                                .font(.caption)
+                                .foregroundStyle(Theme.secondaryText)
+                        }
+                    }
+                }
+            } header: {
+                Text("功能开关")
+            } footer: {
+                Text("本地灵动岛只展示任务进度，不会发送系统横幅通知，与 Bark 推送完全不冲突。手动上滑划掉 App 后保活会停止，由 Bark 通知兜底。")
+            }
+
+            Section {
+                HStack {
+                    Text("系统实时活动权限")
+                    Spacer()
+                    HermesNextStatusPill(
+                        text: keepAlive.areActivitiesEnabled ? "已开启" : "未开启",
+                        ok: keepAlive.areActivitiesEnabled
+                    )
+                }
+                HStack {
+                    Text("定位权限状态")
+                    Spacer()
+                    Text(keepAlive.authorizationLabel)
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                if keepAlive.authorizationStatus == .notDetermined || keepAlive.authorizationStatus == .authorizedWhenInUse {
+                    Button(keepAlive.authorizationStatus == .notDetermined ? "请求定位权限" : "升级为「始终允许」以隐藏蓝标") {
+                        keepAlive.requestPermission()
+                    }
+                }
+                Button("前往 iOS 系统设置") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
+                }
+            } header: {
+                Text("权限与状态")
+            } footer: {
+                Text("提示：SideStore 安装时须保留 HermesWidgets 扩展（不能在 LiveContainer 内运行）。授予「始终允许」定位后，退后台保活不会出现蓝色定位胶囊。")
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle("本地灵动岛与定位保活")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+#endif
 
 /// Bark push deep-link helper: stores local Bark endpoint, lists each gateway's local UUID,
 /// sends a live test push with `hermesnext://chat?...`, and copies a ready-to-paste prompt for Hermes.
