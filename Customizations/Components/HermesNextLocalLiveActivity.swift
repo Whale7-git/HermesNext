@@ -26,6 +26,23 @@ enum HermesNextKeepAliveDuration: Int, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// How long a finished Live Activity stays visible before auto-dismissal.
+enum HermesNextDoneDismissDuration: Int, CaseIterable, Identifiable, Sendable {
+    case thirtySeconds = 30
+    case twoMinutes = 120
+    case fourMinutes = 240
+
+    var id: Int { rawValue }
+
+    var label: String {
+        switch self {
+        case .thirtySeconds: return "30 秒"
+        case .twoMinutes: return "2 分钟"
+        case .fourMinutes: return "4 分钟"
+        }
+    }
+}
+
 /// Persists opt-in settings for local Live Activity fallback and on-demand low-accuracy location keep-alive.
 @MainActor
 @Observable
@@ -34,6 +51,7 @@ final class HermesNextLocalLiveActivitySettings {
     private static let enabledKey = "hermesnext.localLiveActivityEnabled"
     private static let keepAliveKey = "hermesnext.locationKeepAliveEnabled"
     private static let durationKey = "hermesnext.locationKeepAliveMinutes"
+    private static let doneDismissKey = "hermesnext.liveActivityDoneDismissSeconds"
 
     var isEnabled: Bool {
         didSet {
@@ -68,6 +86,12 @@ final class HermesNextLocalLiveActivitySettings {
         }
     }
 
+    var doneDismissDuration: HermesNextDoneDismissDuration {
+        didSet {
+            UserDefaults.standard.set(doneDismissDuration.rawValue, forKey: Self.doneDismissKey)
+        }
+    }
+
     private init() {
         self.isEnabled = UserDefaults.standard.bool(forKey: Self.enabledKey)
         if UserDefaults.standard.object(forKey: Self.keepAliveKey) == nil {
@@ -80,6 +104,12 @@ final class HermesNextLocalLiveActivitySettings {
         } else {
             let stored = UserDefaults.standard.integer(forKey: Self.durationKey)
             self.keepAliveDuration = HermesNextKeepAliveDuration(rawValue: stored) ?? .fifteenMinutes
+        }
+        if UserDefaults.standard.object(forKey: Self.doneDismissKey) == nil {
+            self.doneDismissDuration = .twoMinutes
+        } else {
+            let stored = UserDefaults.standard.integer(forKey: Self.doneDismissKey)
+            self.doneDismissDuration = HermesNextDoneDismissDuration(rawValue: stored) ?? .twoMinutes
         }
     }
 }

@@ -135,7 +135,7 @@ class CustomizationsTests(unittest.TestCase):
             self.assertIn("$(HERMES_URL_SCHEME)", schemes)
             self.assertIn("hermesnext", schemes)
 
-    def test_local_live_activity_overlay(self):
+    def test_local_live_activity_and_widgets_catalog_overlays(self):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             for rel in (
@@ -149,13 +149,18 @@ class CustomizationsTests(unittest.TestCase):
                 shutil.copyfile(ROOT / rel, dst)
 
             self.assertTrue(overlay.apply_local_live_activity(root))
+            widgets_cat = overlay.apply_widgets_catalog(root)
+            self.assertEqual(widgets_cat, "Push/Widgets/Localizable.xcstrings")
             self.assertTrue((root / "App/HermesNext/HermesNextLocalLiveActivity.swift").is_file())
             controller = (root / "Push/App/TurnActivityController.swift").read_text()
             widget = (root / "Push/Widgets/HermesWidgets.swift").read_text()
             self.assertIn("usesLocalFallback", controller)
             self.assertIn("pushType: localMode ? nil : .token", controller)
-            self.assertIn("HermesNextLocationKeepAlive.shared.beginKeepAlive()", controller)
+            self.assertIn("buildLocalState", controller)
+            self.assertIn("doneDismissDuration", controller)
             self.assertIn('let scheme = "hermesnext"', widget)
+            self.assertIn("Text(state.gateway ?? attributes.gatewayName)", widget)
+            self.assertIn(".lineLimit(2)", widget)
             with (root / "App/Resources/Info.plist").open("rb") as f:
                 plist = plistlib.load(f)
             self.assertIn("location", plist["UIBackgroundModes"])
@@ -178,9 +183,10 @@ class CustomizationsTests(unittest.TestCase):
             self.assertIn("HermesNextAboutEntryRow()", settings)
             self.assertTrue((root / "App/HermesNext/HermesNextAboutView.swift").is_file())
 
-            manifest_rel = overlay.write_build_manifest(root, {"catalog": "App/Resources/Localizable.xcstrings", "url_scheme": True, "local_live_activity": True, "about_customizations": True})
+            manifest_rel = overlay.write_build_manifest(root, {"catalog": "App/Resources/Localizable.xcstrings", "widgets_catalog": "Push/Widgets/Localizable.xcstrings", "url_scheme": True, "local_live_activity": True, "about_customizations": True})
             manifest_text = (root / manifest_rel).read_text()
             self.assertIn("enum HermesNextBuildManifest", manifest_text)
+            self.assertIn('id: "widgets_catalog"', manifest_text)
             self.assertIn('id: "url_scheme"', manifest_text)
             self.assertIn('id: "local_live_activity"', manifest_text)
             self.assertIn('id: "about_customizations"', manifest_text)
