@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import pathlib
+import shutil
 import tempfile
 import unittest
 
@@ -62,11 +63,34 @@ class CustomizationsTests(unittest.TestCase):
             self.assertIn('textView.markedTextRange == nil', patched)
             self.assertIn("return !parent.onKey(.send)", patched)
 
-            # Atomic fallback when an anchor drifts
             drifted = sample.replace("view.menuOpen = menuOpen", "view.menuOpen = changed")
             target.write_text(drifted)
             self.assertFalse(overlay.apply_keyboard_send(root))
             self.assertEqual(target.read_text(), drifted)
+
+    def test_chat_list_style_and_gateway_order_overlays(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            for rel in (
+                "Customizations/Components/HermesNextChatListStyle.swift",
+                "Customizations/Components/HermesNextGatewayOrder.swift",
+                "App/Views/Sidebar/SidebarView.swift",
+                "App/Views/Settings/SettingsView.swift",
+            ):
+                dst = root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / rel, dst)
+
+            self.assertTrue(overlay.apply_chat_list_style(root))
+            self.assertTrue(overlay.apply_gateway_order(root))
+
+            sidebar = (root / "App/Views/Sidebar/SidebarView.swift").read_text()
+            settings = (root / "App/Views/Settings/SettingsView.swift").read_text()
+            self.assertIn("HermesNextQuickPillsRow(workspace: workspace)", sidebar)
+            self.assertIn("HermesNextChatBucket.group(listed, workspace: workspace)", sidebar)
+            self.assertIn("HermesNextGatewayOrder.shared.ordered(app.bots)", sidebar)
+            self.assertIn("HermesNextGatewayOrder.shared.move(in: app.bots", settings)
+            self.assertIn(".environment(\\.editMode, $gatewayEditMode)", settings)
 
     def test_upstream_catalog_precedence_and_missing_translations(self):
         def entry(value, state="translated"):
