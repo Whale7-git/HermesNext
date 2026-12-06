@@ -24,6 +24,20 @@ def patch(root, path, expected, replacement, name):
     target.write_text(text.replace(expected, replacement, 1))
     return True
 
+def patch_atomic(root, path, patches, name):
+    target = root / path
+    if not target.is_file():
+        warning(f"{name}: source missing; keeping upstream")
+        return False
+    text = target.read_text()
+    if any(text.count(expected) != 1 for expected, _ in patches):
+        warning(f"{name}: anchor changed; keeping upstream")
+        return False
+    for expected, replacement in patches:
+        text = text.replace(expected, replacement, 1)
+    target.write_text(text)
+    return True
+
 def apply_theme(root):
     tokens = json.loads((root / "Customizations/Theme/tokens.json").read_text())
     target = root / "App/Design/Theme.swift"
@@ -161,11 +175,6 @@ def apply_language_entry(root):
 
 def apply_keyboard_send(root):
     """Wire iOS soft-keyboard Return key to sendWithReturn atomically."""
-    target = root / "App/Views/Composer/PillTextView.swift"
-    if not target.is_file():
-        warning("keyboard send: source missing; keeping upstream")
-        return False
-    text = target.read_text()
     patches = [
         (
             '        view.accessibilityLabel = String(localized: "Message")',
@@ -199,12 +208,260 @@ def apply_keyboard_send(root):
             '        // "@writer " typed out in full becomes the pill it names.',
         ),
     ]
-    if any(text.count(expected) != 1 for expected, _ in patches):
-        warning("keyboard send: anchor changed; keeping upstream")
+    return patch_atomic(root, "App/Views/Composer/PillTextView.swift", patches, "keyboard send")
+
+def apply_chat_list_style(root):
+    """Apply Fusion C style (3-pill bar + Today/Yesterday/Earlier + independent light cards) to compact iPhone Chats list only."""
+    source = root / "Customizations/Components/HermesNextChatListStyle.swift"
+    destination = root / "App/HermesNext/HermesNextChatListStyle.swift"
+    if not source.is_file() or destination.exists():
+        warning("chat list style component unavailable; keeping upstream")
         return False
-    for expected, replacement in patches:
-        text = text.replace(expected, replacement, 1)
-    target.write_text(text)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, destination)
+    patches = [
+        (
+            "            .listStyle(.plain)\n"
+            "            .scrollContentBackground(isCompact ? .automatic : .hidden)\n"
+            "            .environment(\\.defaultMinListRowHeight, 10)\n"
+            "            .environment(\\.sidebarShowsSelection, !isCompact)",
+            "            .listStyle(.plain)\n"
+            "            .scrollContentBackground((isCompact && (botRoster != nil || isSearching)) ? .automatic : .hidden)\n"
+            "            .background(isCompact && botRoster == nil && !isSearching ? Theme.groupedBackground : Color.clear)\n"
+            "            .environment(\\.defaultMinListRowHeight, 10)\n"
+            "            .environment(\\.sidebarShowsSelection, !isCompact)\n"
+            "            .environment(\\.hermesNextChatCardStyle, isCompact && botRoster == nil && !isSearching)",
+        ),
+        (
+            "        if !isSearching {\n"
+            "            navigationRows(roster: botRoster)\n"
+            "            if botRoster == nil, workspace.showsProjects {\n"
+            "                ProjectSidebarSection(workspace: workspace)\n"
+            "            }\n"
+            "        }",
+            "        if !isSearching {\n"
+            "            if isCompact, botRoster == nil {\n"
+            "                HermesNextQuickPillsRow(workspace: workspace)\n"
+            "            } else {\n"
+            "                navigationRows(roster: botRoster)\n"
+            "                if botRoster == nil, workspace.showsProjects {\n"
+            "                    ProjectSidebarSection(workspace: workspace)\n"
+            "                }\n"
+            "            }\n"
+            "        }",
+        ),
+        (
+            "        let shown = workspace.inboxSessions\n"
+            "        let listed = ChatListSnapshot.listed(shown, firstFrame: isFirstFrame)\n"
+            "        ForEach(listed, id: \\.stableID) { session in\n"
+            "            sessionRow(session)\n"
+            "        }",
+            "        let shown = workspace.inboxSessions\n"
+            "        let listed = ChatListSnapshot.listed(shown, firstFrame: isFirstFrame)\n"
+            "        if isCompact {\n"
+            "            ForEach(HermesNextChatBucket.group(listed, workspace: workspace)) { bucket in\n"
+            "                SidebarSectionTitle(title: bucket.title)\n"
+            "                ForEach(bucket.sessions, id: \\.stableID) { session in\n"
+            "                    sessionRow(session)\n"
+            "                }\n"
+            "            }\n"
+            "        } else {\n"
+            "            ForEach(listed, id: \\.stableID) { session in\n"
+            "                sessionRow(session)\n"
+            "            }\n"
+            "        }",
+        ),
+        (
+            "private struct SessionRow: View {\n"
+            "    let session: HermesSession\n"
+            "    let workspace: BotWorkspace\n"
+            "\n"
+            "    var body: some View {\n"
+            "        let item = SidebarItem.session(session.stableID)\n"
+            "        let isSelected = workspace.selection == item\n"
+            "        SidebarRow(isSelected: isSelected, height: InboxMetrics.rowHeight) {\n"
+            "            workspace.pick(item)\n"
+            "        } label: {\n"
+            "            ChatInboxRow(session: session, workspace: workspace)\n"
+            "        }",
+            "private struct SessionRow: View {\n"
+            "    let session: HermesSession\n"
+            "    let workspace: BotWorkspace\n"
+            "    @Environment(\\.hermesNextChatCardStyle) private var isCardStyle\n"
+            "\n"
+            "    var body: some View {\n"
+            "        let item = SidebarItem.session(session.stableID)\n"
+            "        let isSelected = workspace.selection == item\n"
+            "        Group {\n"
+            "            if isCardStyle {\n"
+            "                let isLive = workspace.activity.line(for: session.stableID)?.isLive == true\n"
+            "                Button {\n"
+            "                    workspace.pick(item)\n"
+            "                } label: {\n"
+            "                    ChatInboxRow(session: session, workspace: workspace)\n"
+            "                        .padding(.horizontal, 14)\n"
+            "                        .padding(.vertical, 10)\n"
+            "                        .frame(maxWidth: .infinity, minHeight: InboxMetrics.rowHeight, alignment: .leading)\n"
+            "                        .background(\n"
+            "                            RoundedRectangle(cornerRadius: 14, style: .continuous)\n"
+            "                                .fill(isLive ? Theme.link.opacity(0.06) : Theme.groupedCell)\n"
+            "                        )\n"
+            "                        .overlay(\n"
+            "                            RoundedRectangle(cornerRadius: 14, style: .continuous)\n"
+            "                                .strokeBorder(isLive ? Theme.link.opacity(0.28) : Theme.hairline, lineWidth: isLive ? 1 : 0.5)\n"
+            "                        )\n"
+            "                        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))\n"
+            "                }\n"
+            "                .buttonStyle(.plain)\n"
+            "                .foregroundStyle(Theme.primaryText)\n"
+            "                .listRowInsets(EdgeInsets(top: 3.5, leading: 14, bottom: 3.5, trailing: 14))\n"
+            "                .listRowSeparator(.hidden)\n"
+            "                .listRowBackground(Color.clear)\n"
+            "            } else {\n"
+            "                SidebarRow(isSelected: isSelected, height: InboxMetrics.rowHeight) {\n"
+            "                    workspace.pick(item)\n"
+            "                } label: {\n"
+            "                    ChatInboxRow(session: session, workspace: workspace)\n"
+            "                }\n"
+            "            }\n"
+            "        }",
+        ),
+    ]
+    ok = patch_atomic(root, "App/Views/Sidebar/SidebarView.swift", patches, "chat list style")
+    if not ok and destination.exists():
+        destination.unlink()
+    return ok
+
+def apply_gateway_order(root):
+    """Enable drag-to-reorder gateways in Settings and sync order to top-left Gateway menu."""
+    source = root / "Customizations/Components/HermesNextGatewayOrder.swift"
+    destination = root / "App/HermesNext/HermesNextGatewayOrder.swift"
+    if not source.is_file() or destination.exists():
+        warning("gateway order component unavailable; keeping upstream")
+        return False
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, destination)
+
+    settings_patches = [
+        (
+            "    @Environment(\\.dismiss) private var dismiss\n"
+            "    @State private var editing: BotConfiguration?\n"
+            "    @State private var isAddingBot = false",
+            "    @Environment(\\.dismiss) private var dismiss\n"
+            "    @State private var editing: BotConfiguration?\n"
+            "    @State private var isAddingBot = false\n"
+            "    #if os(iOS)\n"
+            "    @State private var gatewayEditMode: EditMode = .inactive\n"
+            "    #endif",
+        ),
+        (
+            "            .formStyle(.grouped)\n"
+            "            .onAppear {",
+            "            .formStyle(.grouped)\n"
+            "            #if os(iOS)\n"
+            "            .environment(\\.editMode, $gatewayEditMode)\n"
+            "            #endif\n"
+            "            .onAppear {",
+        ),
+        (
+            "private struct GatewaysSection: View {\n"
+            "    @Environment(AppModel.self) private var app\n"
+            "    @Binding var editing: BotConfiguration?\n"
+            "    @Binding var isAddingBot: Bool\n"
+            "    var inSidebar = false\n"
+            "\n"
+            "    var body: some View {\n"
+            "        Section {\n"
+            "            ForEach(app.bots) { bot in\n"
+            "                Button {\n"
+            "                    editing = bot\n"
+            "                } label: {\n"
+            "                    GatewayRow(bot: bot, workspace: app.workspaces[bot.id], inSidebar: inSidebar)\n"
+            "                }\n"
+            "                .buttonStyle(.plain)\n"
+            "            }\n"
+            '            Button("Add Gateway…", systemImage: "plus") {\n'
+            "                isAddingBot = true\n"
+            "            }\n"
+            "        } header: {\n"
+            '            Text("Hermes Gateways")\n'
+            "        }",
+            "private struct GatewaysSection: View {\n"
+            "    @Environment(AppModel.self) private var app\n"
+            "    @Binding var editing: BotConfiguration?\n"
+            "    @Binding var isAddingBot: Bool\n"
+            "    var inSidebar = false\n"
+            "    #if os(iOS)\n"
+            "    @Environment(\\.editMode) private var editMode\n"
+            "    #endif\n"
+            "\n"
+            "    var body: some View {\n"
+            "        let orderedBots = HermesNextGatewayOrder.shared.ordered(app.bots)\n"
+            "        Section {\n"
+            "            ForEach(orderedBots) { bot in\n"
+            "                Button {\n"
+            "                    editing = bot\n"
+            "                } label: {\n"
+            "                    GatewayRow(bot: bot, workspace: app.workspaces[bot.id], inSidebar: inSidebar)\n"
+            "                }\n"
+            "                .buttonStyle(.plain)\n"
+            "                .deleteDisabled(true)\n"
+            "            }\n"
+            "            .onMove { source, destination in\n"
+            "                HermesNextGatewayOrder.shared.move(in: app.bots, from: source, to: destination)\n"
+            "            }\n"
+            '            Button("Add Gateway…", systemImage: "plus") {\n'
+            "                isAddingBot = true\n"
+            "            }\n"
+            "            .deleteDisabled(true)\n"
+            "        } header: {\n"
+            "            HStack {\n"
+            '                Text("Hermes Gateways")\n'
+            "                #if os(iOS)\n"
+            "                if !inSidebar, app.bots.count > 1 {\n"
+            "                    Spacer()\n"
+            '                    Button(editMode?.wrappedValue.isEditing == true ? String(localized: "Done") : String(localized: "Reorder")) {\n'
+            "                        withAnimation {\n"
+            "                            editMode?.wrappedValue = editMode?.wrappedValue.isEditing == true ? .inactive : .active\n"
+            "                        }\n"
+            "                    }\n"
+            "                    .font(.footnote.weight(.medium))\n"
+            "                    .textCase(nil)\n"
+            "                }\n"
+            "                #endif\n"
+            "            }\n"
+            "        }",
+        ),
+    ]
+
+    sidebar_patches = [
+        (
+            '        Section("Hermes Gateways") {\n'
+            "            ForEach(app.bots) { bot in",
+            '        Section("Hermes Gateways") {\n'
+            "            ForEach(HermesNextGatewayOrder.shared.ordered(app.bots)) { bot in",
+        ),
+    ]
+
+    # Check both files atomically before modifying either.
+    settings_target = root / "App/Views/Settings/SettingsView.swift"
+    sidebar_target = root / "App/Views/Sidebar/SidebarView.swift"
+    if not settings_target.is_file() or not sidebar_target.is_file():
+        warning("gateway order: source missing; keeping upstream")
+        destination.unlink()
+        return False
+    s_text = settings_target.read_text()
+    sb_text = sidebar_target.read_text()
+    if any(s_text.count(e) != 1 for e, _ in settings_patches) or any(sb_text.count(e) != 1 for e, _ in sidebar_patches):
+        warning("gateway order: anchor changed; keeping upstream")
+        destination.unlink()
+        return False
+    for e, r in settings_patches:
+        s_text = s_text.replace(e, r, 1)
+    for e, r in sidebar_patches:
+        sb_text = sb_text.replace(e, r, 1)
+    settings_target.write_text(s_text)
+    sidebar_target.write_text(sb_text)
     return True
 
 def apply(root):
@@ -225,6 +482,8 @@ def apply(root):
         "theme": apply_theme(root),
         "language_entry": apply_language_entry(root),
         "keyboard_send": apply_keyboard_send(root),
+        "chat_list_style": apply_chat_list_style(root),
+        "gateway_order": apply_gateway_order(root),
     }
 
 def main():

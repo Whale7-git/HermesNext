@@ -27776,6 +27776,16 @@
         }
       }
     },
+    "Projects %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目 %lld"
+          }
+        }
+      }
+    },
     "Projects aren't available": {
       "extractionState": "manual",
       "localizations": {
@@ -29334,6 +29344,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "因前置卡片变更而重新打开"
+          }
+        }
+      }
+    },
+    "Reorder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排序"
           }
         }
       }
