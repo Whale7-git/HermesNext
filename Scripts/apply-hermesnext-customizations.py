@@ -513,6 +513,29 @@ def apply_bot_reconnect_refresh(root):
     )
     return patch(root, "App/Model/BotRoster.swift", expected, replacement, "bot reconnect refresh")
 
+def apply_url_scheme(root):
+    """Append hermesnext:// URL scheme alongside upstream hermesapp:// for exclusive deep-link routing."""
+    plist_path = root / "App/Resources/Info.plist"
+    if not plist_path.is_file():
+        warning("url scheme: Info.plist missing; keeping upstream")
+        return False
+    expected = '    public static let acceptedSchemes: Set<String> = [scheme, "hermesapp-dev"]'
+    replacement = '    public static let acceptedSchemes: Set<String> = [scheme, "hermesapp-dev", "hermesnext"]'
+    if not patch(root, "Packages/HermesKit/Sources/HermesKit/Storage/PairingLink.swift", expected, replacement, "url scheme"):
+        return False
+    with plist_path.open("rb") as f:
+        plist = plistlib.load(f)
+    url_types = plist.get("CFBundleURLTypes")
+    if not isinstance(url_types, list) or not url_types or not isinstance(url_types[0].get("CFBundleURLSchemes"), list):
+        warning("url scheme: CFBundleURLTypes layout changed; keeping upstream Info.plist")
+        return False
+    schemes = url_types[0]["CFBundleURLSchemes"]
+    if "hermesnext" not in schemes:
+        schemes.append("hermesnext")
+    with plist_path.open("wb") as f:
+        plistlib.dump(plist, f, sort_keys=False)
+    return True
+
 def apply_about_customizations(root):
     """Add Settings -> About -> HermesNext 定制 entry and standalone detail views."""
     source = root / "Customizations/Components/HermesNextAboutView.swift"
@@ -562,7 +585,8 @@ def write_build_manifest(root, result):
         ("gateway_order", "网关拖拽排序", "SettingsView · SidebarView", _status_bool(result.get("gateway_order"))),
         ("usage_millions", "百万级 Token 缩写 M", "App/Views/Chat/TurnExtras.swift", _status_bool(result.get("usage_millions"))),
         ("bot_reconnect_refresh", "Bot 重登凭据刷新", "App/Model/BotRoster.swift", _status_bool(result.get("bot_reconnect_refresh"))),
-        ("about_customizations", "关于页定制中心与自查表", "App/Views/Settings/SettingsView.swift", _status_bool(result.get("about_customizations"))),
+        ("url_scheme", "hermesnext:// 专属深链", "Info.plist · PairingLink.swift", _status_bool(result.get("url_scheme"))),
+        ("about_customizations", "关于页定制中心与 Bark 助手", "App/Views/Settings/SettingsView.swift", _status_bool(result.get("about_customizations"))),
     ]
 
     rows = []
@@ -624,6 +648,7 @@ def apply(root):
         "gateway_order": apply_gateway_order(root),
         "usage_millions": apply_usage_millions(root),
         "bot_reconnect_refresh": apply_bot_reconnect_refresh(root),
+        "url_scheme": apply_url_scheme(root),
         "about_customizations": apply_about_customizations(root),
     }
     if result["about_customizations"]:
