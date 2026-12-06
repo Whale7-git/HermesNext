@@ -159,6 +159,54 @@ def apply_language_entry(root):
     results["pad_welcome"] = patch(root, welcome, a, b, "iPad welcome")
     return results
 
+def apply_keyboard_send(root):
+    """Wire iOS soft-keyboard Return key to sendWithReturn atomically."""
+    target = root / "App/Views/Composer/PillTextView.swift"
+    if not target.is_file():
+        warning("keyboard send: source missing; keeping upstream")
+        return False
+    text = target.read_text()
+    patches = [
+        (
+            '        view.accessibilityLabel = String(localized: "Message")',
+            '        view.accessibilityLabel = String(localized: "Message")\n'
+            '        view.sendWithReturn = sendWithReturn\n'
+            '        view.returnKeyType = sendWithReturn ? .send : .default',
+        ),
+        (
+            "        view.onKey = onKey\n"
+            "        view.menuOpen = menuOpen\n"
+            "        view.isEditable = isEnabled",
+            "        view.onKey = onKey\n"
+            "        view.menuOpen = menuOpen\n"
+            "        view.sendWithReturn = sendWithReturn\n"
+            "        let desiredReturnKey: UIReturnKeyType = sendWithReturn ? .send : .default\n"
+            "        if view.returnKeyType != desiredReturnKey {\n"
+            "            view.returnKeyType = desiredReturnKey\n"
+            "            if view.isFirstResponder {\n"
+            "                view.reloadInputViews()\n"
+            "            }\n"
+            "        }\n"
+            "        view.isEditable = isEnabled",
+        ),
+        (
+            "    func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {\n"
+            '        // "@writer " typed out in full becomes the pill it names.',
+            "    func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {\n"
+            '        if text == "\\n", range.length == 0, parent.sendWithReturn, textView.markedTextRange == nil {\n'
+            "            return !parent.onKey(.send)\n"
+            "        }\n"
+            '        // "@writer " typed out in full becomes the pill it names.',
+        ),
+    ]
+    if any(text.count(expected) != 1 for expected, _ in patches):
+        warning("keyboard send: anchor changed; keeping upstream")
+        return False
+    for expected, replacement in patches:
+        text = text.replace(expected, replacement, 1)
+    target.write_text(text)
+    return True
+
 def apply(root):
     catalog = apply_catalog(root)
     hermespush_catalog = apply_hermespush_catalog(root)
@@ -176,6 +224,7 @@ def apply(root):
         "native_language_settings": True,
         "theme": apply_theme(root),
         "language_entry": apply_language_entry(root),
+        "keyboard_send": apply_keyboard_send(root),
     }
 
 def main():
