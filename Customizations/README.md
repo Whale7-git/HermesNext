@@ -3,7 +3,7 @@
 HermesNext 坚持**上游源码零差异**原则：Git 仓库中所有上游受保护路径（`App/`、`Packages/`、`Push/`、`UITests/`、`project.yml`、`Hermes.xcodeproj`）均与上游 [`vburojevic/hermes`](https://github.com/vburojevic/hermes) 保持完全一致。所有定制修改仅在构建阶段由 `Scripts/prepare-hermesnext.py` 与 `Scripts/apply-hermesnext-customizations.py` 注入到临时工作区。
 
 - **当前已验证上游基线**：`vburojevic/hermes@5cf0a54`
-- **当前对应发布版本**：`1.0.16 (build16)`
+- **当前对应发布版本**：`1.0.17 (build17)`
 
 ## 定制功能总表
 
@@ -22,7 +22,8 @@ HermesNext 坚持**上游源码零差异**原则：Git 仓库中所有上游受�
 | `usage_millions` | `apply_usage_millions` | `UsageFooter.compact` 对 `>= 1,000,000` 的 Token 数显示 `M` 后缀（如 `9.7M` 替代 `9,742.0K`） | `App/Views/Chat/TurnExtras.swift` | 无 | ✅ `5cf0a54` 已验证 | 锚点失配时打 `::warning::` 并保留上游 `K` 格式 |
 | `bot_reconnect_refresh` | `apply_bot_reconnect_refresh` | 在 `BotRoster.reconnectNow()` 中重新从 Keychain 读取最新凭据重建 `client`，使编辑网关重新登录 Bot Mode 后即时生效 | `App/Model/BotRoster.swift` | 无 | ✅ `5cf0a54` 已验证 | 锚点失配时打 `::warning::` 并保留上游重连逻辑 |
 | `url_scheme` | `apply_url_scheme` | 在 `Info.plist` 追加 `hermesnext` URL Scheme 并加入 `PairingLink.acceptedSchemes`，供 Bark 推送等外部深链独占拉起 HermesNext | `App/Resources/Info.plist`<br>`Packages/HermesKit/Sources/HermesKit/Storage/PairingLink.swift` | 无 | ✅ `5cf0a54` 已验证 | `PairingLink.swift` 锚点失配时跳过，不修改 `Info.plist`，保留上游 `hermesapp://` |
-| `about_customizations` | `apply_about_customizations` + `write_build_manifest` | 在「设置 → 关于」增加 `HermesNext 定制` 入口，集中提供 UI 开关（卡片列表、网关排序）、Bark 通知跳转配置助手、自动生成的构建期补丁体检表与 Releases 链接 | `App/Views/Settings/SettingsView.swift` | `Customizations/Components/HermesNextAboutView.swift` | ✅ `5cf0a54` 已验证 | 单锚点失配时删除已复制组件并打 `::warning::`，保留上游「关于」页 |
+| `local_live_activity` | `apply_local_live_activity` | 在无 APNs `deviceToken` 且用户开启开关时降级为本地 Live Activity（`pushType: nil`），并按需启用 3km 低精度定位保活以在后台实时刷新步骤与完成状态，同时将 Widget 点击 Scheme 改为 `hermesnext` | `Push/App/TurnActivityController.swift`<br>`Push/Widgets/HermesWidgets.swift`<br>`App/Resources/Info.plist` | `Customizations/Components/HermesNextLocalLiveActivity.swift` | ✅ `5cf0a54` 已验证 | **跨三文件原子回退**：任一锚点失配时不修改文件、不写入定位权限并打 `::warning::`，保留上游 APNs-only 逻辑 |
+| `about_customizations` | `apply_about_customizations` + `write_build_manifest` | 在「设置 → 关于」增加 `HermesNext 定制` 入口，集中提供 UI 开关（卡片列表、网关排序）、Bark 通知跳转助手、本地灵动岛与定位保活开关页、自动生成的构建期补丁体检表与 Releases 链接 | `App/Views/Settings/SettingsView.swift` | `Customizations/Components/HermesNextAboutView.swift` | ✅ `5cf0a54` 已验证 | 单锚点失配时删除已复制组件并打 `::warning::`，保留上游「关于」页 |
 
 ## 维护与上游同步核对约定
 

@@ -536,6 +536,217 @@ def apply_url_scheme(root):
         plistlib.dump(plist, f, sort_keys=False)
     return True
 
+def apply_local_live_activity(root):
+    """Add opt-in local Live Activity fallback (pushType: nil) + on-demand 3km location keep-alive."""
+    source = root / "Customizations/Components/HermesNextLocalLiveActivity.swift"
+    destination = root / "App/HermesNext/HermesNextLocalLiveActivity.swift"
+    plist_path = root / "App/Resources/Info.plist"
+    controller_path = root / "Push/App/TurnActivityController.swift"
+    widget_path = root / "Push/Widgets/HermesWidgets.swift"
+    if not source.is_file() or destination.exists():
+        warning("local live activity component unavailable; keeping upstream")
+        return False
+    if not plist_path.is_file() or not controller_path.is_file() or not widget_path.is_file():
+        warning("local live activity: source missing; keeping upstream")
+        return False
+
+    controller_patches = [
+        (
+            "    private var pendingStart: Task<Void, Never>?\n"
+            "    private var isBackground = false",
+            "    private var pendingStart: Task<Void, Never>?\n"
+            "    private var localSyncTasks: [String: Task<Void, Never>] = [:]\n"
+            "    private var isBackground = false",
+        ),
+        (
+            "    private var enabled: Bool {\n"
+            "        center.preferences.liveActivity && ActivityAuthorizationInfo().areActivitiesEnabled && center.deviceToken != nil\n"
+            "    }",
+            "    private var usesLocalFallback: Bool {\n"
+            "        center.deviceToken == nil && HermesNextLocalLiveActivitySettings.shared.isEnabled\n"
+            "    }\n\n"
+            "    private var enabled: Bool {\n"
+            "        ActivityAuthorizationInfo().areActivitiesEnabled\n"
+            "            && ((center.preferences.liveActivity && center.deviceToken != nil) || usesLocalFallback)\n"
+            "    }",
+        ),
+        (
+            "    func turnFinished(in conversation: ConversationModel, ok: Bool, result: String?) {\n"
+            "        guard running.removeValue(forKey: ObjectIdentifier(conversation)) != nil, let session = conversation.sessionID else { return }",
+            "    func turnFinished(in conversation: ConversationModel, ok: Bool, result: String?) {\n"
+            "        guard running.removeValue(forKey: ObjectIdentifier(conversation)) != nil else { return }\n"
+            "        if running.isEmpty {\n"
+            "            HermesNextLocationKeepAlive.shared.endKeepAlive()\n"
+            "        }\n"
+            "        guard let session = conversation.sessionID else { return }",
+        ),
+        (
+            "    /// Leaving: still in front for a moment, the last chance to start an activity.\n"
+            "    func appWillResignActive() {\n"
+            "        if enabled { _ = startDue() }\n"
+            "    }\n\n"
+            "    func appDidEnterBackground() {\n"
+            "        isBackground = true\n"
+            "        pendingStart?.cancel()\n"
+            "        pendingStart = nil\n"
+            "    }\n\n"
+            "    func appDidBecomeActive() {\n"
+            "        isBackground = false\n"
+            "        scheduleStart()\n"
+            "    }",
+            "    /// Leaving: still in front for a moment, the last chance to start an activity.\n"
+            "    func appWillResignActive() {\n"
+            "        if enabled { _ = startDue(immediateOnLeave: true) }\n"
+            "        if usesLocalFallback, !running.isEmpty {\n"
+            "            HermesNextLocationKeepAlive.shared.beginKeepAlive()\n"
+            "        }\n"
+            "    }\n\n"
+            "    func appDidEnterBackground() {\n"
+            "        isBackground = true\n"
+            "        pendingStart?.cancel()\n"
+            "        pendingStart = nil\n"
+            "        if usesLocalFallback, !running.isEmpty {\n"
+            "            HermesNextLocationKeepAlive.shared.beginKeepAlive()\n"
+            "        }\n"
+            "    }\n\n"
+            "    func appDidBecomeActive() {\n"
+            "        isBackground = false\n"
+            "        HermesNextLocationKeepAlive.shared.endKeepAlive()\n"
+            "        scheduleStart()\n"
+            "    }",
+        ),
+        (
+            "    private func startDue() -> Double? {\n"
+            "        var nextWait: Double?\n"
+            "        let newest = Dictionary(grouping: running.values.filter { $0.conversation?.isWorking == true }, by: \\.gatewayID)\n"
+            "            .compactMapValues { $0.max { $0.startedAt < $1.startedAt } }\n"
+            "        for (gatewayID, turn) in newest {\n"
+            "            let elapsed = Date.now.timeIntervalSince(turn.startedAt)\n"
+            "            guard elapsed >= 15 else {\n"
+            "                nextWait = min(nextWait ?? .infinity, 15 - elapsed)\n"
+            "                continue\n"
+            "            }",
+            "    private func startDue(immediateOnLeave: Bool = false) -> Double? {\n"
+            "        var nextWait: Double?\n"
+            "        let threshold: Double = (immediateOnLeave && usesLocalFallback) ? 1.0 : 15.0\n"
+            "        let newest = Dictionary(grouping: running.values.filter { $0.conversation?.isWorking == true }, by: \\.gatewayID)\n"
+            "            .compactMapValues { $0.max { $0.startedAt < $1.startedAt } }\n"
+            "        for (gatewayID, turn) in newest {\n"
+            "            let elapsed = Date.now.timeIntervalSince(turn.startedAt)\n"
+            "            guard elapsed >= threshold else {\n"
+            "                nextWait = min(nextWait ?? .infinity, threshold - elapsed)\n"
+            "                continue\n"
+            "            }",
+        ),
+        (
+            "        do {\n"
+            "            let activity = try Activity.request(\n"
+            "                attributes: attributes, content: .init(state: .init(state, token: Self.token), staleDate: .now.addingTimeInterval(900), relevanceScore: 50),\n"
+            "                pushType: .token\n"
+            "            )\n"
+            "            observeToken(of: activity, workspace: workspace, session: session)\n"
+            "        } catch {\n"
+            "            center.recordActivityError(error)\n"
+            "        }",
+            "        do {\n"
+            "            let localMode = usesLocalFallback\n"
+            "            let activity = try Activity.request(\n"
+            "                attributes: attributes, content: .init(state: .init(state, token: Self.token), staleDate: .now.addingTimeInterval(900), relevanceScore: 50),\n"
+            "                pushType: localMode ? nil : .token\n"
+            "            )\n"
+            "            if localMode {\n"
+            "                observeLocalUpdates(of: activity, conversation: conversation, startedAt: startedAt, title: title)\n"
+            "            } else {\n"
+            "                observeToken(of: activity, workspace: workspace, session: session)\n"
+            "            }\n"
+            "        } catch {\n"
+            "            center.recordActivityError(error)\n"
+            "        }",
+        ),
+        (
+            "    private func forget(_ activity: Activity<TurnActivityAttributes>) {\n"
+            "        tokenTasks.removeValue(forKey: activity.id)?.cancel()\n"
+            "        guard let workspace = center.model?.workspaces[activity.attributes.gatewayID] else { return }",
+            "    private func observeLocalUpdates(of activity: Activity<TurnActivityAttributes>, conversation: ConversationModel, startedAt: Date, title: String) {\n"
+            "        let activityID = activity.id\n"
+            "        localSyncTasks[activityID]?.cancel()\n"
+            "        localSyncTasks[activityID] = Task { [weak conversation] in\n"
+            '            var lastKey = ""\n'
+            "            while !Task.isCancelled {\n"
+            "                try? await Task.sleep(for: .seconds(2))\n"
+            "                guard !Task.isCancelled, let conversation else { break }\n"
+            "                guard Self.activity(activityID)?.activityState == .active else { break }\n"
+            "                guard conversation.isWorking else { break }\n"
+            '                let step = LiveActivity.line(for: conversation)?.text ?? conversation.liveStatus ?? String(localized: "Working")\n'
+            "                let needsYou = conversation.pendingApproval != nil\n"
+            "                let command = conversation.pendingApproval?.command\n"
+            "                let requestID = conversation.pendingApproval.flatMap { $0.smartDenied || $0.isPaymentFill ? nil : $0.requestID }\n"
+            '                let key = "\\(needsYou)|\\(step)|\\(command ?? "")|\\(requestID ?? "")"\n'
+            "                guard key != lastKey else { continue }\n"
+            "                lastKey = key\n"
+            "                let next = TurnActivityState(\n"
+            "                    phase: needsYou ? .needsYou : .working,\n"
+            "                    step: step,\n"
+            "                    startedAt: startedAt,\n"
+            "                    title: title,\n"
+            "                    command: command,\n"
+            "                    requestID: requestID\n"
+            "                )\n"
+            "                await Self.update(activityID, to: next)\n"
+            "            }\n"
+            "        }\n"
+            "    }\n\n"
+            "    private func forget(_ activity: Activity<TurnActivityAttributes>) {\n"
+            "        tokenTasks.removeValue(forKey: activity.id)?.cancel()\n"
+            "        localSyncTasks.removeValue(forKey: activity.id)?.cancel()\n"
+            "        if usesLocalFallback { return }\n"
+            "        guard let workspace = center.model?.workspaces[activity.attributes.gatewayID] else { return }",
+        ),
+    ]
+
+    widget_expected = (
+        "        #if DEBUG\n"
+        '        let scheme = "hermesapp-dev"\n'
+        "        #else\n"
+        '        let scheme = "hermesapp"\n'
+        "        #endif"
+    )
+    widget_replacement = (
+        "        #if DEBUG\n"
+        '        let scheme = "hermesapp-dev"\n'
+        "        #else\n"
+        '        let scheme = "hermesnext"\n'
+        "        #endif"
+    )
+
+    c_text = controller_path.read_text()
+    w_text = widget_path.read_text()
+    if any(c_text.count(e) != 1 for e, _ in controller_patches) or w_text.count(widget_expected) != 1:
+        warning("local live activity: anchor changed; keeping upstream")
+        return False
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, destination)
+    for e, r in controller_patches:
+        c_text = c_text.replace(e, r, 1)
+    controller_path.write_text(c_text)
+    widget_path.write_text(w_text.replace(widget_expected, widget_replacement, 1))
+
+    with plist_path.open("rb") as f:
+        plist = plistlib.load(f)
+    bg_modes = plist.get("UIBackgroundModes")
+    if not isinstance(bg_modes, list):
+        bg_modes = []
+        plist["UIBackgroundModes"] = bg_modes
+    if "location" not in bg_modes:
+        bg_modes.append("location")
+    usage = "仅在开启本地灵动岛并切到后台时按需启用 3km 粗定位保活，用于持续刷新长任务进度，任务结束后自动停止。"
+    plist["NSLocationWhenInUseUsageDescription"] = usage
+    plist["NSLocationAlwaysAndWhenInUseUsageDescription"] = usage
+    with plist_path.open("wb") as f:
+        plistlib.dump(plist, f, sort_keys=False)
+    return True
+
 def apply_about_customizations(root):
     """Add Settings -> About -> HermesNext 定制 entry and standalone detail views."""
     source = root / "Customizations/Components/HermesNextAboutView.swift"
@@ -586,6 +797,7 @@ def write_build_manifest(root, result):
         ("usage_millions", "百万级 Token 缩写 M", "App/Views/Chat/TurnExtras.swift", _status_bool(result.get("usage_millions"))),
         ("bot_reconnect_refresh", "Bot 重登凭据刷新", "App/Model/BotRoster.swift", _status_bool(result.get("bot_reconnect_refresh"))),
         ("url_scheme", "hermesnext:// 专属深链", "Info.plist · PairingLink.swift", _status_bool(result.get("url_scheme"))),
+        ("local_live_activity", "本地灵动岛与按需定位保活", "TurnActivityController · HermesWidgets · Info.plist", _status_bool(result.get("local_live_activity"))),
         ("about_customizations", "关于页定制中心与 Bark 助手", "App/Views/Settings/SettingsView.swift", _status_bool(result.get("about_customizations"))),
     ]
 
@@ -649,6 +861,7 @@ def apply(root):
         "usage_millions": apply_usage_millions(root),
         "bot_reconnect_refresh": apply_bot_reconnect_refresh(root),
         "url_scheme": apply_url_scheme(root),
+        "local_live_activity": apply_local_live_activity(root),
         "about_customizations": apply_about_customizations(root),
     }
     if result["about_customizations"]:

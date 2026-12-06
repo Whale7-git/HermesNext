@@ -1,5 +1,5 @@
 {
-  "version": "1.0.16",
-  "build": 16,
-  "notes": "Added exclusive hermesnext:// URL scheme overlay (Info.plist + PairingLink.acceptedSchemes) so Bark notifications can launch HermesNext directly into the target chat without conflicting with official TestFlight Hermes, plus an in-app Bark Deep-Link Helper inside Settings -> About -> HermesNext 定制 (save Bark endpoint, send live test push, and one-tap copy gateway UUID/prompt for Hermes)."
+  "version": "1.0.17",
+  "build": 17,
+  "notes": "Added opt-in native local Live Activity fallback (pushType: nil) with on-demand 3km low-accuracy background location keep-alive and dedicated settings page inside Settings -> About -> HermesNext 定制 -> 本地灵动岛与定位保活, plus hermesnext:// tap routing in HermesWidgets. Works seamlessly alongside Bark notifications."
 }
