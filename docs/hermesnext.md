@@ -115,3 +115,9 @@ Extended `Scripts/apply-hermesnext-customizations.py` (`apply_keyboard_send`) to
 Added two atomic build-time UI overlays in `Scripts/apply-hermesnext-customizations.py` backed by isolated components in `Customizations/Components/` without modifying tracked upstream files:
 - **Compact iPhone Chats list (`apply_chat_list_style`, `HermesNextChatListStyle.swift`)**: On the compact iPhone Chats tab (leaving Bots tab, Search, iPad/Mac, top large-title scroll behavior, and bottom Liquid Glass bar untouched), consolidates Tasks / Skills / Projects into a single 3-pill row, groups conversations into Pinned / Today / Yesterday / Earlier sections, and renders each conversation row as an independent 14pt rounded card with subtle hairline border (and soft accent highlight when live/running) while preserving native swipe actions and context menus.
 - **Custom Gateway ordering (`apply_gateway_order`, `HermesNextGatewayOrder.swift`)**: Adds a Reorder / Done toggle with native drag-to-reorder in Settings → Hermes Gateways, persisted in `UserDefaults` (`hermesnext.gatewayOrder`) and mirrored in the top-left Gateway switcher menu (`GatewayMenuContent`) without mutating upstream `AppModel` or Keychain storage.
+
+## 1.0.14 (build14) — M-unit token display & Bot Mode reconnect credential refresh
+
+Added two atomic build-time overlays in `Scripts/apply-hermesnext-customizations.py` without modifying tracked upstream files:
+- **`UsageFooter.compact` (`apply_usage_millions`)**: Formats token counts `>= 1,000,000` with an `M` suffix (e.g. `9.7M`) instead of thousands-of-K (`9,742.0K`).
+- **`BotRoster.reconnectNow` (`apply_bot_reconnect_refresh`)**: Refreshes `BotRoster.client` from the latest Keychain `savedCredential()` before reconnecting so updating Bot Mode sign-in in Edit Gateway works immediately without deleting the gateway or restarting the app.

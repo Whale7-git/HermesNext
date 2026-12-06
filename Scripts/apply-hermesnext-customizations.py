@@ -464,6 +464,54 @@ def apply_gateway_order(root):
     sidebar_target.write_text(sb_text)
     return True
 
+def apply_usage_millions(root):
+    """Format token counts >= 1,000,000 with M suffix in UsageFooter."""
+    expected = (
+        "    static func compact(_ value: Int) -> String {\n"
+        '        value >= 1000 ? (Double(value) / 1000).formatted(.number.precision(.fractionLength(1))) + "K" : "\\(value)"\n'
+        "    }"
+    )
+    replacement = (
+        "    static func compact(_ value: Int) -> String {\n"
+        "        if value >= 1_000_000 {\n"
+        '            return (Double(value) / 1_000_000).formatted(.number.precision(.fractionLength(1))) + "M"\n'
+        "        }\n"
+        '        return value >= 1000 ? (Double(value) / 1000).formatted(.number.precision(.fractionLength(1))) + "K" : "\\(value)"\n'
+        "    }"
+    )
+    return patch(root, "App/Views/Chat/TurnExtras.swift", expected, replacement, "usage millions")
+
+def apply_bot_reconnect_refresh(root):
+    """Reload latest Keychain credential into BotRoster.client before reconnecting."""
+    expected = (
+        "    func reconnectNow() async {\n"
+        "        if stop != nil {\n"
+        "            stop = nil\n"
+        "            await client.allowRequests()\n"
+        "        }\n"
+        "        disconnect()\n"
+        "        reconnectAttempts = 0\n"
+        "        startConnect()\n"
+        "        await connectTask?.value\n"
+        "    }"
+    )
+    replacement = (
+        "    func reconnectNow() async {\n"
+        "        if stop != nil {\n"
+        "            stop = nil\n"
+        "            await client.allowRequests()\n"
+        "        }\n"
+        "        if let saved = savedCredential() {\n"
+        "            client = Self.makeClient(botID: botID, link: link, credential: saved, store: store)\n"
+        "        }\n"
+        "        disconnect()\n"
+        "        reconnectAttempts = 0\n"
+        "        startConnect()\n"
+        "        await connectTask?.value\n"
+        "    }"
+    )
+    return patch(root, "App/Model/BotRoster.swift", expected, replacement, "bot reconnect refresh")
+
 def apply(root):
     catalog = apply_catalog(root)
     hermespush_catalog = apply_hermespush_catalog(root)
@@ -484,6 +532,8 @@ def apply(root):
         "keyboard_send": apply_keyboard_send(root),
         "chat_list_style": apply_chat_list_style(root),
         "gateway_order": apply_gateway_order(root),
+        "usage_millions": apply_usage_millions(root),
+        "bot_reconnect_refresh": apply_bot_reconnect_refresh(root),
     }
 
 def main():

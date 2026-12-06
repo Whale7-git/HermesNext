@@ -1,4 +1,5 @@
 {
-  "version": "1.0.13",
-  "build": 13
+  "version": "1.0.14",
+  "build": 14,
+  "notes": "Added two atomic build-time overlays: (1) format token counts >= 1,000,000 with M suffix in UsageFooter (e.g. 9.7M instead of 9,742.0K), and (2) reload the latest Keychain credential into BotRoster.client inside reconnectNow() so re-signing in to Bot Mode in Edit Gateway takes effect immediately without deleting the gateway or restarting the app."
 }
