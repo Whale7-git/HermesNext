@@ -87,8 +87,10 @@ class CustomizationsTests(unittest.TestCase):
             sidebar = (root / "App/Views/Sidebar/SidebarView.swift").read_text()
             settings = (root / "App/Views/Settings/SettingsView.swift").read_text()
             self.assertIn("HermesNextQuickPillsRow(workspace: workspace)", sidebar)
+            self.assertIn("HermesNextPreferences.shared.chatCardStyleEnabled", sidebar)
             self.assertIn("HermesNextChatBucket.group(listed, workspace: workspace)", sidebar)
             self.assertIn("HermesNextGatewayOrder.shared.ordered(app.bots)", sidebar)
+            self.assertIn("HermesNextGatewayOrder.shared.isEnabled", settings)
             self.assertIn("HermesNextGatewayOrder.shared.move(in: app.bots", settings)
             self.assertIn(".environment(\\.editMode, $gatewayEditMode)", settings)
 
@@ -111,6 +113,29 @@ class CustomizationsTests(unittest.TestCase):
             self.assertIn('if value >= 1_000_000', extras)
             self.assertIn('+ "M"', extras)
             self.assertIn("if let saved = savedCredential()", roster)
+
+    def test_about_customizations_overlay_and_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            for rel in (
+                "Customizations/Components/HermesNextAboutView.swift",
+                "App/Views/Settings/SettingsView.swift",
+                "Scripts/hermesnext-release.json",
+            ):
+                dst = root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / rel, dst)
+
+            self.assertTrue(overlay.apply_about_customizations(root))
+            settings = (root / "App/Views/Settings/SettingsView.swift").read_text()
+            self.assertIn("HermesNextAboutEntryRow()", settings)
+            self.assertTrue((root / "App/HermesNext/HermesNextAboutView.swift").is_file())
+
+            manifest_rel = overlay.write_build_manifest(root, {"catalog": "App/Resources/Localizable.xcstrings", "about_customizations": True})
+            manifest_text = (root / manifest_rel).read_text()
+            self.assertIn("enum HermesNextBuildManifest", manifest_text)
+            self.assertIn('id: "about_customizations"', manifest_text)
+            self.assertIn("applied: true", manifest_text)
 
     def test_upstream_catalog_precedence_and_missing_translations(self):
         def entry(value, state="translated"):
