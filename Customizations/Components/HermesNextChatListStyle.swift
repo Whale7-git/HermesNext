@@ -83,7 +83,7 @@ struct HermesNextChatBucket: Identifiable {
     var title: String { kind.title }
 
     @MainActor
-    static func group(_ sessions: [HermesSession], workspace: BotWorkspace, calendar: Calendar = .current) -> [HermesNextChatBucket] {
+    static func group<S: Sequence>(_ sessions: S, workspace: BotWorkspace, calendar: Calendar = .current) -> [HermesNextChatBucket] where S.Element == HermesSession {
         var pinned: [HermesSession] = []
         var today: [HermesSession] = []
         var yesterday: [HermesSession] = []
