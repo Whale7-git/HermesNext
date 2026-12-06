@@ -2,6 +2,7 @@
 """Apply optional UI-only customizations to a disposable build checkout."""
 import argparse
 import json
+import os
 import pathlib
 import plistlib
 import re
@@ -226,11 +227,11 @@ def apply_chat_list_style(root):
             "            .environment(\\.defaultMinListRowHeight, 10)\n"
             "            .environment(\\.sidebarShowsSelection, !isCompact)",
             "            .listStyle(.plain)\n"
-            "            .scrollContentBackground((isCompact && (botRoster != nil || isSearching)) ? .automatic : .hidden)\n"
-            "            .background(isCompact && botRoster == nil && !isSearching ? Theme.groupedBackground : Color.clear)\n"
+            "            .scrollContentBackground((isCompact && (botRoster != nil || isSearching || !HermesNextPreferences.shared.chatCardStyleEnabled)) ? .automatic : .hidden)\n"
+            "            .background(isCompact && botRoster == nil && !isSearching && HermesNextPreferences.shared.chatCardStyleEnabled ? Theme.groupedBackground : Color.clear)\n"
             "            .environment(\\.defaultMinListRowHeight, 10)\n"
             "            .environment(\\.sidebarShowsSelection, !isCompact)\n"
-            "            .environment(\\.hermesNextChatCardStyle, isCompact && botRoster == nil && !isSearching)",
+            "            .environment(\\.hermesNextChatCardStyle, isCompact && botRoster == nil && !isSearching && HermesNextPreferences.shared.chatCardStyleEnabled)",
         ),
         (
             "        if !isSearching {\n"
@@ -240,7 +241,7 @@ def apply_chat_list_style(root):
             "            }\n"
             "        }",
             "        if !isSearching {\n"
-            "            if isCompact, botRoster == nil {\n"
+            "            if isCompact, botRoster == nil, HermesNextPreferences.shared.chatCardStyleEnabled {\n"
             "                HermesNextQuickPillsRow(workspace: workspace)\n"
             "            } else {\n"
             "                navigationRows(roster: botRoster)\n"
@@ -258,7 +259,7 @@ def apply_chat_list_style(root):
             "        }",
             "        let shown = workspace.inboxSessions\n"
             "        let listed = ChatListSnapshot.listed(shown, firstFrame: isFirstFrame)\n"
-            "        if isCompact {\n"
+            "        if isCompact, HermesNextPreferences.shared.chatCardStyleEnabled {\n"
             "            ForEach(HermesNextChatBucket.group(listed, workspace: workspace)) { bucket in\n"
             "                SidebarSectionTitle(title: bucket.title)\n"
             "                ForEach(bucket.sessions, id: \\.stableID) { session in\n"
@@ -418,7 +419,7 @@ def apply_gateway_order(root):
             "            HStack {\n"
             '                Text("Hermes Gateways")\n'
             "                #if os(iOS)\n"
-            "                if !inSidebar, app.bots.count > 1 {\n"
+            "                if !inSidebar, app.bots.count > 1, HermesNextGatewayOrder.shared.isEnabled {\n"
             "                    Spacer()\n"
             '                    Button(editMode?.wrappedValue.isEditing == true ? String(localized: "Done") : String(localized: "Reorder")) {\n'
             "                        withAnimation {\n"
@@ -512,6 +513,95 @@ def apply_bot_reconnect_refresh(root):
     )
     return patch(root, "App/Model/BotRoster.swift", expected, replacement, "bot reconnect refresh")
 
+def apply_about_customizations(root):
+    """Add Settings -> About -> HermesNext 定制 entry and standalone detail views."""
+    source = root / "Customizations/Components/HermesNextAboutView.swift"
+    destination = root / "App/HermesNext/HermesNextAboutView.swift"
+    if not source.is_file() or destination.exists():
+        warning("about customizations component unavailable; keeping upstream")
+        return False
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, destination)
+    expected = (
+        "            AboutVersionRow(version: SettingsView.versionString)\n"
+        '            AboutLinkRow(title: "Source code on GitHub",'
+    )
+    replacement = (
+        "            AboutVersionRow(version: SettingsView.versionString)\n"
+        "            HermesNextAboutEntryRow()\n"
+        '            AboutLinkRow(title: "Source code on GitHub",'
+    )
+    ok = patch(root, "App/Views/Settings/SettingsView.swift", expected, replacement, "about customizations")
+    if not ok and destination.exists():
+        destination.unlink()
+    return ok
+
+def _status_bool(value):
+    if isinstance(value, dict):
+        return bool(value) and all(bool(v) for v in value.values())
+    return bool(value)
+
+def write_build_manifest(root, result):
+    """Generate App/HermesNext/HermesNextBuildManifest.swift from actual build-time patch outcomes."""
+    release_file = root / "Scripts/hermesnext-release.json"
+    release = json.loads(release_file.read_text()) if release_file.is_file() else {}
+    version = os.environ.get("MARKETING_VERSION", "").strip() or str(release.get("version", "1.0.0"))
+    build = os.environ.get("BUILD_NUMBER", "").strip() or str(release.get("build", "1"))
+    upstream = os.environ.get("HERMES_UPSTREAM_SHA", "").strip()[:7] or "5cf0a54"
+
+    specs = [
+        ("prepare", "构建身份与独立配置", "project.yml", True),
+        ("catalog", "主应用中文词库", "App/Resources/Localizable.xcstrings", _status_bool(result.get("catalog"))),
+        ("hermespush_catalog", "推送模块中文词库", "HermesPush/Resources", _status_bool(result.get("hermespush_catalog"))),
+        ("infoplist_catalog", "系统权限弹窗汉化", "App/Resources/InfoPlist.xcstrings", _status_bool(result.get("infoplist_catalog"))),
+        ("native_language_settings", "系统设置语言入口", "App/Resources/Info.plist", _status_bool(result.get("native_language_settings"))),
+        ("theme", "主题色板覆盖", "App/Design/Theme.swift", _status_bool(result.get("theme"))),
+        ("language_entry", "应用内语言切换入口", "SettingsView · WelcomeTour", _status_bool(result.get("language_entry"))),
+        ("keyboard_send", "iOS 软键盘回车发送", "App/Views/Composer/PillTextView.swift", _status_bool(result.get("keyboard_send"))),
+        ("chat_list_style", "iPhone 紧凑卡片列表", "App/Views/Sidebar/SidebarView.swift", _status_bool(result.get("chat_list_style"))),
+        ("gateway_order", "网关拖拽排序", "SettingsView · SidebarView", _status_bool(result.get("gateway_order"))),
+        ("usage_millions", "百万级 Token 缩写 M", "App/Views/Chat/TurnExtras.swift", _status_bool(result.get("usage_millions"))),
+        ("bot_reconnect_refresh", "Bot 重登凭据刷新", "App/Model/BotRoster.swift", _status_bool(result.get("bot_reconnect_refresh"))),
+        ("about_customizations", "关于页定制中心与自查表", "App/Views/Settings/SettingsView.swift", _status_bool(result.get("about_customizations"))),
+    ]
+
+    rows = []
+    for item_id, title, target, applied in specs:
+        rows.append(
+            f'        HermesNextPatchItem(id: {json.dumps(item_id)}, '
+            f'title: {json.dumps(title, ensure_ascii=False)}, '
+            f'target: {json.dumps(target, ensure_ascii=False)}, '
+            f'applied: {"true" if applied else "false"}),'
+        )
+
+    swift = (
+        "import Foundation\n\n"
+        "struct HermesNextPatchItem: Identifiable, Sendable {\n"
+        "    let id: String\n"
+        "    let title: String\n"
+        "    let target: String\n"
+        "    let applied: Bool\n"
+        "}\n\n"
+        "enum HermesNextBuildManifest {\n"
+        f"    static let version = {json.dumps(version)}\n"
+        f"    static let build = {json.dumps(build)}\n"
+        f"    static let upstreamCommit = {json.dumps(upstream)}\n"
+        "    static let items: [HermesNextPatchItem] = [\n"
+        + "\n".join(rows) + "\n"
+        "    ]\n"
+        "    static var appliedCount: Int { items.filter(\\.applied).count }\n"
+        "    static var totalCount: Int { items.count }\n"
+        "    static var allApplied: Bool { appliedCount == totalCount }\n"
+        "    static func isApplied(_ id: String) -> Bool {\n"
+        "        items.first(where: { $0.id == id })?.applied ?? false\n"
+        "    }\n"
+        "}\n"
+    )
+    dest = root / "App/HermesNext/HermesNextBuildManifest.swift"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(swift)
+    return str(dest.relative_to(root))
+
 def apply(root):
     catalog = apply_catalog(root)
     hermespush_catalog = apply_hermespush_catalog(root)
@@ -522,7 +612,7 @@ def apply(root):
     plist["UIPrefersShowingLanguageSettings"] = True
     with plist_path.open("wb") as f:
         plistlib.dump(plist, f, sort_keys=False)
-    return {
+    result = {
         "catalog": catalog,
         "hermespush_catalog": hermespush_catalog,
         "infoplist_catalog": infoplist_catalog,
@@ -534,7 +624,11 @@ def apply(root):
         "gateway_order": apply_gateway_order(root),
         "usage_millions": apply_usage_millions(root),
         "bot_reconnect_refresh": apply_bot_reconnect_refresh(root),
+        "about_customizations": apply_about_customizations(root),
     }
+    if result["about_customizations"]:
+        result["build_manifest"] = write_build_manifest(root, result)
+    return result
 
 def main():
     parser = argparse.ArgumentParser()

@@ -1,5 +1,28 @@
 import HermesKit
+import Observation
 import SwiftUI
+
+/// Persists user-toggleable HermesNext UI preferences in UserDefaults.
+@MainActor
+@Observable
+final class HermesNextPreferences {
+    static let shared = HermesNextPreferences()
+    private static let chatCardStyleKey = "hermesnext.chatCardStyleEnabled"
+
+    var chatCardStyleEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(chatCardStyleEnabled, forKey: Self.chatCardStyleKey)
+        }
+    }
+
+    private init() {
+        if UserDefaults.standard.object(forKey: Self.chatCardStyleKey) == nil {
+            self.chatCardStyleEnabled = true
+        } else {
+            self.chatCardStyleEnabled = UserDefaults.standard.bool(forKey: Self.chatCardStyleKey)
+        }
+    }
+}
 
 extension EnvironmentValues {
     /// Active only on iPhone compact Chats list (never on Bots, Search, iPad, or Mac).
