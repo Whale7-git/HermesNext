@@ -92,6 +92,26 @@ class CustomizationsTests(unittest.TestCase):
             self.assertIn("HermesNextGatewayOrder.shared.move(in: app.bots", settings)
             self.assertIn(".environment(\\.editMode, $gatewayEditMode)", settings)
 
+    def test_usage_millions_and_bot_reconnect_refresh_overlays(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            for rel in (
+                "App/Views/Chat/TurnExtras.swift",
+                "App/Model/BotRoster.swift",
+            ):
+                dst = root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / rel, dst)
+
+            self.assertTrue(overlay.apply_usage_millions(root))
+            self.assertTrue(overlay.apply_bot_reconnect_refresh(root))
+
+            extras = (root / "App/Views/Chat/TurnExtras.swift").read_text()
+            roster = (root / "App/Model/BotRoster.swift").read_text()
+            self.assertIn('if value >= 1_000_000', extras)
+            self.assertIn('+ "M"', extras)
+            self.assertIn("if let saved = savedCredential()", roster)
+
     def test_upstream_catalog_precedence_and_missing_translations(self):
         def entry(value, state="translated"):
             return {"localizations": {"zh-Hans": {"stringUnit": {"state": state, "value": value}}}}

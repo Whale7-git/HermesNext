@@ -3,6 +3,7 @@
 
 Keep upstream files pristine in Git; only edit the generated build inputs at build time.
 """
+import json
 import os
 import pathlib
 import re
@@ -10,11 +11,12 @@ import sys
 
 root = pathlib.Path(__file__).resolve().parents[1]
 project = root / "project.yml"
+release = json.loads((root / "Scripts/hermesnext-release.json").read_text())
 text = project.read_text()
 bundle = "com.whale7.hermesnext"
 team = os.environ.get("HERMES_SIGNING_TEAM", "").strip()
-build = os.environ.get("BUILD_NUMBER", "13")
-version = os.environ.get("MARKETING_VERSION", "1.0.13")
+build = os.environ.get("BUILD_NUMBER", "").strip() or str(release["build"])
+version = os.environ.get("MARKETING_VERSION", "").strip() or str(release["version"])
 if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
     sys.exit("MARKETING_VERSION must be major.minor.patch")
 if not re.fullmatch(r"[1-9][0-9]{0,8}", build):

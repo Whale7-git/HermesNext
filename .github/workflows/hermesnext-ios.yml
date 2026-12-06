@@ -7,14 +7,14 @@ on:
   workflow_dispatch:
     inputs:
       build_number:
-        description: Unique build number (use a new number for each release)
-        required: true
-        default: '13'
+        description: Optional override for build number (defaults to Scripts/hermesnext-release.json)
+        required: false
+        default: ''
         type: string
       marketing_version:
-        description: Marketing version (major.minor.patch)
-        required: true
-        default: '1.0.13'
+        description: Optional override for marketing version (defaults to Scripts/hermesnext-release.json)
+        required: false
+        default: ''
         type: string
 permissions:
   contents: read
@@ -27,14 +27,30 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 45
     env:
-      BUILD_NUMBER: ${{ inputs.build_number || '13' }}
-      MARKETING_VERSION: ${{ inputs.marketing_version || '1.0.13' }}
       HERMES_SIGNING_TEAM: ${{ vars.HERMES_SIGNING_TEAM }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Resolve release metadata
+        id: meta
+        env:
+          INPUT_BUILD: ${{ inputs.build_number }}
+          INPUT_VERSION: ${{ inputs.marketing_version }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          release = json.loads(pathlib.Path("Scripts/hermesnext-release.json").read_text())
+          build = os.environ.get("INPUT_BUILD", "").strip() or str(release["build"])
+          version = os.environ.get("INPUT_VERSION", "").strip() or str(release["version"])
+          notes = str(release.get("notes", "")).strip()
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              env.write(f"BUILD_NUMBER={build}\n")
+              env.write(f"MARKETING_VERSION={version}\n")
+          pathlib.Path(os.environ["RUNNER_TEMP"], "release-notes.txt").write_text(notes + "\n")
+          print(f"Resolved release: {version} / build{build}")
+          PY
       - name: Toolchain
         id: toolchain
         run: |
@@ -45,16 +61,6 @@ jobs:
           xcodegen --version
           { xcodebuild -version; xcrun --sdk iphoneos --show-sdk-build-version; sw_vers; uname -m; xcodegen --version; } > "$RUNNER_TEMP/hermesnext-toolchain.txt"
           echo "fingerprint=$(shasum -a 256 "$RUNNER_TEMP/hermesnext-toolchain.txt" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-      - name: Verify release version
-        if: github.event_name == 'push'
-        run: |
-          python3 - <<'PY'
-          import json, os
-          from pathlib import Path
-          release = json.loads(Path("Scripts/hermesnext-release.json").read_text())
-          assert str(release["build"]) == os.environ["BUILD_NUMBER"]
-          assert release["version"] == os.environ["MARKETING_VERSION"]
-          PY
       - name: Restore Swift package and binary dependency cache
         uses: actions/cache@v4
         with:
@@ -169,6 +175,7 @@ jobs:
           (cd dist && shasum -a 256 "$name" > SHA256SUMS)
           printf 'source=%s\nupstream=%s\nbuild=%s\nversion=%s\n' "$GITHUB_SHA" "$(git merge-base HEAD origin/upstream-sync)" "$BUILD_NUMBER" "$MARKETING_VERSION" > dist/source.txt
           xcodebuild -version >> dist/source.txt
+          cp "$RUNNER_TEMP/release-notes.txt" dist/release-notes.txt
           cat dist/SHA256SUMS
       - name: Save compiler CAS
         if: success() && steps.cas.outputs.cache-primary-key != '' && steps.cas.outputs.cache-hit != 'true'
@@ -197,8 +204,6 @@ jobs:
     permissions:
       contents: write
     env:
-      BUILD_NUMBER: ${{ inputs.build_number || '13' }}
-      MARKETING_VERSION: ${{ inputs.marketing_version || '1.0.13' }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/download-artifact@v4
@@ -211,21 +216,33 @@ jobs:
           set -euo pipefail
           (cd dist && sha256sum -c SHA256SUMS)
           grep -Fx "source=$GITHUB_SHA" dist/source.txt
-          grep -Fx "build=$BUILD_NUMBER" dist/source.txt
-          grep -Fx "version=$MARKETING_VERSION" dist/source.txt
+          BUILD_NUMBER="$(grep '^build=' dist/source.txt | cut -d= -f2)"
+          MARKETING_VERSION="$(grep '^version=' dist/source.txt | cut -d= -f2)"
+          test -n "$BUILD_NUMBER"
+          test -n "$MARKETING_VERSION"
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+          echo "MARKETING_VERSION=$MARKETING_VERSION" >> "$GITHUB_ENV"
           tag="build${BUILD_NUMBER}"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "::error::Release already exists; choose a fresh build number"
             exit 1
           fi
-          target="$GITHUB_SHA"
-          echo "target=$target" >> "$GITHUB_OUTPUT"
+          echo "target=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
       - name: Publish same verified IPA
         env:
           TARGET_SHA: ${{ steps.promote.outputs.target }}
         run: |
           set -euo pipefail
-          printf 'HermesNext %s / build%s. Added two atomic build-time UI overlays: (1) Fusion C compact iPhone Chats list (3-pill Tasks/Skills/Projects bar + Pinned/Today/Yesterday/Earlier grouping + independent light cards while keeping top header scroll behavior, bottom Liquid Glass bar, and Bots tab unchanged), and (2) drag-to-reorder Gateways in Settings synced to the top-left Gateway switcher menu via UserDefaults. Tracked upstream product source unchanged. Unsigned; re-signing required.\n\nUntranslated UI falls back to the development language. System language changes may restart the app. Real-device UI, reordering, signing and extension capabilities remain unverified.\n\n' "$MARKETING_VERSION" "$BUILD_NUMBER" > notes.md
+          CUSTOM_NOTES=""
+          if [ -f dist/release-notes.txt ]; then
+            CUSTOM_NOTES="$(tr -d '\r' < dist/release-notes.txt | sed '/^[[:space:]]*$/d')"
+          fi
+          rm -f dist/release-notes.txt
+          if [ -n "$CUSTOM_NOTES" ]; then
+            printf 'HermesNext %s / build%s. %s Tracked upstream product source unchanged. Unsigned; re-signing required.\n\nUntranslated UI falls back to the development language. System language changes may restart the app. Real-device behavior, signing and extension capabilities remain unverified.\n\n' "$MARKETING_VERSION" "$BUILD_NUMBER" "$CUSTOM_NOTES" > notes.md
+          else
+            printf 'HermesNext %s / build%s. Tracked upstream product source unchanged. Unsigned; re-signing required.\n\nUntranslated UI falls back to the development language. System language changes may restart the app. Real-device behavior, signing and extension capabilities remain unverified.\n\n' "$MARKETING_VERSION" "$BUILD_NUMBER" > notes.md
+          fi
           cat dist/source.txt >> notes.md
           gh release create "build${BUILD_NUMBER}" dist/* --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" \
             --title "HermesNext ${MARKETING_VERSION} build${BUILD_NUMBER}" --notes-file notes.md
