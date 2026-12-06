@@ -1,5 +1,5 @@
 {
-  "version": "1.0.19",
-  "build": 19,
-  "notes": "Upgraded Dynamic Island and Lock Screen Live Activity experience: added full Simplified Chinese localization for HermesWidgets, synced plan progress segments, agent questions, and multi-task counts into local Live Activities, expanded Lock Screen step text to 2 lines, lowered leave-app trigger to 0s for instant lock-screen launch, added disconnect status alerts, and added a configurable completion auto-dismiss duration picker (30s / 2m / 4m)."
+  "version": "1.0.20",
+  "build": 20,
+  "notes": "Added one-tap Stop button (StopTurnFromActivityIntent) on both Lock Screen Live Activity and expanded Dynamic Island cards, plus an opt-in local completion notification toggle (default off to avoid duplicating Bark) inside Settings -> About -> HermesNext 定制 -> 本地灵动岛与定位保活."
 }

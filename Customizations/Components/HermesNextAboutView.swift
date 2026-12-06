@@ -135,7 +135,7 @@ struct HermesNextCustomizationsView: View {
                     applied: HermesNextBuildManifest.isApplied("bot_reconnect_refresh") && HermesNextBuildManifest.isApplied("usage_millions")
                 )
                 builtInRow(title: "hermesnext:// 专属深链", detail: "独立 URL Scheme，与官方版互不抢占", applied: HermesNextBuildManifest.isApplied("url_scheme"))
-                builtInRow(title: "本地灵动岛与按需定位保活", detail: "计划进度条、提问显示、多任务提示与保活控制", applied: HermesNextBuildManifest.isApplied("local_live_activity"))
+                builtInRow(title: "本地灵动岛与按需定位保活", detail: "进度条、提问、一键停止、本地完成提醒与保活控制", applied: HermesNextBuildManifest.isApplied("local_live_activity"))
                 NavigationLink {
                     HermesNextPatchReportView()
                 } label: {
@@ -198,7 +198,7 @@ struct HermesNextCustomizationsView: View {
 }
 
 #if os(iOS)
-/// Settings page for local Live Activity fallback and on-demand 3 km location keep-alive.
+/// Settings page for local Live Activity fallback, on-demand 3 km location keep-alive, and local completion banner.
 struct HermesNextLocalLiveActivityView: View {
     @Bindable private var settings = HermesNextLocalLiveActivitySettings.shared
     @Bindable private var keepAlive = HermesNextLocationKeepAlive.shared
@@ -209,7 +209,7 @@ struct HermesNextLocalLiveActivityView: View {
                 Toggle(isOn: $settings.isEnabled) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("启用本地灵动岛（无需 APNs）")
-                        Text("发消息后秒锁屏或切出 App，立即显示原生 Hermes 灵动岛与锁屏卡片")
+                        Text("发消息后秒锁屏或切出 App，立即显示原生 Hermes 灵动岛与锁屏卡片，支持卡片内一键停止")
                             .font(.caption)
                             .foregroundStyle(Theme.secondaryText)
                     }
@@ -235,11 +235,19 @@ struct HermesNextLocalLiveActivityView: View {
                             }
                         }
                     }
+                    Toggle(isOn: $settings.localCompletionNotificationEnabled) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("后台完成时发本地通知")
+                            Text("默认关闭以避免与 Bark 重复；适合纯局域网/Tailscale 不走公网时响铃提醒")
+                                .font(.caption)
+                                .foregroundStyle(Theme.secondaryText)
+                        }
+                    }
                 }
             } header: {
                 Text("功能开关")
             } footer: {
-                Text("本地灵动岛只展示任务进度（含步骤进度条、Agent 提问与多任务数），不会发送系统横幅通知，与 Bark 推送完全不冲突。手动上滑划掉 App 后由 Bark 通知兜底。")
+                Text("本地灵动岛支持步骤进度条、Agent 提问、多任务数与一键停止；平时关闭「后台完成时发本地通知」即可与 Bark 完美互补，不重复弹窗。")
             }
 
             Section {

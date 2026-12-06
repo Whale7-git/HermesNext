@@ -3,6 +3,7 @@ import Observation
 #if os(iOS)
 import ActivityKit
 import CoreLocation
+import UserNotifications
 #endif
 
 /// User-selectable maximum background location keep-alive window per turn.
@@ -43,7 +44,8 @@ enum HermesNextDoneDismissDuration: Int, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Persists opt-in settings for local Live Activity fallback and on-demand low-accuracy location keep-alive.
+/// Persists opt-in settings for local Live Activity fallback, on-demand low-accuracy location keep-alive,
+/// and optional local completion notifications.
 @MainActor
 @Observable
 final class HermesNextLocalLiveActivitySettings {
@@ -52,6 +54,7 @@ final class HermesNextLocalLiveActivitySettings {
     private static let keepAliveKey = "hermesnext.locationKeepAliveEnabled"
     private static let durationKey = "hermesnext.locationKeepAliveMinutes"
     private static let doneDismissKey = "hermesnext.liveActivityDoneDismissSeconds"
+    private static let localNotifyKey = "hermesnext.localCompletionNotificationEnabled"
 
     var isEnabled: Bool {
         didSet {
@@ -92,6 +95,20 @@ final class HermesNextLocalLiveActivitySettings {
         }
     }
 
+    /// Optional local completion banner when a turn finishes in background (off by default to avoid duplicating Bark).
+    var localCompletionNotificationEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(localCompletionNotificationEnabled, forKey: Self.localNotifyKey)
+            #if os(iOS)
+            if localCompletionNotificationEnabled {
+                Task {
+                    _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+                }
+            }
+            #endif
+        }
+    }
+
     private init() {
         self.isEnabled = UserDefaults.standard.bool(forKey: Self.enabledKey)
         if UserDefaults.standard.object(forKey: Self.keepAliveKey) == nil {
@@ -111,10 +128,28 @@ final class HermesNextLocalLiveActivitySettings {
             let stored = UserDefaults.standard.integer(forKey: Self.doneDismissKey)
             self.doneDismissDuration = HermesNextDoneDismissDuration(rawValue: stored) ?? .twoMinutes
         }
+        self.localCompletionNotificationEnabled = UserDefaults.standard.bool(forKey: Self.localNotifyKey)
     }
 }
 
 #if os(iOS)
+/// Posts an optional local completion notification when a background turn finishes (LAN/Tailscale friendly).
+enum HermesNextLocalNotification {
+    @MainActor
+    static func postTurnFinished(title: String, body: String?, ok: Bool, sessionID: String) {
+        guard HermesNextLocalLiveActivitySettings.shared.localCompletionNotificationEnabled else { return }
+        let content = UNMutableNotificationContent()
+        content.title = ok ? "\(title) · 已完成" : "\(title) · 未完成"
+        let trimmed = body?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        content.body = trimmed.isEmpty ? (ok ? "任务已结束，点此查看回复。" : "任务已停止或未完成。") : trimmed
+        content.sound = .default
+        content.threadIdentifier = sessionID
+        let identifier = "hermesnext.local.done.\(sessionID).\(Int(Date.now.timeIntervalSince1970))"
+        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request)
+    }
+}
+
 private nonisolated final class HermesNextLocationDelegateProxy: NSObject, CLLocationManagerDelegate, @unchecked Sendable {
     private let onAuthChange: @Sendable (CLAuthorizationStatus) -> Void
 
