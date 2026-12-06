@@ -1,5 +1,5 @@
 {
-  "version": "1.0.17",
-  "build": 17,
-  "notes": "Added opt-in native local Live Activity fallback (pushType: nil) with on-demand 3km low-accuracy background location keep-alive and dedicated settings page inside Settings -> About -> HermesNext 定制 -> 本地灵动岛与定位保活, plus hermesnext:// tap routing in HermesWidgets. Works seamlessly alongside Bark notifications."
+  "version": "1.0.18",
+  "build": 18,
+  "notes": "Added configurable background location keep-alive duration picker (15m / 30m / 60m / 2h / until finished) in Settings -> About -> HermesNext 定制 -> 本地灵动岛与定位保活, cleared local Live Activity staleDate for long tasks, and added a 3-minute continuous-disconnect safety stop."
 }

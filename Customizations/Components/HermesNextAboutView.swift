@@ -113,7 +113,7 @@ struct HermesNextCustomizationsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("本地灵动岛与定位保活")
                                 .foregroundStyle(Theme.primaryText)
-                            Text(localLiveActivity.isEnabled ? "已开启 · 与 Bark 互补不冲突" : "已关闭 · 无需 APNs 的原生灵动岛实验功能")
+                            Text(localLiveActivity.isEnabled ? "已开启 · 保活上限 \(localLiveActivity.keepAliveDuration.label)" : "已关闭 · 无需 APNs 的原生灵动岛实验功能")
                                 .font(.caption)
                                 .foregroundStyle(Theme.secondaryText)
                         }
@@ -135,7 +135,7 @@ struct HermesNextCustomizationsView: View {
                     applied: HermesNextBuildManifest.isApplied("bot_reconnect_refresh") && HermesNextBuildManifest.isApplied("usage_millions")
                 )
                 builtInRow(title: "hermesnext:// 专属深链", detail: "独立 URL Scheme，与官方版互不抢占", applied: HermesNextBuildManifest.isApplied("url_scheme"))
-                builtInRow(title: "本地灵动岛与按需定位保活", detail: "无 APNs 本地降级 + 3km 粗定位按需保活", applied: HermesNextBuildManifest.isApplied("local_live_activity"))
+                builtInRow(title: "本地灵动岛与按需定位保活", detail: "无 APNs 本地降级 + 可调时长 3km 粗定位保活", applied: HermesNextBuildManifest.isApplied("local_live_activity"))
                 NavigationLink {
                     HermesNextPatchReportView()
                 } label: {
@@ -218,16 +218,23 @@ struct HermesNextLocalLiveActivityView: View {
                     Toggle(isOn: $settings.locationKeepAliveEnabled) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("按需低精度定位保活")
-                            Text("仅在长任务退后台期间开启 3km 粗定位保活，任务完成或满 15 分钟自动停止")
+                            Text("仅在长任务退后台期间开启 3km 粗定位保活，任务完成或断连超过 3 分钟自动停止")
                                 .font(.caption)
                                 .foregroundStyle(Theme.secondaryText)
+                        }
+                    }
+                    if settings.locationKeepAliveEnabled {
+                        Picker("保活时长上限", selection: $settings.keepAliveDuration) {
+                            ForEach(HermesNextKeepAliveDuration.allCases) { option in
+                                Text(option.label).tag(option)
+                            }
                         }
                     }
                 }
             } header: {
                 Text("功能开关")
             } footer: {
-                Text("本地灵动岛只展示任务进度，不会发送系统横幅通知，与 Bark 推送完全不冲突。手动上滑划掉 App 后保活会停止，由 Bark 通知兜底。")
+                Text("本地灵动岛只展示任务进度，不会发送系统横幅通知，与 Bark 推送完全不冲突。选择「持续到任务结束」时，若网关连续断连超过 3 分钟仍会自动停定位以防耗电；手动上滑划掉 App 后由 Bark 通知兜底。")
             }
 
             Section {
