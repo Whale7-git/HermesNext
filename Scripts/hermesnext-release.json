@@ -1,5 +1,5 @@
 {
-  "version": "1.0.15",
-  "build": 15,
-  "notes": "Added Settings -> About -> HermesNext 定制 (customizations hub) with live toggles for compact chat card style and custom gateway ordering, an auto-generated build-time patch status report, and direct links to HermesNext Releases and Customizations/README.md. Also hardened HermesNextGatewayOrder against duplicate UUIDs."
+  "version": "1.0.16",
+  "build": 16,
+  "notes": "Added exclusive hermesnext:// URL scheme overlay (Info.plist + PairingLink.acceptedSchemes) so Bark notifications can launch HermesNext directly into the target chat without conflicting with official TestFlight Hermes, plus an in-app Bark Deep-Link Helper inside Settings -> About -> HermesNext 定制 (save Bark endpoint, send live test push, and one-tap copy gateway UUID/prompt for Hermes)."
 }

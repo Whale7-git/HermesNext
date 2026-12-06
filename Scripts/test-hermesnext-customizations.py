@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import pathlib
+import plistlib
 import shutil
 import tempfile
 import unittest
@@ -114,6 +115,26 @@ class CustomizationsTests(unittest.TestCase):
             self.assertIn('+ "M"', extras)
             self.assertIn("if let saved = savedCredential()", roster)
 
+    def test_url_scheme_overlay(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            for rel in (
+                "App/Resources/Info.plist",
+                "Packages/HermesKit/Sources/HermesKit/Storage/PairingLink.swift",
+            ):
+                dst = root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / rel, dst)
+
+            self.assertTrue(overlay.apply_url_scheme(root))
+            pairing = (root / "Packages/HermesKit/Sources/HermesKit/Storage/PairingLink.swift").read_text()
+            self.assertIn('"hermesnext"', pairing)
+            with (root / "App/Resources/Info.plist").open("rb") as f:
+                plist = plistlib.load(f)
+            schemes = plist["CFBundleURLTypes"][0]["CFBundleURLSchemes"]
+            self.assertIn("$(HERMES_URL_SCHEME)", schemes)
+            self.assertIn("hermesnext", schemes)
+
     def test_about_customizations_overlay_and_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
@@ -131,9 +152,10 @@ class CustomizationsTests(unittest.TestCase):
             self.assertIn("HermesNextAboutEntryRow()", settings)
             self.assertTrue((root / "App/HermesNext/HermesNextAboutView.swift").is_file())
 
-            manifest_rel = overlay.write_build_manifest(root, {"catalog": "App/Resources/Localizable.xcstrings", "about_customizations": True})
+            manifest_rel = overlay.write_build_manifest(root, {"catalog": "App/Resources/Localizable.xcstrings", "url_scheme": True, "about_customizations": True})
             manifest_text = (root / manifest_rel).read_text()
             self.assertIn("enum HermesNextBuildManifest", manifest_text)
+            self.assertIn('id: "url_scheme"', manifest_text)
             self.assertIn('id: "about_customizations"', manifest_text)
             self.assertIn("applied: true", manifest_text)
 

@@ -1,4 +1,10 @@
+import HermesKit
 import SwiftUI
+#if os(iOS)
+import UIKit
+#elseif os(macOS)
+import AppKit
+#endif
 
 /// One-line entry injected into Settings -> About.
 struct HermesNextAboutEntryRow: View {
@@ -29,7 +35,7 @@ struct HermesNextAboutEntryRow: View {
     }
 }
 
-/// Dedicated secondary page for HermesNext UI toggles, built-in enhancements, and release links.
+/// Dedicated secondary page for HermesNext UI toggles, Bark deep-link helper, built-in enhancements, and release links.
 struct HermesNextCustomizationsView: View {
     @Bindable private var prefs = HermesNextPreferences.shared
     @Bindable private var gatewayOrder = HermesNextGatewayOrder.shared
@@ -83,6 +89,27 @@ struct HermesNextCustomizationsView: View {
             }
 
             Section {
+                NavigationLink {
+                    HermesNextBarkHelperView()
+                } label: {
+                    HStack(spacing: 12) {
+                        HermesNextIconTile(symbol: "bell.badge")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Bark 通知跳转配置")
+                                .foregroundStyle(Theme.primaryText)
+                            Text("测试 hermesnext:// 拉起与复制网关 UUID")
+                                .font(.caption)
+                                .foregroundStyle(Theme.secondaryText)
+                        }
+                    }
+                }
+            } header: {
+                Text("通知与深链")
+            } footer: {
+                Text("通过 Bark 接收远程推送，点击横幅用 hermesnext:// 专属协议直达对应会话，不与官方 TestFlight 版冲突。")
+            }
+
+            Section {
                 builtInRow(title: "简体中文完整词库", detail: "主应用、推送模块与系统权限弹窗", applied: HermesNextBuildManifest.isApplied("catalog"))
                 builtInRow(title: "iOS 软键盘回车发送", detail: "同步系统发送键，中文拼音组字不误触", applied: HermesNextBuildManifest.isApplied("keyboard_send"))
                 builtInRow(
@@ -90,6 +117,7 @@ struct HermesNextCustomizationsView: View {
                     detail: "重登即时生效 · ≥1M 自动显示为 x.xM",
                     applied: HermesNextBuildManifest.isApplied("bot_reconnect_refresh") && HermesNextBuildManifest.isApplied("usage_millions")
                 )
+                builtInRow(title: "hermesnext:// 专属深链", detail: "独立 URL Scheme，与官方版互不抢占", applied: HermesNextBuildManifest.isApplied("url_scheme"))
                 NavigationLink {
                     HermesNextPatchReportView()
                 } label: {
@@ -147,6 +175,161 @@ struct HermesNextCustomizationsView: View {
                     .foregroundStyle(Theme.tertiaryText)
                     .accessibilityHidden(true)
             }
+        }
+    }
+}
+
+/// Bark push deep-link helper: stores local Bark endpoint, lists each gateway's local UUID,
+/// sends a live test push with `hermesnext://chat?...`, and copies a ready-to-paste prompt for Hermes.
+struct HermesNextBarkHelperView: View {
+    @Environment(AppModel.self) private var app
+    @AppStorage("hermesnext.barkEndpoint") private var barkEndpoint = ""
+    @State private var sendingBotID: UUID?
+    @State private var copiedBotID: UUID?
+    @State private var statusMessage: String?
+    @State private var statusIsError = false
+
+    private var orderedBots: [BotConfiguration] {
+        HermesNextGatewayOrder.shared.ordered(app.bots)
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("https://api.day.app/你的Key 或自建地址", text: $barkEndpoint)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.URL)
+                    #endif
+            } header: {
+                Text("Bark 推送地址")
+            } footer: {
+                Text("填完整 Bark 推送地址（含 Key），仅保存在本机，用于发送测试通知验证 hermesnext:// 跳转。")
+            }
+
+            if let statusMessage {
+                Section {
+                    Label(statusMessage, systemImage: statusIsError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(statusIsError ? Theme.warning : Theme.success)
+                }
+            }
+
+            Section {
+                if orderedBots.isEmpty {
+                    Text("尚未添加网关")
+                        .foregroundStyle(Theme.secondaryText)
+                } else {
+                    ForEach(orderedBots) { bot in
+                        VStack(alignment: .leading, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(bot.name)
+                                    .font(.body.weight(.medium))
+                                    .foregroundStyle(Theme.primaryText)
+                                Text(bot.id.uuidString)
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(Theme.tertiaryText)
+                                    .textSelection(.enabled)
+                            }
+                            HStack(spacing: 10) {
+                                Button {
+                                    Task { await sendTestPush(for: bot) }
+                                } label: {
+                                    if sendingBotID == bot.id {
+                                        ProgressView()
+                                            .controlSize(.small)
+                                    } else {
+                                        Label("测试通知", systemImage: "paperplane")
+                                    }
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .disabled(barkEndpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sendingBotID != nil)
+
+                                Button {
+                                    copyPrompt(for: bot)
+                                } label: {
+                                    Label(copiedBotID == bot.id ? "已复制" : "复制给 Hermes", systemImage: copiedBotID == bot.id ? "checkmark" : "doc.on.doc")
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            } header: {
+                Text("网关深链 UUID")
+            } footer: {
+                Text("点「复制给 Hermes」后直接粘贴发给对应网关的 Hermes，让它把 url 字段补进现有 Bark 推送脚本即可（普通对话与 Bot 单聊支持精准跳转，群聊将安全落回会话列表）。")
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle("Bark 通知跳转配置")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+    }
+
+    private func copyPrompt(for bot: BotConfiguration) {
+        let endpoint = barkEndpoint.trimmingCharacters(in: .whitespacesAndNewlines)
+        let endpointNote = endpoint.isEmpty ? "" : "\n- Bark 地址：\(endpoint)"
+        let prompt = """
+        请更新你现有的 Bark 推送脚本：发给 Bark 时改用 POST JSON，并在 payload 里补充以下字段，使点击通知直接拉起 HermesNext 对应对话：
+        - url: "hermesnext://chat?gateway=\(bot.id.uuidString)&session=<当前session_id>"
+        - group: "HermesNext"\(endpointNote)
+        （gateway 固定为本机网关「\(bot.name)」的 UUID：\(bot.id.uuidString)，session 替换为触发通知的真实 session_id。）
+        """
+        #if os(iOS)
+        UIPasteboard.general.string = prompt
+        #elseif os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(prompt, forType: .string)
+        #endif
+        copiedBotID = bot.id
+        statusIsError = false
+        statusMessage = "已复制「\(bot.name)」的 Bark 配置指令，直接粘贴发给 Hermes 即可。"
+    }
+
+    private func sendTestPush(for bot: BotConfiguration) async {
+        let trimmed = barkEndpoint.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+            statusIsError = true
+            statusMessage = "请先填写有效的 http:// 或 https:// Bark 推送地址。"
+            return
+        }
+        sendingBotID = bot.id
+        defer { sendingBotID = nil }
+
+        let sessionID = app.workspaces[bot.id]?.allSessions.first?.stableID ?? "test"
+        let encodedSession = sessionID.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? sessionID
+        let deepLink = "hermesnext://chat?gateway=\(bot.id.uuidString)&session=\(encodedSession)"
+        let payload: [String: String] = [
+            "title": "HermesNext 跳转测试",
+            "body": "点此通知验证拉起「\(bot.name)」",
+            "url": deepLink,
+            "group": "HermesNext",
+        ]
+
+        do {
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.timeoutInterval = 15
+            request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+            let (_, response) = try await URLSession.shared.data(for: request)
+            if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) {
+                statusIsError = false
+                statusMessage = "测试通知已发送，切到桌面或锁屏点击横幅即可验证跳转。"
+            } else {
+                let code = (response as? HTTPURLResponse)?.statusCode ?? -1
+                statusIsError = true
+                statusMessage = "Bark 返回状态码 \(code)，请检查地址与 Key。"
+            }
+        } catch {
+            statusIsError = true
+            statusMessage = "发送失败：\(error.localizedDescription)"
         }
     }
 }
