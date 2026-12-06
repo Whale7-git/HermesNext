@@ -1,5 +1,5 @@
 {
-  "version": "1.0.18",
-  "build": 18,
-  "notes": "Added configurable background location keep-alive duration picker (15m / 30m / 60m / 2h / until finished) in Settings -> About -> HermesNext 定制 -> 本地灵动岛与定位保活, cleared local Live Activity staleDate for long tasks, and added a 3-minute continuous-disconnect safety stop."
+  "version": "1.0.19",
+  "build": 19,
+  "notes": "Upgraded Dynamic Island and Lock Screen Live Activity experience: added full Simplified Chinese localization for HermesWidgets, synced plan progress segments, agent questions, and multi-task counts into local Live Activities, expanded Lock Screen step text to 2 lines, lowered leave-app trigger to 0s for instant lock-screen launch, added disconnect status alerts, and added a configurable completion auto-dismiss duration picker (30s / 2m / 4m)."
 }

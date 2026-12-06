@@ -127,7 +127,7 @@ struct HermesNextCustomizationsView: View {
             }
 
             Section {
-                builtInRow(title: "简体中文完整词库", detail: "主应用、推送模块与系统权限弹窗", applied: HermesNextBuildManifest.isApplied("catalog"))
+                builtInRow(title: "简体中文完整词库", detail: "主应用、推送模块、灵动岛扩展与系统弹窗", applied: HermesNextBuildManifest.isApplied("catalog") && HermesNextBuildManifest.isApplied("widgets_catalog"))
                 builtInRow(title: "iOS 软键盘回车发送", detail: "同步系统发送键，中文拼音组字不误触", applied: HermesNextBuildManifest.isApplied("keyboard_send"))
                 builtInRow(
                     title: "Bot 重登刷新 & 百万 Token",
@@ -135,7 +135,7 @@ struct HermesNextCustomizationsView: View {
                     applied: HermesNextBuildManifest.isApplied("bot_reconnect_refresh") && HermesNextBuildManifest.isApplied("usage_millions")
                 )
                 builtInRow(title: "hermesnext:// 专属深链", detail: "独立 URL Scheme，与官方版互不抢占", applied: HermesNextBuildManifest.isApplied("url_scheme"))
-                builtInRow(title: "本地灵动岛与按需定位保活", detail: "无 APNs 本地降级 + 可调时长 3km 粗定位保活", applied: HermesNextBuildManifest.isApplied("local_live_activity"))
+                builtInRow(title: "本地灵动岛与按需定位保活", detail: "计划进度条、提问显示、多任务提示与保活控制", applied: HermesNextBuildManifest.isApplied("local_live_activity"))
                 NavigationLink {
                     HermesNextPatchReportView()
                 } label: {
@@ -209,12 +209,17 @@ struct HermesNextLocalLiveActivityView: View {
                 Toggle(isOn: $settings.isEnabled) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("启用本地灵动岛（无需 APNs）")
-                        Text("发消息后锁屏或切出 App，立即显示原生 Hermes 灵动岛与锁屏卡片")
+                        Text("发消息后秒锁屏或切出 App，立即显示原生 Hermes 灵动岛与锁屏卡片")
                             .font(.caption)
                             .foregroundStyle(Theme.secondaryText)
                     }
                 }
                 if settings.isEnabled {
+                    Picker("完成后卡片停留", selection: $settings.doneDismissDuration) {
+                        ForEach(HermesNextDoneDismissDuration.allCases) { option in
+                            Text(option.label).tag(option)
+                        }
+                    }
                     Toggle(isOn: $settings.locationKeepAliveEnabled) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("按需低精度定位保活")
@@ -234,7 +239,7 @@ struct HermesNextLocalLiveActivityView: View {
             } header: {
                 Text("功能开关")
             } footer: {
-                Text("本地灵动岛只展示任务进度，不会发送系统横幅通知，与 Bark 推送完全不冲突。选择「持续到任务结束」时，若网关连续断连超过 3 分钟仍会自动停定位以防耗电；手动上滑划掉 App 后由 Bark 通知兜底。")
+                Text("本地灵动岛只展示任务进度（含步骤进度条、Agent 提问与多任务数），不会发送系统横幅通知，与 Bark 推送完全不冲突。手动上滑划掉 App 后由 Bark 通知兜底。")
             }
 
             Section {
