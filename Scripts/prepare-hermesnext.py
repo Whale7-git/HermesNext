@@ -7,6 +7,7 @@ import json
 import os
 import pathlib
 import re
+import subprocess
 import sys
 
 root = pathlib.Path(__file__).resolve().parents[1]
@@ -46,4 +47,12 @@ replace_required("HERMES_ICLOUD_KEY_VALUE_SYNC: YES", "HERMES_ICLOUD_KEY_VALUE_S
 replace_required("HERMES_APPCAST_URL: https://github.com/vburojevic/hermes-releases/releases/latest/download/appcast.xml", 'HERMES_APPCAST_URL: ""')
 replace_required("HERMES_SPARKLE_PUBLIC_KEY: IUPLRKpg3gIVLpvG7a59SUTYCB6j707Jwmk9oYNlP4c=", 'HERMES_SPARKLE_PUBLIC_KEY: ""')
 project.write_text(text)
+
+stability_test = root / "Scripts/test-hermesnext-stability-overlays.py"
+stability_apply = root / "Scripts/apply-hermesnext-stability-overlays.py"
+if stability_test.is_file():
+    subprocess.run([sys.executable, str(stability_test)], check=True)
+if stability_apply.is_file():
+    subprocess.run([sys.executable, str(stability_apply)], check=True)
+
 print("HermesNext build", build, "prepared; upstream source remains unchanged in Git.")
