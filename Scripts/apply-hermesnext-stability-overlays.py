@@ -11,6 +11,20 @@ def warning(message):
     print("::warning::HermesNext stability overlay: " + message)
 
 
+def fix_bot_editor_escape(root):
+    """Fix over-escaped quotes inside Swift string interpolation in apply-hermesnext-customizations.py (from build22)."""
+    target = root / "Scripts/apply-hermesnext-customizations.py"
+    if not target.is_file():
+        return False
+    text = target.read_text()
+    bad = r'?? \\"Sign-in refused.\\")'
+    good = r'?? "Sign-in refused.")'
+    if bad not in text:
+        return True
+    target.write_text(text.replace(bad, good))
+    return True
+
+
 def apply_helper_team_dedup(root):
     """Prevent duplicate 'Waiting for free slot' helper team cards when spawn_requested arrives without delegation_id."""
     target = root / "Packages/HermesKit/Sources/HermesKit/Helpers/HelperTracker.swift"
@@ -404,6 +418,7 @@ def main():
     args = parser.parse_args()
 
     result = {
+        "bot_editor_escape_fix": fix_bot_editor_escape(args.root),
         "helper_team_dedup": apply_helper_team_dedup(args.root),
         "resting_and_local_items_fix": apply_resting_and_local_items_fix(args.root),
     }

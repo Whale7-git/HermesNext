@@ -19,6 +19,16 @@ class StabilityOverlayTests(unittest.TestCase):
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / rel, dst)
 
+    def test_bot_editor_escape_fix(self):
+        rel = "Scripts/apply-hermesnext-customizations.py"
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            self._copy_sources(root, [rel])
+            self.assertTrue(overlay.fix_bot_editor_escape(root))
+            patched = (root / rel).read_text()
+            self.assertNotIn(r'?? \\"Sign-in refused.\\")', patched)
+            self.assertIn(r'?? "Sign-in refused.")', patched)
+
     def test_helper_team_dedup_overlay(self):
         rel = "Packages/HermesKit/Sources/HermesKit/Helpers/HelperTracker.swift"
         with tempfile.TemporaryDirectory() as directory:
