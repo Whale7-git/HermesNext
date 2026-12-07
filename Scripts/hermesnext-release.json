@@ -1,5 +1,5 @@
 {
-  "version": "1.0.22",
-  "build": 22,
-  "notes": "Hardened Bot Mode sign-in lifecycle: (1) automatically clear stale Keychain backend credentials whenever switching sign-in mode, backend URL, username, or when credentials are refused; (2) securely store Bot Mode passwords in device-only Keychain (bound to backend URL + username) to enable 1-shot silent auto-relogin when session cookies expire without risking 429 retry loops; (3) show explicit inline error messages in Edit Gateway on sign-in refusal instead of silently dismissing the sheet."
+  "version": "1.0.23",
+  "build": 23,
+  "notes": "Stability and Bot Mode hardening release (includes unpublished build22 fixes): (1) fix duplicate 'Waiting for free slot' helper team cards in HelperTracker by keeping openCalls active until delegationReturned and adopting/pruning provisional call-<callID> and team-<id> shells without clobbering live helper state; (2) make the 'This chat was resting' notice state-driven (auto-clears on session.resume or send, never duplicates) and fix ConversationModel.mergeLocalItems so orphaned local items/failed commands never drop below newer replies; (3) harden Bot Mode sign-in with stale credential cleanup, device-only Keychain password auto-relogin, and explicit refusal errors."
 }

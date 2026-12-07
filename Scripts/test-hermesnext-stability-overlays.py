@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Verify HermesNext stability overlays apply cleanly and roll back atomically on anchor mismatch."""
+import importlib.util
+import pathlib
+import shutil
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location("stability_overlay", ROOT / "Scripts/apply-hermesnext-stability-overlays.py")
+overlay = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(overlay)
+
+
+class StabilityOverlayTests(unittest.TestCase):
+    def _copy_sources(self, dest, relpaths):
+        for rel in relpaths:
+            dst = dest / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / rel, dst)
+
+    def test_helper_team_dedup_overlay(self):
+        rel = "Packages/HermesKit/Sources/HermesKit/Helpers/HelperTracker.swift"
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            self._copy_sources(root, [rel])
+            self.assertTrue(overlay.apply_helper_team_dedup(root))
+            patched = (root / rel).read_text()
+            self.assertIn('if delegation != nil, call != nil { openCalls.removeFirst() }', patched)
+            self.assertIn('let callTeamIDs = teamOrder.filter', patched)
+            self.assertIn('oldTeam.order.removeAll { $0 == id }', patched)
+            self.assertIn('if oldTeam.helpers.isEmpty', patched)
+
+    def test_helper_team_dedup_atomic_fallback(self):
+        rel = "Packages/HermesKit/Sources/HermesKit/Helpers/HelperTracker.swift"
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            self._copy_sources(root, [rel])
+            target = root / rel
+            mutated = target.read_text().replace("if call != nil { openCalls.removeFirst() }", "if false {}")
+            target.write_text(mutated)
+            self.assertFalse(overlay.apply_helper_team_dedup(root))
+            self.assertEqual(target.read_text(), mutated)
+
+    def test_resting_and_local_items_overlay(self):
+        rels = [
+            "App/Model/ConversationModel.swift",
+            "App/Views/Chat/TranscriptView.swift",
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            self._copy_sources(root, rels)
+            self.assertTrue(overlay.apply_resting_and_local_items_fix(root))
+            model = (root / rels[0]).read_text()
+            view = (root / rels[1]).read_text()
+            self.assertIn("private var localItemDates: [String: Date] = [:]", model)
+            self.assertIn("row.id == anchorID || rowAliases[row.id] == anchorID", model)
+            self.assertIn("case .command(let command) = item, case .failed = command.outcome", model)
+            self.assertIn("if isResting { isResting = false }", model)
+            self.assertNotIn('addReceipt(String(localized: "This chat was resting', model)
+            self.assertIn('id: "hermesnext-resting-state"', view)
+            self.assertIn("if conversation.isResting, !conversation.isWorking, !conversation.items.isEmpty", view)
+
+    def test_resting_and_local_items_atomic_fallback(self):
+        rels = [
+            "App/Model/ConversationModel.swift",
+            "App/Views/Chat/TranscriptView.swift",
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            self._copy_sources(root, rels)
+            model_target = root / rels[0]
+            view_target = root / rels[1]
+            original_model = model_target.read_text()
+            mutated_view = view_target.read_text().replace("LostTurn(line: failure.message) == nil", "false")
+            view_target.write_text(mutated_view)
+            self.assertFalse(overlay.apply_resting_and_local_items_fix(root))
+            self.assertEqual(model_target.read_text(), original_model)
+            self.assertEqual(view_target.read_text(), mutated_view)
+
+
+if __name__ == "__main__":
+    unittest.main()
