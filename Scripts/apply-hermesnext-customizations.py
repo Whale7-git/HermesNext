@@ -582,16 +582,17 @@ def apply_url_scheme(root):
     return True
 
 def apply_local_live_activity(root):
-    """Add opt-in local Live Activity fallback (pushType: nil) with compact step counter (e.g. 3/5), local completion notification, plan progress, questions, multi-task badge, 2-line steps, and configurable 3km keep-alive."""
+    """Add opt-in local Live Activity fallback (pushType: nil) with SideStore Keychain bypass, compact step counter (e.g. 3/5), local completion notification, plan progress, questions, multi-task badge, 2-line steps, and configurable 3km keep-alive."""
     source = root / "Customizations/Components/HermesNextLocalLiveActivity.swift"
     destination = root / "App/HermesNext/HermesNextLocalLiveActivity.swift"
     plist_path = root / "App/Resources/Info.plist"
     controller_path = root / "Push/App/TurnActivityController.swift"
     widget_path = root / "Push/Widgets/HermesWidgets.swift"
+    activity_model_path = root / "Packages/HermesKit/Sources/HermesPush/TurnActivity.swift"
     if not source.is_file() or destination.exists():
         warning("local live activity component unavailable; keeping upstream")
         return False
-    if not plist_path.is_file() or not controller_path.is_file() or not widget_path.is_file():
+    if not plist_path.is_file() or not controller_path.is_file() or not widget_path.is_file() or not activity_model_path.is_file():
         warning("local live activity: source missing; keeping upstream")
         return False
 
@@ -633,17 +634,18 @@ def apply_local_live_activity(root):
             "            HermesNextLocationKeepAlive.shared.endKeepAlive()\n"
             "        }\n"
             "        guard let session = conversation.sessionID else { return }\n"
-            "        if usesLocalFallback, isBackground {\n"
+            "        let localMode = usesLocalFallback\n"
+            "        if localMode, isBackground {\n"
             '            let chatTitle = center.model?.workspaces[finished.gatewayID].map { center.chatTitle(of: conversation, in: $0) } ?? "HermesNext"\n'
             "            HermesNextLocalNotification.postTurnFinished(title: chatTitle, body: result, ok: ok, sessionID: session)\n"
             "        }\n"
-            "        let dismissSeconds: TimeInterval = usesLocalFallback ? TimeInterval(HermesNextLocalLiveActivitySettings.shared.doneDismissDuration.rawValue) : 240\n"
+            "        let dismissSeconds: TimeInterval = localMode ? TimeInterval(HermesNextLocalLiveActivitySettings.shared.doneDismissDuration.rawValue) : 240\n"
             "        for activity in Activity<TurnActivityAttributes>.activities where activity.attributes.sessionID == session {\n"
             "            let current = activity.content.state.state(keys: center.shared.keys(for: activity.attributes.gatewayID), token: center.shared.activityToken(creating: false))\n"
             "            var state = TurnActivityState(phase: .done, startedAt: current.startedAt, title: current.title, result: result, ok: ok)\n"
             "            state.endedAt = .now\n"
             "            let id = activity.id\n"
-            "            Task { await Self.end(id, with: state, dismissal: .after(.now.addingTimeInterval(dismissSeconds))) }\n"
+            "            Task { await Self.end(id, with: state, dismissal: .after(.now.addingTimeInterval(dismissSeconds)), localMode: localMode) }\n"
             "            forget(activity)\n"
             "        }\n"
             "    }",
@@ -720,7 +722,7 @@ def apply_local_live_activity(root):
             "            let localMode = usesLocalFallback\n"
             "            let initialState = localMode ? buildLocalState(for: conversation, workspace: workspace, gatewayID: gatewayID, startedAt: startedAt, title: title) : state\n"
             "            let activity = try Activity.request(\n"
-            "                attributes: attributes, content: .init(state: .init(initialState, token: Self.token), staleDate: localMode ? nil : .now.addingTimeInterval(900), relevanceScore: 50),\n"
+            "                attributes: attributes, content: .init(state: .init(initialState, token: localMode ? nil : Self.token), staleDate: localMode ? nil : .now.addingTimeInterval(900), relevanceScore: 50),\n"
             "                pushType: localMode ? nil : .token\n"
             "            )\n"
             "            if localMode {\n"
@@ -791,7 +793,7 @@ def apply_local_live_activity(root):
             "                    let offlineSeconds = Date.now.timeIntervalSince(since)\n"
             "                    if offlineSeconds >= 180 {\n"
             '                        let stopped = self.buildLocalState(for: conversation, workspace: workspace, gatewayID: gatewayID, startedAt: startedAt, title: title, stepOverride: "连接已断开 · 保活已停止")\n'
-            "                        await Self.update(activityID, to: stopped)\n"
+            "                        await Self.update(activityID, to: stopped, localMode: true)\n"
             "                        HermesNextLocationKeepAlive.shared.endKeepAlive()\n"
             "                        break\n"
             "                    } else if offlineSeconds >= 10 {\n"
@@ -801,7 +803,7 @@ def apply_local_live_activity(root):
             "                let next = self.buildLocalState(for: conversation, workspace: workspace, gatewayID: gatewayID, startedAt: startedAt, title: title, stepOverride: stepOverride)\n"
             "                guard next != lastState else { continue }\n"
             "                lastState = next\n"
-            "                await Self.update(activityID, to: next)\n"
+            "                await Self.update(activityID, to: next, localMode: true)\n"
             "            }\n"
             "        }\n"
             "    }\n\n"
@@ -810,6 +812,20 @@ def apply_local_live_activity(root):
             "        localSyncTasks.removeValue(forKey: activity.id)?.cancel()\n"
             "        if usesLocalFallback { return }\n"
             "        guard let workspace = center.model?.workspaces[activity.attributes.gatewayID] else { return }",
+        ),
+        (
+            "    nonisolated private static func end(_ id: String, with state: TurnActivityState?, dismissal: ActivityUIDismissalPolicy) async {\n"
+            "        await activity(id)?.end(state.map { .init(state: .init($0, token: token), staleDate: nil) }, dismissalPolicy: dismissal)\n"
+            "    }\n\n"
+            "    nonisolated private static func update(_ id: String, to state: TurnActivityState) async {\n"
+            "        await activity(id)?.update(.init(state: .init(state, token: token), staleDate: nil))\n"
+            "    }",
+            "    nonisolated private static func end(_ id: String, with state: TurnActivityState?, dismissal: ActivityUIDismissalPolicy, localMode: Bool = false) async {\n"
+            "        await activity(id)?.end(state.map { .init(state: .init($0, token: localMode ? nil : token), staleDate: nil) }, dismissalPolicy: dismissal)\n"
+            "    }\n\n"
+            "    nonisolated private static func update(_ id: String, to state: TurnActivityState, localMode: Bool = false) async {\n"
+            "        await activity(id)?.update(.init(state: .init(state, token: localMode ? nil : token), staleDate: nil))\n"
+            "    }",
         ),
     ]
 
@@ -867,9 +883,17 @@ def apply_local_live_activity(root):
         ),
     ]
 
+    activity_model_expected = "            if let local, let token, let expected, token == expected { return local }"
+    activity_model_replacement = "            if let local, (sealed == nil && token == nil) || (token != nil && token == expected) { return local }"
+
     c_text = controller_path.read_text()
     w_text = widget_path.read_text()
-    if any(c_text.count(e) != 1 for e, _ in controller_patches) or any(w_text.count(e) != 1 for e, _ in widget_patches):
+    m_text = activity_model_path.read_text()
+    if (
+        any(c_text.count(e) != 1 for e, _ in controller_patches)
+        or any(w_text.count(e) != 1 for e, _ in widget_patches)
+        or m_text.count(activity_model_expected) != 1
+    ):
         warning("local live activity: anchor changed; keeping upstream")
         return False
 
@@ -881,6 +905,7 @@ def apply_local_live_activity(root):
     for e, r in widget_patches:
         w_text = w_text.replace(e, r, 1)
     widget_path.write_text(w_text)
+    activity_model_path.write_text(m_text.replace(activity_model_expected, activity_model_replacement, 1))
 
     with plist_path.open("rb") as f:
         plist = plistlib.load(f)
@@ -948,7 +973,7 @@ def write_build_manifest(root, result):
         ("usage_millions", "百万级 Token 缩写 M", "App/Views/Chat/TurnExtras.swift", _status_bool(result.get("usage_millions"))),
         ("bot_reconnect_refresh", "Bot 重登凭据刷新", "App/Model/BotRoster.swift", _status_bool(result.get("bot_reconnect_refresh"))),
         ("url_scheme", "hermesnext:// 专属深链", "Info.plist · PairingLink.swift", _status_bool(result.get("url_scheme"))),
-        ("local_live_activity", "本地灵动岛与按需定位保活", "TurnActivityController · HermesWidgets · Info.plist", _status_bool(result.get("local_live_activity"))),
+        ("local_live_activity", "本地灵动岛与按需定位保活", "TurnActivityController · HermesWidgets · TurnActivity", _status_bool(result.get("local_live_activity"))),
         ("about_customizations", "关于页定制中心与 Bark 助手", "App/Views/Settings/SettingsView.swift", _status_bool(result.get("about_customizations"))),
     ]
 

@@ -1,5 +1,5 @@
 {
-  "version": "1.0.20",
-  "build": 20,
-  "notes": "Added compact Dynamic Island step progress display (e.g. 3/5 when a multi-step plan is active, falling back to elapsed timer otherwise) and an opt-in local completion notification toggle (default off to avoid duplicating Bark) inside Settings -> About -> HermesNext 定制 -> 本地灵动岛与定位保活."
+  "version": "1.0.21",
+  "build": 21,
+  "notes": "Fixed local Live Activity dynamic state (elapsed timer, step text, plan progress 3/5, questions, and completion summary) not rendering under free Apple ID / SideStore signing by bypassing the shared Keychain activityToken check when sealed == nil && token == nil."
 }

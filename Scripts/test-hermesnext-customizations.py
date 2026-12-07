@@ -143,6 +143,7 @@ class CustomizationsTests(unittest.TestCase):
                 "App/Resources/Info.plist",
                 "Push/App/TurnActivityController.swift",
                 "Push/Widgets/HermesWidgets.swift",
+                "Packages/HermesKit/Sources/HermesPush/TurnActivity.swift",
             ):
                 dst = root / rel
                 dst.parent.mkdir(parents=True, exist_ok=True)
@@ -154,13 +155,16 @@ class CustomizationsTests(unittest.TestCase):
             self.assertTrue((root / "App/HermesNext/HermesNextLocalLiveActivity.swift").is_file())
             controller = (root / "Push/App/TurnActivityController.swift").read_text()
             widget = (root / "Push/Widgets/HermesWidgets.swift").read_text()
+            activity_model = (root / "Packages/HermesKit/Sources/HermesPush/TurnActivity.swift").read_text()
             self.assertIn("usesLocalFallback", controller)
             self.assertIn("pushType: localMode ? nil : .token", controller)
+            self.assertIn("token: localMode ? nil : Self.token", controller)
             self.assertIn("HermesNextLocalNotification.postTurnFinished", controller)
             self.assertIn('let scheme = "hermesnext"', widget)
             self.assertIn('Text("\\(progress.done)/\\(progress.total)")', widget)
             self.assertIn("Text(state.gateway ?? attributes.gatewayName)", widget)
             self.assertIn(".lineLimit(2)", widget)
+            self.assertIn("(sealed == nil && token == nil)", activity_model)
             with (root / "App/Resources/Info.plist").open("rb") as f:
                 plist = plistlib.load(f)
             self.assertIn("location", plist["UIBackgroundModes"])
