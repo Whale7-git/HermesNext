@@ -528,8 +528,14 @@ def apply_usage_millions(root):
     return patch(root, "App/Views/Chat/TurnExtras.swift", expected, replacement, "usage millions")
 
 def apply_bot_reconnect_refresh(root):
-    """Reload latest Keychain credential into BotRoster.client before reconnecting."""
-    expected = (
+    """Persist fresh probed Bot Mode credentials in BotEditorView and reload latest Keychain credential in BotRoster.reconnectNow()."""
+    roster_target = root / "App/Model/BotRoster.swift"
+    editor_target = root / "App/Views/Onboarding/BotEditorView.swift"
+    if not roster_target.is_file() or not editor_target.is_file():
+        warning("bot reconnect refresh: source missing; keeping upstream")
+        return False
+
+    roster_expected = (
         "    func reconnectNow() async {\n"
         "        if stop != nil {\n"
         "            stop = nil\n"
@@ -541,7 +547,7 @@ def apply_bot_reconnect_refresh(root):
         "        await connectTask?.value\n"
         "    }"
     )
-    replacement = (
+    roster_replacement = (
         "    func reconnectNow() async {\n"
         "        if stop != nil {\n"
         "            stop = nil\n"
@@ -556,7 +562,28 @@ def apply_bot_reconnect_refresh(root):
         "        await connectTask?.value\n"
         "    }"
     )
-    return patch(root, "App/Model/BotRoster.swift", expected, replacement, "bot reconnect refresh")
+    editor_patches = [
+        (
+            "                        let existing = keepsBackendCredential ? editingBot.flatMap { app.backendCredential(for: $0) } : nil",
+            "                        let existing = (keepsBackendCredential && signIn != .automatic) ? editingBot.flatMap { app.backendCredential(for: $0) } : nil",
+        ),
+        (
+            "                            credential = keepsBackendCredential ? nil : probe.credential",
+            "                            credential = probe.credential",
+        ),
+    ]
+
+    r_text = roster_target.read_text()
+    e_text = editor_target.read_text()
+    if r_text.count(roster_expected) != 1 or any(e_text.count(exp) != 1 for exp, _ in editor_patches):
+        warning("bot reconnect refresh: anchor changed; keeping upstream")
+        return False
+
+    roster_target.write_text(r_text.replace(roster_expected, roster_replacement, 1))
+    for exp, rep in editor_patches:
+        e_text = e_text.replace(exp, rep, 1)
+    editor_target.write_text(e_text)
+    return True
 
 def apply_url_scheme(root):
     """Append hermesnext:// URL scheme alongside upstream hermesapp:// for exclusive deep-link routing."""
@@ -971,7 +998,7 @@ def write_build_manifest(root, result):
         ("chat_list_style", "iPhone 紧凑卡片列表", "App/Views/Sidebar/SidebarView.swift", _status_bool(result.get("chat_list_style"))),
         ("gateway_order", "网关拖拽排序", "SettingsView · SidebarView", _status_bool(result.get("gateway_order"))),
         ("usage_millions", "百万级 Token 缩写 M", "App/Views/Chat/TurnExtras.swift", _status_bool(result.get("usage_millions"))),
-        ("bot_reconnect_refresh", "Bot 重登凭据刷新", "App/Model/BotRoster.swift", _status_bool(result.get("bot_reconnect_refresh"))),
+        ("bot_reconnect_refresh", "Bot 重登凭据刷新", "BotRoster · BotEditorView", _status_bool(result.get("bot_reconnect_refresh"))),
         ("url_scheme", "hermesnext:// 专属深链", "Info.plist · PairingLink.swift", _status_bool(result.get("url_scheme"))),
         ("local_live_activity", "本地灵动岛与按需定位保活", "TurnActivityController · HermesWidgets · TurnActivity", _status_bool(result.get("local_live_activity"))),
         ("about_customizations", "关于页定制中心与 Bark 助手", "App/Views/Settings/SettingsView.swift", _status_bool(result.get("about_customizations"))),

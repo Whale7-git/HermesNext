@@ -101,6 +101,7 @@ class CustomizationsTests(unittest.TestCase):
             for rel in (
                 "App/Views/Chat/TurnExtras.swift",
                 "App/Model/BotRoster.swift",
+                "App/Views/Onboarding/BotEditorView.swift",
             ):
                 dst = root / rel
                 dst.parent.mkdir(parents=True, exist_ok=True)
@@ -111,9 +112,12 @@ class CustomizationsTests(unittest.TestCase):
 
             extras = (root / "App/Views/Chat/TurnExtras.swift").read_text()
             roster = (root / "App/Model/BotRoster.swift").read_text()
+            editor = (root / "App/Views/Onboarding/BotEditorView.swift").read_text()
             self.assertIn('if value >= 1_000_000', extras)
             self.assertIn('+ "M"', extras)
             self.assertIn("if let saved = savedCredential()", roster)
+            self.assertIn("credential = probe.credential", editor)
+            self.assertIn("keepsBackendCredential && signIn != .automatic", editor)
 
     def test_url_scheme_overlay(self):
         with tempfile.TemporaryDirectory() as directory:
