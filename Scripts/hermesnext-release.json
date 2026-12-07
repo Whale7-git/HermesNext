@@ -1,5 +1,5 @@
 {
   "version": "1.0.21",
   "build": 21,
-  "notes": "Fixed local Live Activity dynamic state (elapsed timer, step text, plan progress 3/5, questions, and completion summary) not rendering under free Apple ID / SideStore signing by bypassing the shared Keychain activityToken check when sealed == nil && token == nil."
+  "notes": "Two core bug fixes: (1) fixed local Live Activity dynamic state (elapsed timer, step text, plan progress 3/5, questions, completion summary) not rendering under free Apple ID / SideStore signing by bypassing the shared Keychain activityToken check when sealed == nil && token == nil; (2) fixed Edit Gateway discarding fresh probed Bot Mode credentials (probe.credential) when keepsBackendCredential was true, resolving persistent 'The backend refused Bot Mode's sign-in' errors after saving."
 }
