@@ -99,7 +99,9 @@ class CustomizationsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             for rel in (
+                "Customizations/Components/HermesNextBotPasswordStore.swift",
                 "App/Views/Chat/TurnExtras.swift",
+                "App/Model/AppModel.swift",
                 "App/Model/BotRoster.swift",
                 "App/Views/Onboarding/BotEditorView.swift",
             ):
@@ -109,15 +111,22 @@ class CustomizationsTests(unittest.TestCase):
 
             self.assertTrue(overlay.apply_usage_millions(root))
             self.assertTrue(overlay.apply_bot_reconnect_refresh(root))
+            self.assertTrue((root / "App/HermesNext/HermesNextBotPasswordStore.swift").is_file())
 
             extras = (root / "App/Views/Chat/TurnExtras.swift").read_text()
+            app_model = (root / "App/Model/AppModel.swift").read_text()
             roster = (root / "App/Model/BotRoster.swift").read_text()
             editor = (root / "App/Views/Onboarding/BotEditorView.swift").read_text()
             self.assertIn('if value >= 1_000_000', extras)
             self.assertIn('+ "M"', extras)
-            self.assertIn("if let saved = savedCredential()", roster)
+            self.assertIn("bot.backend?.signIn != bots[index].backend?.signIn", app_model)
+            self.assertIn("func clearBackendCredential(for botID: UUID)", app_model)
+            self.assertIn("HermesNextBotPasswordStore.load(for: botID, url: link.url, username: username)", roster)
+            self.assertIn("client = Self.makeClient(botID: botID, link: link, credential: savedCredential(), store: store)", roster)
             self.assertIn("credential = probe.credential", editor)
             self.assertIn("keepsBackendCredential && signIn != .automatic", editor)
+            self.assertIn("app.clearBackendCredential(for: bot.id)", editor)
+            self.assertIn("HermesNextBotPasswordStore.save(passwordToStore", editor)
 
     def test_url_scheme_overlay(self):
         with tempfile.TemporaryDirectory() as directory:

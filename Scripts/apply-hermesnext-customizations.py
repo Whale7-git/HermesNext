@@ -528,60 +528,269 @@ def apply_usage_millions(root):
     return patch(root, "App/Views/Chat/TurnExtras.swift", expected, replacement, "usage millions")
 
 def apply_bot_reconnect_refresh(root):
-    """Persist fresh probed Bot Mode credentials in BotEditorView and reload latest Keychain credential in BotRoster.reconnectNow()."""
+    """Harden Bot Mode sign-in: clear stale credentials on mode/URL change or refusal, store password in Keychain for 1-shot auto-relogin, and show explicit inline errors in Edit Gateway."""
+    store_source = root / "Customizations/Components/HermesNextBotPasswordStore.swift"
+    store_dest = root / "App/HermesNext/HermesNextBotPasswordStore.swift"
+    app_model_target = root / "App/Model/AppModel.swift"
     roster_target = root / "App/Model/BotRoster.swift"
     editor_target = root / "App/Views/Onboarding/BotEditorView.swift"
-    if not roster_target.is_file() or not editor_target.is_file():
+    if not store_source.is_file() or store_dest.exists():
+        warning("bot reconnect refresh: password store component unavailable; keeping upstream")
+        return False
+    if not app_model_target.is_file() or not roster_target.is_file() or not editor_target.is_file():
         warning("bot reconnect refresh: source missing; keeping upstream")
         return False
 
-    roster_expected = (
-        "    func reconnectNow() async {\n"
-        "        if stop != nil {\n"
-        "            stop = nil\n"
-        "            await client.allowRequests()\n"
-        "        }\n"
-        "        disconnect()\n"
-        "        reconnectAttempts = 0\n"
-        "        startConnect()\n"
-        "        await connectTask?.value\n"
-        "    }"
-    )
-    roster_replacement = (
-        "    func reconnectNow() async {\n"
-        "        if stop != nil {\n"
-        "            stop = nil\n"
-        "            await client.allowRequests()\n"
-        "        }\n"
-        "        if let saved = savedCredential() {\n"
-        "            client = Self.makeClient(botID: botID, link: link, credential: saved, store: store)\n"
-        "        }\n"
-        "        disconnect()\n"
-        "        reconnectAttempts = 0\n"
-        "        startConnect()\n"
-        "        await connectTask?.value\n"
-        "    }"
-    )
-    editor_patches = [
+    app_model_patches = [
         (
-            "                        let existing = keepsBackendCredential ? editingBot.flatMap { app.backendCredential(for: $0) } : nil",
-            "                        let existing = (keepsBackendCredential && signIn != .automatic) ? editingBot.flatMap { app.backendCredential(for: $0) } : nil",
+            "        let backendMoved = bot.backend == nil || bot.backend?.url != bots[index].backend?.url",
+            "        let backendMoved = bot.backend == nil || bot.backend?.url != bots[index].backend?.url || bot.backend?.signIn != bots[index].backend?.signIn || bot.backend?.username != bots[index].backend?.username",
         ),
         (
-            "                            credential = keepsBackendCredential ? nil : probe.credential",
-            "                            credential = probe.credential",
+            "            if let backendCredential {\n"
+            "                try store.setBackendCredential(backendCredential, for: bot.id)\n"
+            "            } else if backendMoved {\n"
+            "                try? store.setBackendCredential(nil, for: bot.id)\n"
+            "            }",
+            "            if let backendCredential {\n"
+            "                try store.setBackendCredential(backendCredential, for: bot.id)\n"
+            "            } else if backendMoved {\n"
+            "                try? store.setBackendCredential(nil, for: bot.id)\n"
+            "            }\n"
+            "            if bot.backend?.signIn != .password || backendMoved {\n"
+            "                HermesNextBotPasswordStore.remove(for: bot.id)\n"
+            "            }",
+        ),
+        (
+            "    func removeBot(_ botID: UUID) throws {\n"
+            "        var updated = bots\n"
+            "        let certificate = bots.first { $0.id == botID }?.access?.clientCertificate?.fingerprint\n"
+            "        updated.removeAll { $0.id == botID }\n"
+            "        try store.save(updated)\n"
+            "        try? store.removeAPIKey(for: botID)\n"
+            "        try? store.setBackendCredential(nil, for: botID)",
+            "    func clearBackendCredential(for botID: UUID) {\n"
+            "        try? store.setBackendCredential(nil, for: botID)\n"
+            "        HermesNextBotPasswordStore.remove(for: botID)\n"
+            "    }\n\n"
+            "    func removeBot(_ botID: UUID) throws {\n"
+            "        var updated = bots\n"
+            "        let certificate = bots.first { $0.id == botID }?.access?.clientCertificate?.fingerprint\n"
+            "        updated.removeAll { $0.id == botID }\n"
+            "        try store.save(updated)\n"
+            "        try? store.removeAPIKey(for: botID)\n"
+            "        try? store.setBackendCredential(nil, for: botID)\n"
+            "        HermesNextBotPasswordStore.remove(for: botID)",
         ),
     ]
 
+    roster_patches = [
+        (
+            "                guard link.signIn == .automatic else {\n"
+            "                    state = .signInRequired(nil)\n"
+            "                    return\n"
+            "                }\n"
+            "                _ = try await client.discoverSessionToken()",
+            "                if link.signIn == .automatic {\n"
+            "                    _ = try await client.discoverSessionToken()\n"
+            "                } else if link.signIn == .password, let username = link.username,\n"
+            "                          let password = HermesNextBotPasswordStore.load(for: botID, url: link.url, username: username) {\n"
+            "                    try await client.signIn(username: username, password: password)\n"
+            "                    await client.allowRequests()\n"
+            "                } else {\n"
+            "                    state = .signInRequired(nil)\n"
+            "                    return\n"
+            "                }",
+        ),
+        (
+            "        } catch {\n"
+            "            guard link.signIn == .automatic, Self.isAuthFailure(error) else { throw error }\n"
+            "            _ = try await client.discoverSessionToken()\n"
+            "            let socket = GatewaySocket(url: try await client.gatewaySocketURL())\n"
+            "            try await socket.connect()\n"
+            "            return socket\n"
+            "        }",
+            "        } catch {\n"
+            "            guard Self.isAuthFailure(error) else { throw error }\n"
+            "            if link.signIn == .automatic {\n"
+            "                _ = try await client.discoverSessionToken()\n"
+            "            } else if link.signIn == .password, let username = link.username,\n"
+            "                      let password = HermesNextBotPasswordStore.load(for: botID, url: link.url, username: username) {\n"
+            "                try await client.signIn(username: username, password: password)\n"
+            "                await client.allowRequests()\n"
+            "            } else {\n"
+            "                throw error\n"
+            "            }\n"
+            "            let socket = GatewaySocket(url: try await client.gatewaySocketURL())\n"
+            "            try await socket.connect()\n"
+            "            return socket\n"
+            "        }",
+        ),
+        (
+            "    func reconnectNow() async {\n"
+            "        if stop != nil {\n"
+            "            stop = nil\n"
+            "            await client.allowRequests()\n"
+            "        }\n"
+            "        disconnect()\n"
+            "        reconnectAttempts = 0\n"
+            "        startConnect()\n"
+            "        await connectTask?.value\n"
+            "    }",
+            "    func reconnectNow() async {\n"
+            "        if stop != nil {\n"
+            "            stop = nil\n"
+            "            await client.allowRequests()\n"
+            "        }\n"
+            "        client = Self.makeClient(botID: botID, link: link, credential: savedCredential(), store: store)\n"
+            "        disconnect()\n"
+            "        reconnectAttempts = 0\n"
+            "        startConnect()\n"
+            "        await connectTask?.value\n"
+            "    }",
+        ),
+    ]
+
+    editor_patches = [
+        (
+            "                var link: BackendLink?\n"
+            "                var credential: BackendCredential?\n"
+            "                var botModeStop: BotModeStop?\n"
+            "                if botMode, let backendURL {",
+            "                var link: BackendLink?\n"
+            "                var credential: BackendCredential?\n"
+            "                var botModeStop: BotModeStop?\n"
+            "                var savedPassword: String?\n"
+            "                if botMode, let backendURL {",
+        ),
+        (
+            "                    if save.stop == nil, check?.acceptsBotMode != false {\n"
+            "                        let existing = keepsBackendCredential ? editingBot.flatMap { app.backendCredential(for: $0) } : nil\n"
+            "                        do {\n"
+            "                            let probe = try await registry.trying(trial.credentials, at: trial.addresses) {\n"
+            "                                try await AppModel.probeBackend(\n"
+            "                                    url: backendURL, signIn: signIn, token: backendToken.trimmingCharacters(in: .whitespacesAndNewlines),\n"
+            "                                    username: backendUsername, password: backendPassword, existing: existing\n"
+            "                                )\n"
+            "                            }\n"
+            "                            link = typed\n"
+            "                            credential = keepsBackendCredential ? nil : probe.credential\n"
+            '                            detail += probe.botCount == 1 ? " · 1 Bot" : " · \\(probe.botCount) Bots"\n'
+            "                        } catch where Self.refusesSignIn(error) {\n"
+            "                            save = BotModeSave(link: typed, typedToken: backendToken, check: check, signInRefused: true)\n"
+            "                        } catch {\n"
+            "                            // A withheld token's steps are the whole fix: `hermes serve` is beside the point.\n"
+            "                            let withheld = if case HermesError.server(_, BotModeStop.tokenWithheldCode?, _) = error { true } else { false }\n"
+            "                            phase = .failed(\n"
+            '                                String(localized: "Bot Mode: \\(BotRoster.describe(error))"),\n'
+            '                                suggestion: withheld ? nil : String(localized: "Check that `hermes serve` (or Hermes Desktop) is running and reachable at \\(backendURL.absoluteString).")\n'
+            "                            )\n"
+            "                            return\n"
+            "                        }\n"
+            "                    }",
+            "                    if save.stop == nil, check?.acceptsBotMode != false {\n"
+            "                        let existing = (keepsBackendCredential && signIn != .automatic) ? editingBot.flatMap { app.backendCredential(for: $0) } : nil\n"
+            "                        if signIn == .password, backendPassword.isEmpty {\n"
+            "                            savedPassword = editingBot.flatMap { HermesNextBotPasswordStore.load(for: $0.id, url: backendURL, username: backendUsername) }\n"
+            "                        }\n"
+            '                        let initialPassword = (backendPassword.isEmpty && existing == nil) ? (savedPassword ?? "") : backendPassword\n'
+            "                        do {\n"
+            "                            let probe = try await registry.trying(trial.credentials, at: trial.addresses) {\n"
+            "                                try await AppModel.probeBackend(\n"
+            "                                    url: backendURL, signIn: signIn, token: backendToken.trimmingCharacters(in: .whitespacesAndNewlines),\n"
+            "                                    username: backendUsername, password: initialPassword, existing: existing\n"
+            "                                )\n"
+            "                            }\n"
+            "                            link = typed\n"
+            "                            credential = probe.credential\n"
+            '                            detail += probe.botCount == 1 ? " · 1 Bot" : " · \\(probe.botCount) Bots"\n'
+            "                        } catch where Self.refusesSignIn(error) {\n"
+            "                            if signIn == .password, existing != nil, backendPassword.isEmpty, let stored = savedPassword, !stored.isEmpty {\n"
+            "                                do {\n"
+            "                                    let retryProbe = try await registry.trying(trial.credentials, at: trial.addresses) {\n"
+            "                                        try await AppModel.probeBackend(\n"
+            '                                            url: backendURL, signIn: signIn, token: "",\n'
+            "                                            username: backendUsername, password: stored, existing: nil\n"
+            "                                        )\n"
+            "                                    }\n"
+            "                                    link = typed\n"
+            "                                    credential = retryProbe.credential\n"
+            '                                    detail += retryProbe.botCount == 1 ? " · 1 Bot" : " · \\(retryProbe.botCount) Bots"\n'
+            "                                } catch {\n"
+            "                                    if let bot = editingBot { app.clearBackendCredential(for: bot.id) }\n"
+            "                                    phase = .failed(\n"
+            '                                        String(localized: "Bot Mode: \\(BotRoster.describe(error))"),\n'
+            '                                        suggestion: String(localized: "旧凭据或本地保存的密码已被后端拒绝，已自动清理旧凭据，请重新输入后保存。")\n'
+            "                                    )\n"
+            "                                    return\n"
+            "                                }\n"
+            "                            } else {\n"
+            "                                if let bot = editingBot { app.clearBackendCredential(for: bot.id) }\n"
+            "                                phase = .failed(\n"
+            '                                    String(localized: "Bot Mode: \\(BotRoster.describe(error))"),\n'
+            '                                    suggestion: String(localized: "已自动清理旧的 Bot 登录凭据，请检查用户名、密码或会话令牌后重新保存。")\n'
+            "                                )\n"
+            "                                return\n"
+            "                            }\n"
+            "                        } catch {\n"
+            "                            // A withheld token's steps are the whole fix: `hermes serve` is beside the point.\n"
+            "                            let withheld = if case HermesError.server(_, BotModeStop.tokenWithheldCode?, _) = error { true } else { false }\n"
+            "                            phase = .failed(\n"
+            '                                String(localized: "Bot Mode: \\(BotRoster.describe(error))"),\n'
+            '                                suggestion: withheld ? nil : String(localized: "Check that `hermes serve` (or Hermes Desktop) is running and reachable at \\(backendURL.absoluteString).")\n'
+            "                            )\n"
+            "                            return\n"
+            "                        }\n"
+            "                    } else if save.stop == .refused {\n"
+            "                        if let bot = editingBot { app.clearBackendCredential(for: bot.id) }\n"
+            "                        phase = .failed(\n"
+            '                            String(localized: "Bot Mode: \\(BackendClient.Failure.signInRequired.errorDescription ?? \\"Sign-in refused.\\")"),\n'
+            '                            suggestion: String(localized: "当前后端不支持所选登录方式或凭据被拒，请切换登录方式并重新输入后保存。")\n'
+            "                        )\n"
+            "                        return\n"
+            "                    }",
+        ),
+        (
+            "                    if let botModeStop, let added { app.workspaces[added.id]?.roster?.stayStopped(botModeStop) }\n"
+            "                }\n"
+            "                try? await Task.sleep(for: .milliseconds(450))",
+            "                    if let botModeStop, let added { app.workspaces[added.id]?.roster?.stayStopped(botModeStop) }\n"
+            "                }\n"
+            "                if let targetBotID = editingBot?.id ?? added?.id {\n"
+            "                    if botMode, let backendURL, signIn == .password {\n"
+            '                        let passwordToStore = !backendPassword.isEmpty ? backendPassword : (savedPassword ?? "")\n'
+            "                        if !passwordToStore.isEmpty {\n"
+            "                            HermesNextBotPasswordStore.save(passwordToStore, for: targetBotID, url: backendURL, username: backendUsername)\n"
+            "                        }\n"
+            "                    } else {\n"
+            "                        HermesNextBotPasswordStore.remove(for: targetBotID)\n"
+            "                    }\n"
+            "                }\n"
+            "                try? await Task.sleep(for: .milliseconds(450))",
+        ),
+    ]
+
+    a_text = app_model_target.read_text()
     r_text = roster_target.read_text()
     e_text = editor_target.read_text()
-    if r_text.count(roster_expected) != 1 or any(e_text.count(exp) != 1 for exp, _ in editor_patches):
+    if (
+        any(a_text.count(exp) != 1 for exp, _ in app_model_patches)
+        or any(r_text.count(exp) != 1 for exp, _ in roster_patches)
+        or any(e_text.count(exp) != 1 for exp, _ in editor_patches)
+    ):
         warning("bot reconnect refresh: anchor changed; keeping upstream")
         return False
 
-    roster_target.write_text(r_text.replace(roster_expected, roster_replacement, 1))
+    store_dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(store_source, store_dest)
+    for exp, rep in app_model_patches:
+        a_text = a_text.replace(exp, rep, 1)
+    for exp, rep in roster_patches:
+        r_text = r_text.replace(exp, rep, 1)
     for exp, rep in editor_patches:
         e_text = e_text.replace(exp, rep, 1)
+    app_model_target.write_text(a_text)
+    roster_target.write_text(r_text)
     editor_target.write_text(e_text)
     return True
 
@@ -998,7 +1207,7 @@ def write_build_manifest(root, result):
         ("chat_list_style", "iPhone 紧凑卡片列表", "App/Views/Sidebar/SidebarView.swift", _status_bool(result.get("chat_list_style"))),
         ("gateway_order", "网关拖拽排序", "SettingsView · SidebarView", _status_bool(result.get("gateway_order"))),
         ("usage_millions", "百万级 Token 缩写 M", "App/Views/Chat/TurnExtras.swift", _status_bool(result.get("usage_millions"))),
-        ("bot_reconnect_refresh", "Bot 重登凭据刷新", "BotRoster · BotEditorView", _status_bool(result.get("bot_reconnect_refresh"))),
+        ("bot_reconnect_refresh", "Bot 登录增强与凭据管理", "AppModel · BotRoster · BotEditorView", _status_bool(result.get("bot_reconnect_refresh"))),
         ("url_scheme", "hermesnext:// 专属深链", "Info.plist · PairingLink.swift", _status_bool(result.get("url_scheme"))),
         ("local_live_activity", "本地灵动岛与按需定位保活", "TurnActivityController · HermesWidgets · TurnActivity", _status_bool(result.get("local_live_activity"))),
         ("about_customizations", "关于页定制中心与 Bark 助手", "App/Views/Settings/SettingsView.swift", _status_bool(result.get("about_customizations"))),

@@ -1,5 +1,5 @@
 {
-  "version": "1.0.21",
-  "build": 21,
-  "notes": "Two core bug fixes: (1) fixed local Live Activity dynamic state (elapsed timer, step text, plan progress 3/5, questions, completion summary) not rendering under free Apple ID / SideStore signing by bypassing the shared Keychain activityToken check when sealed == nil && token == nil; (2) fixed Edit Gateway discarding fresh probed Bot Mode credentials (probe.credential) when keepsBackendCredential was true, resolving persistent 'The backend refused Bot Mode's sign-in' errors after saving."
+  "version": "1.0.22",
+  "build": 22,
+  "notes": "Hardened Bot Mode sign-in lifecycle: (1) automatically clear stale Keychain backend credentials whenever switching sign-in mode, backend URL, username, or when credentials are refused; (2) securely store Bot Mode passwords in device-only Keychain (bound to backend URL + username) to enable 1-shot silent auto-relogin when session cookies expire without risking 429 retry loops; (3) show explicit inline error messages in Edit Gateway on sign-in refusal instead of silently dismissing the sheet."
 }
