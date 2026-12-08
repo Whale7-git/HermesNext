@@ -1,0 +1,151 @@
+workflows:
+  hermesnext-ios:
+    name: HermesNext iOS
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: 27.2
+      groups:
+        - hermesnext_release
+    cache:
+      cache_paths:
+        - $HOME/.hermesnext-packages
+        - $HOME/.hermesnext-cas
+    scripts:
+      - name: Resolve release metadata
+        script: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, pathlib
+          release = json.loads(pathlib.Path("Scripts/hermesnext-release.json").read_text())
+          build = os.environ.get("INPUT_BUILD", "").strip() or str(release["build"])
+          version = os.environ.get("INPUT_VERSION", "").strip() or str(release["version"])
+          notes = str(release.get("notes", "")).strip()
+          with open(os.environ["CM_ENV"], "a") as env:
+              env.write(f"BUILD_NUMBER={build}\n")
+              env.write(f"MARKETING_VERSION={version}\n")
+          pathlib.Path("/tmp/release-notes.txt").write_text(notes + "\n")
+          print(f"Resolved release: {version} / build{build}")
+          PY
+
+      - name: Toolchain & upstream boundary check
+        script: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -version | grep -E '^Xcode 27([.]|$)'
+          command -v xcodegen || brew install xcodegen
+          xcodegen --version
+          command -v gh || brew install gh
+          git fetch origin upstream-sync
+          base="$(git merge-base HEAD origin/upstream-sync)"
+          echo "Upstream base: $base"
+          git diff --stat "$base" HEAD
+          git diff --exit-code "$base" HEAD -- App Packages Push UITests project.yml Hermes.xcodeproj
+
+      - name: Check and apply customizations
+        script: |
+          set -euo pipefail
+          python3 Scripts/check-hermesnext-localization.py
+          python3 Scripts/test-hermesnext-customizations.py
+          python3 Scripts/prepare-hermesnext.py
+          python3 Scripts/apply-hermesnext-customizations.py --report /tmp/hermesnext-customizations.json
+          xcodegen generate
+
+      - name: Resolve packages & build unsigned iOS app
+        script: |
+          set -euo pipefail
+          mkdir -p "$HOME/.hermesnext-packages" "$HOME/.hermesnext-cas"
+          time xcodebuild -resolvePackageDependencies -project Hermes.xcodeproj -scheme Hermes \
+            -clonedSourcePackagesDirPath "$HOME/.hermesnext-packages"
+          start="$(date +%s)"
+          xcodebuild -showBuildTimingSummary -project Hermes.xcodeproj -scheme Hermes -configuration Release \
+            COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES \
+            "COMPILATION_CACHE_CAS_PATH=$HOME/.hermesnext-cas" \
+            -clonedSourcePackagesDirPath "$HOME/.hermesnext-packages" -disableAutomaticPackageResolution \
+            -destination 'generic/platform=iOS' -derivedDataPath /tmp/hermesnext-build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" PROVISIONING_PROFILE_SPECIFIER="" PROVISIONING_PROFILE="" \
+            COMPILER_INDEX_STORE_ENABLE=NO build
+          echo "XCODE_SECONDS=$(( $(date +%s) - start ))"
+
+      - name: Package and validate IPA
+        script: |
+          set -euo pipefail
+          app="/tmp/hermesnext-build/Build/Products/Release-iphoneos/Hermes.app"
+          test -d "$app"
+          export APP_PATH="$app"
+          python3 - <<'PY'
+          import json, os, pathlib, plistlib
+          app = pathlib.Path(os.environ["APP_PATH"])
+          build = os.environ["BUILD_NUMBER"]
+          bundles = [(app, "com.whale7.hermesnext")]
+          for name in ("HermesNotificationService", "HermesNotificationContent", "HermesWidgets"):
+              suffix = name.removeprefix("Hermes")
+              bundles.append((app / "PlugIns" / (name + ".appex"), "com.whale7.hermesnext." + suffix))
+          for bundle, expected in bundles:
+              with (bundle / "Info.plist").open("rb") as f:
+                  p = plistlib.load(f)
+              assert p["CFBundleIdentifier"] == expected, (bundle, p["CFBundleIdentifier"])
+              assert p["CFBundleVersion"] == build, (bundle, p["CFBundleVersion"])
+              assert p["CFBundleShortVersionString"] == os.environ["MARKETING_VERSION"], bundle
+              assert (bundle / p["CFBundleExecutable"]).is_file(), bundle
+              assert "iPhoneOS" in p["CFBundleSupportedPlatforms"], bundle
+              print(expected, p["CFBundleShortVersionString"], p["CFBundleVersion"])
+          assert plistlib.loads((app / "Info.plist").read_bytes()).get("UIPrefersShowingLanguageSettings") is True
+          overlay = json.loads(pathlib.Path("/tmp/hermesnext-customizations.json").read_text())
+          if overlay["catalog"]:
+              assert (app / "zh-Hans.lproj/Localizable.strings").is_file(), "Missing compiled Chinese catalog"
+          if overlay.get("infoplist_catalog"):
+              assert (app / "zh-Hans.lproj/InfoPlist.strings").is_file(), "Missing compiled Chinese InfoPlist.strings"
+          PY
+          mkdir -p /tmp/ipa/Payload dist
+          ditto "$app" /tmp/ipa/Payload/Hermes.app
+          name="HermesNext-build${BUILD_NUMBER}-unsigned.ipa"
+          (cd /tmp/ipa && zip -q -r -y "$CM_BUILD_DIR/dist/$name" Payload)
+          unzip -tq "dist/$name"
+          (cd dist && shasum -a 256 "$name" > SHA256SUMS)
+          printf 'source=%s\nupstream=%s\nbuild=%s\nversion=%s\n' \
+            "$CM_COMMIT" "$(git merge-base HEAD origin/upstream-sync)" "$BUILD_NUMBER" "$MARKETING_VERSION" > dist/source.txt
+          xcodebuild -version >> dist/source.txt
+          cp /tmp/release-notes.txt dist/release-notes.txt
+          cat dist/SHA256SUMS
+
+      - name: Publish GitHub Release & optional Bark notification
+        script: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "GH_TOKEN is not set; skipping GitHub Release publish. Download IPA from Codemagic Artifacts."
+            exit 0
+          fi
+          REPO="Whale7-git/HermesNext"
+          tag="build${BUILD_NUMBER}"
+          if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Release $tag already exists; choose a fresh build number"
+            exit 1
+          fi
+          CUSTOM_NOTES=""
+          if [ -f dist/release-notes.txt ]; then
+            CUSTOM_NOTES="$(tr -d '\r' < dist/release-notes.txt | sed '/^[[:space:]]*$/d')"
+          fi
+          rm -f dist/release-notes.txt
+          if [ -n "$CUSTOM_NOTES" ]; then
+            printf 'HermesNext %s / build%s. %s Tracked upstream product source unchanged. Unsigned; re-signing required.\n\nUntranslated UI falls back to the development language. System language changes may restart the app. Real-device behavior, signing and extension capabilities remain unverified.\n\n' "$MARKETING_VERSION" "$BUILD_NUMBER" "$CUSTOM_NOTES" > notes.md
+          else
+            printf 'HermesNext %s / build%s. Tracked upstream product source unchanged. Unsigned; re-signing required.\n\nUntranslated UI falls back to the development language. System language changes may restart the app. Real-device behavior, signing and extension capabilities remain unverified.\n\n' "$MARKETING_VERSION" "$BUILD_NUMBER" > notes.md
+          fi
+          cat dist/source.txt >> notes.md
+          gh release create "$tag" dist/* --repo "$REPO" --target "$CM_COMMIT" \
+            --title "HermesNext ${MARKETING_VERSION} build${BUILD_NUMBER}" --notes-file notes.md
+          if [ -n "${BARK_URL:-}" ]; then
+            if ! curl --silent --fail --max-time 15 -o /dev/null \
+                --data-urlencode "title=HermesNext ${MARKETING_VERSION} build${BUILD_NUMBER}" \
+                --data-urlencode "body=Unsigned IPA released" \
+                --data-urlencode "url=https://github.com/$REPO/releases/tag/$tag" \
+                "$BARK_URL"; then
+              echo "Warning: Bark notification failed; release remains published"
+            fi
+          fi
+    artifacts:
+      - dist/*.ipa
+      - dist/SHA256SUMS
+      - dist/source.txt
