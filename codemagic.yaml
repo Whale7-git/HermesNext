@@ -36,6 +36,7 @@ workflows:
           set -euo pipefail
           xcodebuild -version
           xcodebuild -version | grep -E '^Xcode 27([.]|$)'
+          xcrun metal -v >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
           command -v xcodegen || brew install xcodegen
           xcodegen --version
           command -v gh || brew install gh
@@ -137,7 +138,7 @@ workflows:
           if [ -n "$CUSTOM_NOTES" ]; then
             printf 'HermesNext %s / build%s. %s Tracked upstream product source unchanged. Unsigned; re-signing required.\n\nUntranslated UI falls back to the development language. System language changes may restart the app. Real-device behavior, signing and extension capabilities remain unverified.\n\n' "$MARKETING_VERSION" "$BUILD_NUMBER" "$CUSTOM_NOTES" > notes.md
           else
-            printf 'HermesNext %s / build%s. Tracked upstream product source unchanged. Unsigned; re-signing required.\n\nUntranslated UI falls back to the development language. System language changes may restart the app. Real-device behavior, signing and extension capabilities remain unverified.\n\n' "$MARKETING_VERSION" "$BUILD_NUMBER" > notes.md
+            printf 'HermesNext %s / build%s. Tracked upstream product source unchanged. Unsigned; re-signing required.\n\nUntranslated UI falls back to the development language. System language changes may restart the app. Real-device behavior, signing and extension capabilities remain unverified.\n\n' "$MARKETING_VERSION" "$BUILD_NUMBER" "$CUSTOM_NOTES" > notes.md
           fi
           cat dist/source.txt >> notes.md
           gh release create "$tag" dist/* --repo "$REPO" --target "$CM_COMMIT" \
