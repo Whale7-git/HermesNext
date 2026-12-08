@@ -5,6 +5,9 @@ workflows:
     max_build_duration: 60
     environment:
       xcode: 27.2
+      vars:
+        HOMEBREW_NO_AUTO_UPDATE: "1"
+        HOMEBREW_NO_INSTALL_CLEANUP: "1"
       groups:
         - hermesnext_release
     cache:
@@ -36,7 +39,10 @@ workflows:
           command -v xcodegen || brew install xcodegen
           xcodegen --version
           command -v gh || brew install gh
-          git fetch origin upstream-sync
+          if [ -f .git/shallow ]; then
+            git fetch --unshallow origin
+          fi
+          git fetch origin +refs/heads/upstream-sync:refs/remotes/origin/upstream-sync
           base="$(git merge-base HEAD origin/upstream-sync)"
           echo "Upstream base: $base"
           git diff --stat "$base" HEAD
