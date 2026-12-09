@@ -1,0 +1,143 @@
+name: Codemagic Bridge
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Action to perform on Codemagic
+        type: choice
+        required: true
+        default: trigger
+        options:
+          - trigger
+          - status
+          - cancel
+      branch:
+        description: Branch to build (used for trigger)
+        type: string
+        required: false
+        default: main
+      workflow_id:
+        description: Workflow ID in codemagic.yaml (used for trigger)
+        type: string
+        required: false
+        default: hermesnext-ios
+      build_id:
+        description: Codemagic Build ID (optional for status; required for cancel)
+        type: string
+        required: false
+        default: ''
+      wait:
+        description: Wait and poll until build finishes (used for trigger)
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  codemagic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CODEMAGIC_API_TOKEN: ${{ secrets.CODEMAGIC_API_TOKEN }}
+      CODEMAGIC_APP_ID: ${{ secrets.CODEMAGIC_APP_ID || '6b174bbb883a88fe78bb5419' }}
+      CM_ACTION: ${{ inputs.action }}
+      CM_BRANCH: ${{ inputs.branch }}
+      CM_WORKFLOW_ID: ${{ inputs.workflow_id }}
+      CM_BUILD_ID: ${{ inputs.build_id }}
+      CM_WAIT: ${{ inputs.wait }}
+    steps:
+      - name: Call Codemagic REST API
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, time, urllib.error, urllib.request
+
+          TOKEN = os.environ.get("CODEMAGIC_API_TOKEN", "").strip()
+          APP_ID = os.environ.get("CODEMAGIC_APP_ID", "").strip()
+          ACTION = os.environ.get("CM_ACTION", "trigger").strip()
+          BRANCH = os.environ.get("CM_BRANCH", "main").strip() or "main"
+          WORKFLOW_ID = os.environ.get("CM_WORKFLOW_ID", "hermesnext-ios").strip() or "hermesnext-ios"
+          BUILD_ID = os.environ.get("CM_BUILD_ID", "").strip()
+          WAIT = os.environ.get("CM_WAIT", "true").lower() == "true"
+
+          if not TOKEN:
+              print("::error::Missing secret CODEMAGIC_API_TOKEN in repository Actions secrets.")
+              sys.exit(1)
+
+          def api(method, path, payload=None):
+              data = json.dumps(payload).encode() if payload is not None else None
+              req = urllib.request.Request(
+                  f"https://api.codemagic.io{path}",
+                  data=data,
+                  method=method,
+                  headers={
+                      "x-auth-token": TOKEN,
+                      "Content-Type": "application/json",
+                  },
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      raw = r.read().decode()
+                      return json.loads(raw) if raw else {}
+              except urllib.error.HTTPError as e:
+                  body = e.read().decode(errors="replace")
+                  print(f"::error::Codemagic API {method} {path} failed: HTTP {e.code} {body}")
+                  sys.exit(1)
+
+          def print_build(b):
+              print(f"Build ID: {b.get('_id')}")
+              print(f"Status:   {b.get('status')}")
+              print(f"Branch:   {b.get('branch')} | Commit: {(b.get('commit') or {}).get('hash', '')[:7]}")
+              print(f"Started:  {b.get('startedAt')} | Finished: {b.get('finishedAt')}")
+              for step in b.get("buildActions") or []:
+                  print(f"  - [{step.get('status')}] {step.get('name')}")
+              if b.get("artefacts"):
+                  print("Artifacts:")
+                  for art in b.get("artefacts"):
+                      print(f"  - {art.get('name')} ({art.get('type')})")
+
+          if ACTION == "cancel":
+              if not BUILD_ID:
+                  print("::error::build_id is required for action=cancel")
+                  sys.exit(1)
+              api("POST", f"/builds/{BUILD_ID}/cancel", {})
+              print(f"Canceled build {BUILD_ID}")
+              sys.exit(0)
+
+          if ACTION == "status":
+              if BUILD_ID:
+                  b = api("GET", f"/builds/{BUILD_ID}").get("build", {})
+                  print_build(b)
+              else:
+                  builds = api("GET", f"/builds?appId={APP_ID}").get("builds", [])
+                  if not builds:
+                      print("No builds found.")
+                  else:
+                      for b in builds[:5]:
+                          print(f"- {b.get('_id')} | {b.get('status')} | {b.get('branch')} | {(b.get('commit') or {}).get('hash', '')[:7]} | {b.get('startedAt')}")
+              sys.exit(0)
+
+          if ACTION == "trigger":
+              res = api("POST", "/builds", {
+                  "appId": APP_ID,
+                  "workflowId": WORKFLOW_ID,
+                  "branch": BRANCH,
+              })
+              build_id = res.get("buildId")
+              print(f"Triggered Codemagic build: {build_id}")
+              if not WAIT:
+                  sys.exit(0)
+              terminal = {"finished", "failed", "canceled", "timeout", "skipped"}
+              while True:
+                  time.sleep(20)
+                  b = api("GET", f"/builds/{build_id}").get("build", {})
+                  status = b.get("status", "unknown")
+                  print(f"[{time.strftime('%H:%M:%S')}] Build {build_id} status: {status}", flush=True)
+                  if status in terminal:
+                      print_build(b)
+                      if status != "finished":
+                          sys.exit(1)
+                      sys.exit(0)
+          PY
