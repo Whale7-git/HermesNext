@@ -480,9 +480,15 @@ def apply_inspector_team_tab_fix(root):
     }""",
         ),
         (
-            "    @Environment(\\.inInspectorTab) private var inInspectorTab",
-            "    @Environment(\\.inInspectorTab) private var inInspectorTab\n"
-            "    @State private var loadFinished = false",
+            """    @Environment(\\.inInspectorTab) private var inInspectorTab
+
+    var body: some View {
+        ScrollView {""",
+            """    @Environment(\\.inInspectorTab) private var inInspectorTab
+    @State private var loadFinished = false
+
+    var body: some View {
+        ScrollView {""",
         ),
         (
             """                if let team {
