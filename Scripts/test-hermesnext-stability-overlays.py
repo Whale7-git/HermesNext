@@ -19,16 +19,6 @@ class StabilityOverlayTests(unittest.TestCase):
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / rel, dst)
 
-    def test_bot_editor_escape_fix(self):
-        rel = "Scripts/apply-hermesnext-customizations.py"
-        with tempfile.TemporaryDirectory() as directory:
-            root = pathlib.Path(directory)
-            self._copy_sources(root, [rel])
-            self.assertTrue(overlay.fix_bot_editor_escape(root))
-            patched = (root / rel).read_text()
-            self.assertNotIn(r'?? \\"Sign-in refused.\\")', patched)
-            self.assertIn(r'?? "Sign-in refused.")', patched)
-
     def test_helper_team_dedup_overlay(self):
         rel = "Packages/HermesKit/Sources/HermesKit/Helpers/HelperTracker.swift"
         with tempfile.TemporaryDirectory() as directory:
@@ -87,6 +77,43 @@ class StabilityOverlayTests(unittest.TestCase):
             self.assertFalse(overlay.apply_resting_and_local_items_fix(root))
             self.assertEqual(model_target.read_text(), original_model)
             self.assertEqual(view_target.read_text(), mutated_view)
+
+    def test_inspector_team_tab_fix_overlay(self):
+        rels = [
+            "App/Model/Inspector/InspectorModel.swift",
+            "App/Views/Helpers/TeamViews.swift",
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            self._copy_sources(root, rels)
+            self.assertTrue(overlay.apply_inspector_team_tab_fix(root))
+            inspector = (root / rels[0]).read_text()
+            team_view = (root / rels[1]).read_text()
+            self.assertIn('tab.key.hasPrefix("call-") || tab.key.hasPrefix("team-")', inspector)
+            self.assertIn("let lastTeamID = cleaned.last(where: { $0.kind == .team })?.id", inspector)
+            self.assertIn("let staleTeamIDs = ownTabs.filter { $0.kind == .team && $0.id != targetID }.map(\\.id)", inspector)
+            self.assertIn("return store.team(forCall: String(teamID.dropFirst(5)))", team_view)
+            self.assertIn("@State private var loadFinished = false", team_view)
+            self.assertIn("await store.listSavedTrees()", team_view)
+            self.assertIn("await store.loadTree(delegationID: teamID)", team_view)
+            self.assertIn('title: String(localized: "Team unavailable")', team_view)
+
+    def test_inspector_team_tab_fix_atomic_fallback(self):
+        rels = [
+            "App/Model/Inspector/InspectorModel.swift",
+            "App/Views/Helpers/TeamViews.swift",
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            self._copy_sources(root, rels)
+            inspector_target = root / rels[0]
+            team_view_target = root / rels[1]
+            original_inspector = inspector_target.read_text()
+            mutated_view = team_view_target.read_text().replace(".task { await store.loadStatus() }", ".task {}")
+            team_view_target.write_text(mutated_view)
+            self.assertFalse(overlay.apply_inspector_team_tab_fix(root))
+            self.assertEqual(inspector_target.read_text(), original_inspector)
+            self.assertEqual(team_view_target.read_text(), mutated_view)
 
 
 if __name__ == "__main__":

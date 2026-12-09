@@ -1,5 +1,5 @@
 {
-  "version": "1.0.23",
-  "build": 23,
-  "notes": "Stability and Bot Mode hardening release (includes unpublished build22 fixes): (1) fix duplicate 'Waiting for free slot' helper team cards in HelperTracker by keeping openCalls active until delegationReturned and adopting/pruning provisional call-<callID> and team-<id> shells without clobbering live helper state; (2) make the 'This chat was resting' notice state-driven (auto-clears on session.resume or send, never duplicates) and fix ConversationModel.mergeLocalItems so orphaned local items/failed commands never drop below newer replies; (3) harden Bot Mode sign-in with stale credential cleanup, device-only Keychain password auto-relogin, and explicit refusal errors (with BotEditorView Swift string-interpolation escape fix)."
+  "version": "1.0.24",
+  "build": 24,
+  "notes": "Fix duplicate Inspector Team tabs and infinite skeleton loading in TeamView: (1) prune stale ephemeral call-*/team-* keys and collapse duplicate .team tabs on restore and openTeam in InspectorModel (while preserving pinned tabs); (2) actively reconcile and load saved spawn trees in TeamView, support live call-<id> fallback resolution via team(forCall:), and show an explicit unavailable state with a Close Tab action instead of spinning forever on SkeletonRows."
 }
