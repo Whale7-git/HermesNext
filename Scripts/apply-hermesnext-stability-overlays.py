@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply HermesNext stability overlays (HelperTracker team dedup + resting/localItems fixes) to a disposable build checkout."""
+"""Apply HermesNext stability overlays (HelperTracker team dedup + resting/localItems + Inspector team tab fixes) to a disposable build checkout."""
 import argparse
 import json
 import pathlib
@@ -9,20 +9,6 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 def warning(message):
     print("::warning::HermesNext stability overlay: " + message)
-
-
-def fix_bot_editor_escape(root):
-    """Fix over-escaped quotes inside Swift string interpolation in apply-hermesnext-customizations.py (from build22)."""
-    target = root / "Scripts/apply-hermesnext-customizations.py"
-    if not target.is_file():
-        return False
-    text = target.read_text()
-    bad = r'?? \\"Sign-in refused.\\")'
-    good = r'?? "Sign-in refused.")'
-    if bad not in text:
-        return True
-    target.write_text(text.replace(bad, good))
-    return True
 
 
 def apply_helper_team_dedup(root):
@@ -411,6 +397,151 @@ def apply_resting_and_local_items_fix(root):
     return True
 
 
+def apply_inspector_team_tab_fix(root):
+    """Deduplicate Inspector team tabs, prune stale orphan team keys, and fix infinite skeleton loading in TeamView."""
+    inspector_target = root / "App/Model/Inspector/InspectorModel.swift"
+    team_view_target = root / "App/Views/Helpers/TeamViews.swift"
+    if not inspector_target.is_file() or not team_view_target.is_file():
+        warning("inspector team tab fix: source missing; keeping upstream")
+        return False
+
+    inspector_patches = [
+        (
+            """    /// Tabs saved before the Terminal listed every process had one tab per process.
+    static func current(_ tabs: [InspectorTab]) -> [InspectorTab] {
+        var seen: Set<String> = []
+        return tabs.compactMap { tab in
+            let tab = tab.kind == .terminal ? terminal : tab
+            return seen.insert(tab.id).inserted ? tab : nil
+        }
+    }""",
+            """    /// Tabs saved before the Terminal listed every process had one tab per process.
+    /// HermesNext: also prune ephemeral `call-*` / `team-*` orphan keys and keep at most one `.team` tab.
+    static func current(_ tabs: [InspectorTab]) -> [InspectorTab] {
+        var seen: Set<String> = []
+        let cleaned = tabs.compactMap { tab -> InspectorTab? in
+            if tab.kind == .team && (tab.key.hasPrefix("call-") || tab.key.hasPrefix("team-")) {
+                return nil
+            }
+            let tab = tab.kind == .terminal ? terminal : tab
+            return seen.insert(tab.id).inserted ? tab : nil
+        }
+        let lastTeamID = cleaned.last(where: { $0.kind == .team })?.id
+        return cleaned.filter { $0.kind != .team || $0.id == lastTeamID }
+    }""",
+        ),
+        (
+            """        ownTabs = InspectorTab.current(saved.tabs)
+        selectedID = saved.selected.map { $0.hasPrefix("terminal:") ? InspectorTab.terminal.id : $0 }
+        turnBase = saved.turnBase
+    }""",
+            """        ownTabs = InspectorTab.current(saved.tabs)
+        let restoredSelected = saved.selected.map { $0.hasPrefix("terminal:") ? InspectorTab.terminal.id : $0 }
+        if let restoredSelected, pins.contains(restoredSelected) || ownTabs.contains(where: { $0.id == restoredSelected }) {
+            selectedID = restoredSelected
+        } else {
+            selectedID = ownTabs.last(where: { $0.kind == .team })?.id ?? tabs.first?.id
+        }
+        turnBase = saved.turnBase
+        if ownTabs != saved.tabs || selectedID != saved.selected {
+            save()
+        }
+    }""",
+        ),
+        (
+            """    func openTeam(_ teamID: String) {
+        conversation?.helpers.shownTeam = teamID
+        open(.team, key: teamID, title: String(localized: "Team"))
+    }""",
+            """    func openTeam(_ teamID: String) {
+        conversation?.helpers.shownTeam = teamID
+        let targetID = "team:\\(teamID)"
+        let staleTeamIDs = ownTabs.filter { $0.kind == .team && $0.id != targetID }.map(\\.id)
+        for id in staleTeamIDs {
+            ownTabs.removeAll { $0.id == id }
+            hermesTabs.remove(id)
+            unseenTabs.remove(id)
+            detachedTabs.remove(id)
+        }
+        open(.team, key: teamID, title: String(localized: "Team"))
+    }""",
+        ),
+    ]
+
+    team_view_patches = [
+        (
+            "    private var team: HelperTeam? { store.team(id: teamID) }",
+            """    private var team: HelperTeam? {
+        if let exact = store.team(id: teamID) { return exact }
+        if teamID.hasPrefix("call-") {
+            return store.team(forCall: String(teamID.dropFirst(5)))
+        }
+        return nil
+    }""",
+        ),
+        (
+            "    @Environment(\\.inInspectorTab) private var inInspectorTab",
+            "    @Environment(\\.inInspectorTab) private var inInspectorTab\n"
+            "    @State private var loadFinished = false",
+        ),
+        (
+            """                if let team {
+                    sections(team)
+                } else {
+                    SkeletonRows()
+                        .frame(minHeight: 120, alignment: .top)
+                }""",
+            """                if let team {
+                    sections(team)
+                } else if loadFinished {
+                    StateMessage(
+                        symbol: "person.2",
+                        title: String(localized: "Team unavailable"),
+                        message: String(localized: "This helper team is no longer active or has no saved record."),
+                        actionTitle: inInspectorTab ? String(localized: "Close Tab") : nil,
+                        action: inInspectorTab ? { conversation.inspector.close("team:\\(teamID)") } : nil
+                    )
+                    .padding(.vertical, 20)
+                } else {
+                    SkeletonRows()
+                        .frame(minHeight: 120, alignment: .top)
+                }""",
+        ),
+        (
+            "        .task { await store.loadStatus() }",
+            """        .task(id: "\\(teamID)-\\(store.isConnected)") {
+            await store.loadStatus()
+            guard team == nil else {
+                loadFinished = true
+                return
+            }
+            guard store.isConnected else { return }
+            loadFinished = false
+            await store.reconcile()
+            if team == nil {
+                await store.listSavedTrees()
+                await store.loadTree(delegationID: teamID)
+            }
+            loadFinished = true
+        }""",
+        ),
+    ]
+
+    i_text = inspector_target.read_text()
+    t_text = team_view_target.read_text()
+    if any(i_text.count(exp) != 1 for exp, _ in inspector_patches) or any(t_text.count(exp) != 1 for exp, _ in team_view_patches):
+        warning("inspector team tab fix: anchor changed; keeping upstream")
+        return False
+
+    for exp, rep in inspector_patches:
+        i_text = i_text.replace(exp, rep, 1)
+    for exp, rep in team_view_patches:
+        t_text = t_text.replace(exp, rep, 1)
+    inspector_target.write_text(i_text)
+    team_view_target.write_text(t_text)
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=pathlib.Path, default=ROOT)
@@ -418,9 +549,9 @@ def main():
     args = parser.parse_args()
 
     result = {
-        "bot_editor_escape_fix": fix_bot_editor_escape(args.root),
         "helper_team_dedup": apply_helper_team_dedup(args.root),
         "resting_and_local_items_fix": apply_resting_and_local_items_fix(args.root),
+        "inspector_team_tab_fix": apply_inspector_team_tab_fix(args.root),
     }
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
