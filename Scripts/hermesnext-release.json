@@ -1,5 +1,5 @@
 {
-  "version": "1.0.24",
-  "build": 24,
-  "notes": "Fix duplicate Inspector Team tabs and infinite skeleton loading in TeamView: (1) prune stale ephemeral call-*/team-* keys and collapse duplicate .team tabs on restore and openTeam in InspectorModel (while preserving pinned tabs); (2) actively reconcile and load saved spawn trees in TeamView, support live call-<id> fallback resolution via team(forCall:), and show an explicit unavailable state with a Close Tab action instead of spinning forever on SkeletonRows."
+  "version": "1.0.25",
+  "build": 25,
+  "notes": "Fix missing earlier helpers in TeamView when a multi-helper run completes while the app is backgrounded or disconnected: (1) allow HelperStore.loadTree and HelperTracker.load(tree:) to merge fuller saved spawn trees into incomplete teams (topLevel.count < total) without overwriting fuller gateway archives on save; (2) backfill missing helper slots from the transcript's stored delegate_task tool result (goals/subagent_ids) so all helpers appear with their real goals; (3) show a concise fallback note in TeamView if any earlier helper slots still lack records."
 }
