@@ -106,7 +106,9 @@ class StabilityOverlayTests(unittest.TestCase):
             self.assertIn("@State private var loadFinished = false", team_view)
             self.assertIn("await store.listSavedTrees()", team_view)
             self.assertIn("await store.loadTree(delegationID: teamID)", team_view)
+            self.assertIn("store.backfillFromTranscript(teamID: existing.id)", team_view)
             self.assertIn('title: String(localized: "Team unavailable")', team_view)
+            self.assertIn("earlier helper finished while the app was away.", team_view)
 
     def test_inspector_team_tab_fix_atomic_fallback(self):
         rels = [
@@ -124,6 +126,41 @@ class StabilityOverlayTests(unittest.TestCase):
             self.assertFalse(overlay.apply_inspector_team_tab_fix(root))
             self.assertEqual(inspector_target.read_text(), original_inspector)
             self.assertEqual(team_view_target.read_text(), mutated_view)
+
+    def test_helper_team_completeness_overlay(self):
+        rels = [
+            "Packages/HermesKit/Sources/HermesKit/Helpers/HelperTracker.swift",
+            "App/Model/HelperStore.swift",
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            self._copy_sources(root, rels)
+            self.assertTrue(overlay.apply_helper_team_dedup(root))
+            self.assertTrue(overlay.apply_helper_team_completeness_fix(root))
+            tracker = (root / rels[0]).read_text()
+            store = (root / rels[1]).read_text()
+            self.assertIn("public mutating func backfillFromDelegation(teamID: String, result: JSONValue?) -> Bool", tracker)
+            self.assertIn("tree.helpers.count > existing.helpers.count || existing.topLevel.count < existing.total", tracker)
+            self.assertIn("private var savedHelperCounts: [String: Int] = [:]", store)
+            self.assertIn("func backfillFromTranscript(teamID: String)", store)
+            self.assertIn("entry.count > $0.helpers.count", store)
+
+    def test_helper_team_completeness_atomic_fallback(self):
+        rels = [
+            "Packages/HermesKit/Sources/HermesKit/Helpers/HelperTracker.swift",
+            "App/Model/HelperStore.swift",
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            self._copy_sources(root, rels)
+            tracker_target = root / rels[0]
+            store_target = root / rels[1]
+            original_tracker = tracker_target.read_text()
+            mutated_store = store_target.read_text().replace("private var saving: Set<String> = []", "private var saving: Set<Int> = []")
+            store_target.write_text(mutated_store)
+            self.assertFalse(overlay.apply_helper_team_completeness_fix(root))
+            self.assertEqual(tracker_target.read_text(), original_tracker)
+            self.assertEqual(store_target.read_text(), mutated_store)
 
 
 if __name__ == "__main__":

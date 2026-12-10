@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply HermesNext stability overlays (HelperTracker team dedup + resting/localItems + Inspector team tab fixes) to a disposable build checkout."""
+"""Apply HermesNext stability overlays (HelperTracker team dedup + resting/localItems + Inspector team tab + helper completeness fixes) to a disposable build checkout."""
 import argparse
 import json
 import pathlib
@@ -412,7 +412,7 @@ def apply_resting_and_local_items_fix(root):
 
 
 def apply_inspector_team_tab_fix(root):
-    """Deduplicate Inspector team tabs, prune stale orphan team keys, and fix infinite skeleton loading in TeamView."""
+    """Deduplicate Inspector team tabs, prune stale orphan team keys, fix infinite skeleton loading, and show missing-helper fallback in TeamView."""
     inspector_target = root / "App/Model/Inspector/InspectorModel.swift"
     team_view_target = root / "App/Views/Helpers/TeamViews.swift"
     if not inspector_target.is_file() or not team_view_target.is_file():
@@ -531,7 +531,14 @@ def apply_inspector_team_tab_fix(root):
             "        .task { await store.loadStatus() }",
             """        .task(id: "\\(teamID)-\\(store.isConnected)") {
             await store.loadStatus()
-            guard team == nil else {
+            if let existing = team {
+                if existing.topLevel.count < existing.total {
+                    if store.isConnected {
+                        await store.listSavedTrees()
+                        await store.loadTree(delegationID: existing.id)
+                    }
+                    store.backfillFromTranscript(teamID: existing.id)
+                }
                 loadFinished = true
                 return
             }
@@ -542,8 +549,51 @@ def apply_inspector_team_tab_fix(root):
                 await store.listSavedTrees()
                 await store.loadTree(delegationID: teamID)
             }
+            if let loaded = team, loaded.topLevel.count < loaded.total {
+                store.backfillFromTranscript(teamID: loaded.id)
+            }
             loadFinished = true
         }""",
+        ),
+        (
+            """                ForEach(helpers) { helper in
+                    HelperCard(
+                        helper: helper,
+                        team: team,
+                        store: store,
+                        cellFill: cellFill,
+                        open: { store.shownHelper = helper.id },
+                        steer: { steer(helper, in: team) }
+                    )
+                }
+            }
+        }
+    }""",
+            """                ForEach(helpers) { helper in
+                    HelperCard(
+                        helper: helper,
+                        team: team,
+                        store: store,
+                        cellFill: cellFill,
+                        open: { store.shownHelper = helper.id },
+                        steer: { steer(helper, in: team) }
+                    )
+                }
+            }
+        }
+        let missing = max(0, team.total - top.count)
+        if missing > 0 {
+            Text(
+                missing == 1
+                    ? String(localized: "1 earlier helper finished while the app was away.")
+                    : String(localized: "\\(missing) earlier helpers finished while the app was away.")
+            )
+            .font(.footnote)
+            .foregroundStyle(Theme.secondaryText)
+            .padding(.horizontal, 14)
+            .padding(.top, 6)
+        }
+    }""",
         ),
     ]
 
@@ -562,6 +612,224 @@ def apply_inspector_team_tab_fix(root):
     return True
 
 
+def apply_helper_team_completeness_fix(root):
+    """Merge fuller saved spawn trees into incomplete teams, avoid overwriting fuller archives, and backfill missing slots from delegate_task transcript results."""
+    tracker_target = root / "Packages/HermesKit/Sources/HermesKit/Helpers/HelperTracker.swift"
+    store_target = root / "App/Model/HelperStore.swift"
+    if not tracker_target.is_file() or not store_target.is_file():
+        warning("helper team completeness fix: source missing; keeping upstream")
+        return False
+
+    tracker_patches = [
+        (
+            """    public mutating func load(tree: HelperTeam) {
+        if let existing = teams[tree.id] {
+            guard existing.isPartial else { return }
+            var merged = tree
+            merged.callID = existing.callID ?? tree.callID
+            merged.sessionID = existing.sessionID ?? tree.sessionID
+            for id in existing.helpers.keys where tree.helpers[id] == nil { helperTeam[id] = nil }
+            teams[tree.id] = merged
+        } else {
+            insert(tree)
+        }
+        for id in tree.helpers.keys { helperTeam[id] = tree.id }
+    }""",
+            """    public mutating func load(tree: HelperTeam) {
+        if var existing = teams[tree.id] {
+            if existing.isPartial {
+                var merged = tree
+                merged.callID = existing.callID ?? tree.callID
+                merged.sessionID = existing.sessionID ?? tree.sessionID
+                for id in existing.helpers.keys where tree.helpers[id] == nil { helperTeam[id] = nil }
+                teams[tree.id] = merged
+                for id in tree.helpers.keys { helperTeam[id] = tree.id }
+                return
+            }
+            guard tree.helpers.count > existing.helpers.count || existing.topLevel.count < existing.total else { return }
+            for helperID in tree.order {
+                guard let helper = tree.helpers[helperID] else { continue }
+                if existing.helpers[helperID] == nil {
+                    existing.upsert(helper)
+                    helperTeam[helperID] = tree.id
+                }
+            }
+            if existing.savedPath == nil { existing.savedPath = tree.savedPath }
+            if existing.startedAt == nil { existing.startedAt = tree.startedAt }
+            if existing.finishedAt == nil { existing.finishedAt = tree.finishedAt }
+            teams[tree.id] = existing
+            return
+        }
+        insert(tree)
+        for id in tree.helpers.keys { helperTeam[id] = tree.id }
+    }
+
+    /// Backfills missing top-level helpers from a stored `delegate_task` tool result when earlier
+    /// helpers finished while the app was backgrounded or disconnected.
+    @discardableResult
+    public mutating func backfillFromDelegation(teamID: String, result: JSONValue?) -> Bool {
+        guard var team = teams[teamID], team.topLevel.count < team.total, let object = Self.object(result) else { return false }
+        guard case .array(let goalValues)? = object["goals"] else { return false }
+        let goals = goalValues.compactMap(\\.stringValue)
+        guard !goals.isEmpty else { return false }
+        let ids: [String] = if case .array(let idValues)? = object["subagent_ids"] { idValues.compactMap(\\.stringValue) } else { [] }
+        let count = max(Self.int(object["count"]) ?? goals.count, goals.count, team.total)
+        let existingIndices = Set(team.helpers.values.filter { $0.parentID == nil }.map(\\.taskIndex))
+        var changed = false
+        for (index, goal) in goals.enumerated() where !existingIndices.contains(index) {
+            let helperID = index < ids.count && !ids[index].isEmpty ? ids[index] : "\\(teamID)-slot-\\(index)"
+            guard team.helpers[helperID] == nil else { continue }
+            var helper = Helper(
+                id: helperID,
+                goal: goal,
+                taskIndex: index,
+                taskCount: count,
+                delegationID: teamID,
+                status: team.isLive ? .queued : .completed,
+                startedAt: nil
+            )
+            helper.endedUnseen = !team.isLive
+            helper.acceptingSteer = false
+            team.upsert(helper)
+            helperTeam[helperID] = teamID
+            changed = true
+        }
+        if changed {
+            teams[teamID] = team
+        }
+        return changed
+    }""",
+        ),
+    ]
+
+    store_patches = [
+        (
+            "    @ObservationIgnored private var saving: Set<String> = []",
+            "    @ObservationIgnored private var saving: Set<String> = []\n"
+            "    @ObservationIgnored private var savedHelperCounts: [String: Int] = [:]",
+        ),
+        (
+            """    private func save(_ team: HelperTeam) {
+        guard team.savedPath == nil, !team.isPartial, !saving.contains(team.id), let client, let key = conversation?.sessionID else { return }
+        saving.insert(team.id)
+        Task {
+            if team.all.contains(where: \\.endedUnseen) {
+                await listSavedTrees()
+                if savedTrees[team.id] != nil {
+                    saving.remove(team.id)
+                    return
+                }
+            }
+            if let path = try? await client.save(team, sessionKey: key, label: team.id) {
+                staged.markSaved(teamID: team.id, path: path)
+                publishNow()
+            }
+            saving.remove(team.id)
+        }
+    }""",
+            """    private func save(_ team: HelperTeam) {
+        let alreadySavedCount = savedHelperCounts[team.id] ?? (team.savedPath != nil ? team.helpers.count : 0)
+        guard alreadySavedCount < team.helpers.count, !team.isPartial, !saving.contains(team.id), let client, let key = conversation?.sessionID else { return }
+        let isIncomplete = team.topLevel.count < team.total
+        saving.insert(team.id)
+        Task {
+            if team.all.contains(where: \\.endedUnseen) || isIncomplete {
+                await listSavedTrees()
+                if let existing = savedTrees[team.id], existing.count >= team.helpers.count {
+                    savedHelperCounts[team.id] = existing.count
+                    saving.remove(team.id)
+                    return
+                }
+            }
+            if let path = try? await client.save(team, sessionKey: key, label: team.id) {
+                savedHelperCounts[team.id] = team.helpers.count
+                if !isIncomplete {
+                    staged.markSaved(teamID: team.id, path: path)
+                    publishNow()
+                }
+            }
+            saving.remove(team.id)
+        }
+    }""",
+        ),
+        (
+            """    func loadTree(delegationID: String) async {
+        if let running = treeLoads[delegationID] {
+            await running.value
+            return
+        }
+        guard staged.team(id: delegationID).map(\\.isPartial) ?? true, let entry = savedTrees[delegationID], let client else { return }
+        loadingTree = delegationID
+        let task = Task { [weak self] in
+            guard let team = try? await client.loadTree(path: entry.path, teamID: delegationID) else { return }
+            self?.staged.load(tree: team)
+            self?.publishNow()
+        }
+        treeLoads[delegationID] = task
+        await task.value
+        treeLoads[delegationID] = nil
+        if loadingTree == delegationID { loadingTree = nil }
+    }""",
+            """    func loadTree(delegationID: String) async {
+        if let running = treeLoads[delegationID] {
+            await running.value
+            return
+        }
+        let existing = staged.team(id: delegationID)
+        guard let entry = savedTrees[delegationID], let client else { return }
+        let needsLoad = existing.map { $0.isPartial || $0.topLevel.count < $0.total || entry.count > $0.helpers.count } ?? true
+        guard needsLoad else { return }
+        loadingTree = delegationID
+        let task = Task { [weak self] in
+            guard let team = try? await client.loadTree(path: entry.path, teamID: delegationID) else { return }
+            self?.staged.load(tree: team)
+            self?.publishNow()
+        }
+        treeLoads[delegationID] = task
+        await task.value
+        treeLoads[delegationID] = nil
+        if loadingTree == delegationID { loadingTree = nil }
+    }
+
+    /// Backfills missing helper slots from the transcript's stored `delegate_task` tool result
+    /// when earlier helpers finished while the app was away.
+    func backfillFromTranscript(teamID: String) {
+        guard let team = staged.team(id: teamID), team.topLevel.count < team.total, let items = conversation?.items else { return }
+        for item in items {
+            guard case .assistant(let turn) = item else { continue }
+            for step in turn.steps {
+                guard case .tool(let tool) = step, tool.name == "delegate_task", let rawResult = tool.result else { continue }
+                let parsed = HelperTracker.object(.string(rawResult))
+                let delegationID = parsed?["delegation_id"]?.stringValue
+                let matchesDelegation = delegationID == team.id
+                let matchesCall = team.callID != nil && tool.callID == team.callID
+                if matchesDelegation || matchesCall {
+                    if staged.backfillFromDelegation(teamID: team.id, result: parsed) {
+                        publishNow()
+                    }
+                    return
+                }
+            }
+        }
+    }""",
+        ),
+    ]
+
+    tr_text = tracker_target.read_text()
+    st_text = store_target.read_text()
+    if any(tr_text.count(exp) != 1 for exp, _ in tracker_patches) or any(st_text.count(exp) != 1 for exp, _ in store_patches):
+        warning("helper team completeness fix: anchor changed; keeping upstream")
+        return False
+
+    for exp, rep in tracker_patches:
+        tr_text = tr_text.replace(exp, rep, 1)
+    for exp, rep in store_patches:
+        st_text = st_text.replace(exp, rep, 1)
+    tracker_target.write_text(tr_text)
+    store_target.write_text(st_text)
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=pathlib.Path, default=ROOT)
@@ -573,6 +841,7 @@ def main():
         "helper_team_dedup": apply_helper_team_dedup(args.root),
         "resting_and_local_items_fix": apply_resting_and_local_items_fix(args.root),
         "inspector_team_tab_fix": apply_inspector_team_tab_fix(args.root),
+        "helper_team_completeness_fix": apply_helper_team_completeness_fix(args.root),
     }
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
