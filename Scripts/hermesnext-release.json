@@ -1,5 +1,5 @@
 {
-  "version": "1.0.25",
-  "build": 25,
-  "notes": "Fix missing earlier helpers in TeamView when a multi-helper run completes while the app is backgrounded or disconnected: (1) allow HelperStore.loadTree and HelperTracker.load(tree:) to merge fuller saved spawn trees into incomplete teams (topLevel.count < total) without overwriting fuller gateway archives on save; (2) backfill missing helper slots from the transcript's stored delegate_task tool result (goals/subagent_ids) so all helpers appear with their real goals; (3) show a concise fallback note in TeamView if any earlier helper slots still lack records."
+  "version": "1.0.26",
+  "build": 26,
+  "notes": "Extend transcript helper backfill to read delegate_task arguments (tasks[*].goal / goals / goal) and tool.output with goal-based fallback matching when delegation_id is absent, and localize TeamView empty/missing-helper fallback messages to Simplified Chinese."
 }
