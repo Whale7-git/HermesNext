@@ -557,6 +557,11 @@ def apply_inspector_team_tab_fix(root):
                 store.backfillFromTranscript(teamID: loaded.id)
             }
             loadFinished = true
+        }
+        .task(id: "\\(teamID)-\\(conversation.items.count)") {
+            if let existing = team, existing.topLevel.count < existing.total {
+                store.backfillFromTranscript(teamID: existing.id)
+            }
         }""",
         ),
         (
@@ -619,7 +624,7 @@ def apply_inspector_team_tab_fix(root):
 
 
 def apply_helper_team_completeness_fix(root):
-    """Merge fuller saved spawn trees into incomplete teams, avoid overwriting fuller archives, and backfill missing slots from delegate_task transcript results/arguments."""
+    """Merge fuller saved spawn trees into incomplete teams, avoid overwriting fuller archives, and backfill missing slots from delegate_task transcript results/arguments and async_delegation_complete notices."""
     tracker_target = root / "Packages/HermesKit/Sources/HermesKit/Helpers/HelperTracker.swift"
     store_target = root / "App/Model/HelperStore.swift"
     if not tracker_target.is_file() or not store_target.is_file():
@@ -670,11 +675,18 @@ def apply_helper_team_completeness_fix(root):
         for id in tree.helpers.keys { helperTeam[id] = tree.id }
     }
 
-    /// Extracts helper goals from either `delegate_task` result (`goals`) or arguments (`tasks[*].goal`, `goals`, `goal`).
+    /// Extracts helper goals from `delegate_task` result (`goals`, `results[*].goal/task/prompt`) or arguments (`tasks[*].goal/task/prompt`, `goals`, `goal`).
     public static func extractGoals(result: JSONValue?, arguments: JSONValue?) -> [String] {
         let resObj = Self.object(result)
         if case .array(let goalValues)? = resObj?["goals"] {
             let parsed = goalValues.compactMap(\\.stringValue).filter { !$0.isEmpty }
+            if !parsed.isEmpty { return parsed }
+        }
+        if case .array(let resultValues)? = resObj?["results"] {
+            let parsed = resultValues.compactMap { row -> String? in
+                let text = row["goal"]?.stringValue ?? row["task"]?.stringValue ?? row["prompt"]?.stringValue
+                return text.flatMap { $0.isEmpty ? nil : $0 }
+            }
             if !parsed.isEmpty { return parsed }
         }
         let argObj = Self.object(arguments)
@@ -693,6 +705,17 @@ def apply_helper_team_completeness_fix(root):
             return [single]
         }
         return []
+    }
+
+    /// Normalized prefix/substring match for helper goals that may be trimmed or truncated across sources.
+    public static func goalsMatch(_ a: String, _ b: String) -> Bool {
+        let na = a.trimmingCharacters(in: .whitespacesAndNewlines)
+        let nb = b.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !na.isEmpty, !nb.isEmpty else { return false }
+        if na == nb { return true }
+        let prefixLen = min(24, min(na.count, nb.count))
+        if prefixLen >= 8, na.prefix(prefixLen) == nb.prefix(prefixLen) { return true }
+        return na.contains(nb) || nb.contains(na)
     }
 
     /// Backfills missing top-level helpers from a stored `delegate_task` tool result and/or arguments
@@ -723,6 +746,58 @@ def apply_helper_team_completeness_fix(root):
             helper.acceptingSteer = false
             team.upsert(helper)
             helperTeam[helperID] = teamID
+            changed = true
+        }
+        if changed {
+            teams[teamID] = team
+        }
+        return changed
+    }
+
+    /// Backfills missing top-level helpers from a stored `async_delegation_complete` notice's
+    /// `FinishedHelper` entries (preserving real goals, statuses, and summaries).
+    @discardableResult
+    public mutating func backfillFromFinishedHelpers(teamID: String, helpers finished: [FinishedHelper]) -> Bool {
+        guard var team = teams[teamID], team.topLevel.count < team.total, !finished.isEmpty else { return false }
+        let count = max(finished.count, team.total)
+        var usedIndices = Set(team.helpers.values.filter { $0.parentID == nil }.map(\\.taskIndex))
+        let existingGoals = team.topLevel.map(\\.goal).filter { !$0.isEmpty }
+        var changed = false
+        for (index, item) in finished.enumerated() {
+            if !item.goal.isEmpty, existingGoals.contains(where: { Self.goalsMatch($0, item.goal) }) { continue }
+            let slot: Int
+            if !usedIndices.contains(index) {
+                slot = index
+            } else if let free = (0..<count).first(where: { !usedIndices.contains($0) }) {
+                slot = free
+            } else {
+                continue
+            }
+            let helperID = "\\(teamID)-notice-\\(slot)"
+            guard team.helpers[helperID] == nil else { continue }
+            var status = HelperStatus(wire: item.status)
+            if status.isLive { status = .completed }
+            var helper = Helper(
+                id: helperID,
+                goal: item.goal,
+                taskIndex: slot,
+                taskCount: count,
+                delegationID: teamID,
+                status: status,
+                startedAt: nil
+            )
+            if !item.result.isEmpty {
+                if status.isFailure || status == .interrupted {
+                    helper.failureText = item.result
+                } else {
+                    helper.summary = item.result
+                }
+            }
+            helper.endedUnseen = false
+            helper.acceptingSteer = false
+            team.upsert(helper)
+            helperTeam[helperID] = teamID
+            usedIndices.insert(slot)
             changed = true
         }
         if changed {
@@ -822,38 +897,72 @@ def apply_helper_team_completeness_fix(root):
         if loadingTree == delegationID { loadingTree = nil }
     }
 
-    /// Backfills missing helper slots from the transcript's stored `delegate_task` tool result/output/arguments
-    /// when earlier helpers finished while the app was away.
+    /// Backfills missing helper slots from the transcript's stored `delegate_task` tool calls
+    /// and `async_delegation_complete` notices when earlier helpers finished while the app was away.
     func backfillFromTranscript(teamID: String) {
         guard let team = staged.team(id: teamID), team.topLevel.count < team.total, let items = conversation?.items else { return }
         var candidates: [(parsed: JSONValue?, arguments: JSONValue?)] = []
+        var noticeBatches: [[FinishedHelper]] = []
         for item in items {
-            guard case .assistant(let turn) = item else { continue }
-            for step in turn.steps {
-                guard case .tool(let tool) = step, tool.name == "delegate_task" else { continue }
-                let parsed = tool.output.flatMap { HelperTracker.object(.string($0)) }
-                    ?? tool.result.flatMap { HelperTracker.object(.string($0)) }
-                let delegationID = parsed?["delegation_id"]?.stringValue
-                let matchesDelegation = delegationID == team.id
-                let matchesCall = team.callID != nil && tool.callID == team.callID
-                if matchesDelegation || matchesCall {
-                    if staged.backfillFromDelegation(teamID: team.id, result: parsed, arguments: tool.arguments) {
-                        publishNow()
+            switch item {
+            case .assistant(let turn):
+                for step in turn.steps {
+                    guard case .tool(let tool) = step, tool.name == "delegate_task" else { continue }
+                    let parsed = tool.output.flatMap { HelperTracker.object(.string($0)) }
+                        ?? tool.result.flatMap { HelperTracker.object(.string($0)) }
+                    let delegationID = parsed?["delegation_id"]?.stringValue
+                    let matchesDelegation = delegationID == team.id
+                    let matchesCall = team.callID != nil && tool.callID == team.callID
+                    if matchesDelegation || matchesCall {
+                        if staged.backfillFromDelegation(teamID: team.id, result: parsed, arguments: tool.arguments) {
+                            publishNow()
+                            if let updated = staged.team(id: team.id), updated.topLevel.count >= updated.total {
+                                return
+                            }
+                        }
                     }
-                    return
+                    candidates.append((parsed: parsed, arguments: tool.arguments))
                 }
-                candidates.append((parsed: parsed, arguments: tool.arguments))
+            case .notice(let notice):
+                let helpers = notice.work.compactMap { work -> FinishedHelper? in
+                    if case .helper(let helper) = work { return helper }
+                    return nil
+                }
+                if !helpers.isEmpty {
+                    noticeBatches.append(helpers)
+                }
+            default:
+                continue
             }
         }
-        let existingGoals = Set(team.topLevel.map(\\.goal).filter { !$0.isEmpty })
+        let existingGoals = (staged.team(id: team.id)?.topLevel ?? team.topLevel).map(\\.goal).filter { !$0.isEmpty }
+        // Prefer `async_delegation_complete` notices because they include real helper statuses and summaries.
+        for batch in noticeBatches.reversed() {
+            let matchesCount = batch.count == team.total
+            let matchesGoal = !existingGoals.isEmpty && batch.contains { item in
+                existingGoals.contains { HelperTracker.goalsMatch($0, item.goal) }
+            }
+            if matchesGoal || (matchesCount && noticeBatches.count == 1) {
+                if staged.backfillFromFinishedHelpers(teamID: team.id, helpers: batch) {
+                    publishNow()
+                    if let updated = staged.team(id: team.id), updated.topLevel.count >= updated.total {
+                        return
+                    }
+                }
+            }
+        }
+        // Fall back to `delegate_task` candidates matched by normalized goal prefix/substring.
         for candidate in candidates.reversed() {
             let goals = HelperTracker.extractGoals(result: candidate.parsed, arguments: candidate.arguments)
             guard goals.count == team.total else { continue }
-            if !existingGoals.isEmpty, goals.contains(where: existingGoals.contains) {
+            let matchesGoal = !existingGoals.isEmpty && goals.contains { goal in
+                existingGoals.contains { HelperTracker.goalsMatch($0, goal) }
+            }
+            if matchesGoal || candidates.count == 1 {
                 if staged.backfillFromDelegation(teamID: team.id, result: candidate.parsed, arguments: candidate.arguments) {
                     publishNow()
+                    return
                 }
-                return
             }
         }
     }""",

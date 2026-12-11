@@ -108,6 +108,7 @@ class StabilityOverlayTests(unittest.TestCase):
             self.assertIn("await store.listSavedTrees()", team_view)
             self.assertIn("await store.loadTree(delegationID: teamID)", team_view)
             self.assertIn("store.backfillFromTranscript(teamID: existing.id)", team_view)
+            self.assertIn('conversation.items.count', team_view)
             self.assertIn("协作团队不可用", team_view)
             self.assertIn("个助手在后台期间已完成。", team_view)
 
@@ -141,12 +142,16 @@ class StabilityOverlayTests(unittest.TestCase):
             tracker = (root / rels[0]).read_text()
             store = (root / rels[1]).read_text()
             self.assertIn("public static func extractGoals(result: JSONValue?, arguments: JSONValue?) -> [String]", tracker)
+            self.assertIn("public static func goalsMatch(_ a: String, _ b: String) -> Bool", tracker)
             self.assertIn("public mutating func backfillFromDelegation(teamID: String, result: JSONValue?, arguments: JSONValue? = nil) -> Bool", tracker)
+            self.assertIn("public mutating func backfillFromFinishedHelpers(teamID: String, helpers finished: [FinishedHelper]) -> Bool", tracker)
+            self.assertIn('resObj?["results"]', tracker)
             self.assertIn("tree.helpers.count > existing.helpers.count || existing.topLevel.count < existing.total", tracker)
             self.assertIn("private var savedHelperCounts: [String: Int] = [:]", store)
             self.assertIn("func backfillFromTranscript(teamID: String)", store)
             self.assertIn("tool.output.flatMap", store)
-            self.assertIn("goals.contains(where: existingGoals.contains)", store)
+            self.assertIn("notice.work.compactMap", store)
+            self.assertIn("HelperTracker.goalsMatch", store)
             self.assertIn("entry.count > $0.helpers.count", store)
 
     def test_helper_team_completeness_atomic_fallback(self):
