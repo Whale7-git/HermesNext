@@ -412,7 +412,7 @@ def apply_resting_and_local_items_fix(root):
 
 
 def apply_inspector_team_tab_fix(root):
-    """Deduplicate Inspector team tabs, prune stale orphan team keys, fix infinite skeleton loading, and show missing-helper fallback in TeamView."""
+    """Deduplicate Inspector team tabs, prune stale orphan team keys, fix infinite skeleton loading, and show localized missing-helper fallback in TeamView."""
     inspector_target = root / "App/Model/Inspector/InspectorModel.swift"
     team_view_target = root / "App/Views/Helpers/TeamViews.swift"
     if not inspector_target.is_file() or not team_view_target.is_file():
@@ -491,6 +491,10 @@ def apply_inspector_team_tab_fix(root):
             return store.team(forCall: String(teamID.dropFirst(5)))
         }
         return nil
+    }
+
+    private var prefersChinese: Bool {
+        (Bundle.main.preferredLocalizations.first ?? Locale.preferredLanguages.first ?? "").hasPrefix("zh")
     }""",
         ),
         (
@@ -516,9 +520,9 @@ def apply_inspector_team_tab_fix(root):
                 } else if loadFinished {
                     StateMessage(
                         symbol: "person.2",
-                        title: String(localized: "Team unavailable"),
-                        message: String(localized: "This helper team is no longer active or has no saved record."),
-                        actionTitle: inInspectorTab ? String(localized: "Close Tab") : nil,
+                        title: prefersChinese ? "协作团队不可用" : String(localized: "Team unavailable"),
+                        message: prefersChinese ? "该协作团队已结束或暂无保存记录。" : String(localized: "This helper team is no longer active or has no saved record."),
+                        actionTitle: inInspectorTab ? (prefersChinese ? "关闭标签" : String(localized: "Close Tab")) : nil,
                         action: inInspectorTab ? { conversation.inspector.close("team:\\(teamID)") } : nil
                     )
                     .padding(.vertical, 20)
@@ -584,9 +588,11 @@ def apply_inspector_team_tab_fix(root):
         let missing = max(0, team.total - top.count)
         if missing > 0 {
             Text(
-                missing == 1
-                    ? String(localized: "1 earlier helper finished while the app was away.")
-                    : String(localized: "\\(missing) earlier helpers finished while the app was away.")
+                prefersChinese
+                    ? "另有 \\(missing) 个助手在后台期间已完成。"
+                    : (missing == 1
+                        ? String(localized: "1 earlier helper finished while the app was away.")
+                        : String(localized: "\\(missing) earlier helpers finished while the app was away."))
             )
             .font(.footnote)
             .foregroundStyle(Theme.secondaryText)
@@ -613,7 +619,7 @@ def apply_inspector_team_tab_fix(root):
 
 
 def apply_helper_team_completeness_fix(root):
-    """Merge fuller saved spawn trees into incomplete teams, avoid overwriting fuller archives, and backfill missing slots from delegate_task transcript results."""
+    """Merge fuller saved spawn trees into incomplete teams, avoid overwriting fuller archives, and backfill missing slots from delegate_task transcript results/arguments."""
     tracker_target = root / "Packages/HermesKit/Sources/HermesKit/Helpers/HelperTracker.swift"
     store_target = root / "App/Model/HelperStore.swift"
     if not tracker_target.is_file() or not store_target.is_file():
@@ -664,16 +670,41 @@ def apply_helper_team_completeness_fix(root):
         for id in tree.helpers.keys { helperTeam[id] = tree.id }
     }
 
-    /// Backfills missing top-level helpers from a stored `delegate_task` tool result when earlier
-    /// helpers finished while the app was backgrounded or disconnected.
+    /// Extracts helper goals from either `delegate_task` result (`goals`) or arguments (`tasks[*].goal`, `goals`, `goal`).
+    public static func extractGoals(result: JSONValue?, arguments: JSONValue?) -> [String] {
+        let resObj = Self.object(result)
+        if case .array(let goalValues)? = resObj?["goals"] {
+            let parsed = goalValues.compactMap(\\.stringValue).filter { !$0.isEmpty }
+            if !parsed.isEmpty { return parsed }
+        }
+        let argObj = Self.object(arguments)
+        if case .array(let taskValues)? = argObj?["tasks"] {
+            let parsed = taskValues.compactMap { row -> String? in
+                let text = row["goal"]?.stringValue ?? row["task"]?.stringValue ?? row["prompt"]?.stringValue
+                return text.flatMap { $0.isEmpty ? nil : $0 }
+            }
+            if !parsed.isEmpty { return parsed }
+        }
+        if case .array(let argGoals)? = argObj?["goals"] {
+            let parsed = argGoals.compactMap(\\.stringValue).filter { !$0.isEmpty }
+            if !parsed.isEmpty { return parsed }
+        }
+        if let single = argObj?["goal"]?.stringValue, !single.isEmpty {
+            return [single]
+        }
+        return []
+    }
+
+    /// Backfills missing top-level helpers from a stored `delegate_task` tool result and/or arguments
+    /// when earlier helpers finished while the app was backgrounded or disconnected.
     @discardableResult
-    public mutating func backfillFromDelegation(teamID: String, result: JSONValue?) -> Bool {
-        guard var team = teams[teamID], team.topLevel.count < team.total, let object = Self.object(result) else { return false }
-        guard case .array(let goalValues)? = object["goals"] else { return false }
-        let goals = goalValues.compactMap(\\.stringValue)
+    public mutating func backfillFromDelegation(teamID: String, result: JSONValue?, arguments: JSONValue? = nil) -> Bool {
+        guard var team = teams[teamID], team.topLevel.count < team.total else { return false }
+        let object = Self.object(result)
+        let goals = Self.extractGoals(result: object, arguments: arguments)
         guard !goals.isEmpty else { return false }
-        let ids: [String] = if case .array(let idValues)? = object["subagent_ids"] { idValues.compactMap(\\.stringValue) } else { [] }
-        let count = max(Self.int(object["count"]) ?? goals.count, goals.count, team.total)
+        let ids: [String] = if case .array(let idValues)? = object?["subagent_ids"] { idValues.compactMap(\\.stringValue) } else { [] }
+        let count = max(Self.int(object?["count"]) ?? goals.count, goals.count, team.total)
         let existingIndices = Set(team.helpers.values.filter { $0.parentID == nil }.map(\\.taskIndex))
         var changed = false
         for (index, goal) in goals.enumerated() where !existingIndices.contains(index) {
@@ -791,24 +822,38 @@ def apply_helper_team_completeness_fix(root):
         if loadingTree == delegationID { loadingTree = nil }
     }
 
-    /// Backfills missing helper slots from the transcript's stored `delegate_task` tool result
+    /// Backfills missing helper slots from the transcript's stored `delegate_task` tool result/output/arguments
     /// when earlier helpers finished while the app was away.
     func backfillFromTranscript(teamID: String) {
         guard let team = staged.team(id: teamID), team.topLevel.count < team.total, let items = conversation?.items else { return }
+        var candidates: [(parsed: JSONValue?, arguments: JSONValue?)] = []
         for item in items {
             guard case .assistant(let turn) = item else { continue }
             for step in turn.steps {
-                guard case .tool(let tool) = step, tool.name == "delegate_task", let rawResult = tool.result else { continue }
-                let parsed = HelperTracker.object(.string(rawResult))
+                guard case .tool(let tool) = step, tool.name == "delegate_task" else { continue }
+                let parsed = tool.output.flatMap { HelperTracker.object(.string($0)) }
+                    ?? tool.result.flatMap { HelperTracker.object(.string($0)) }
                 let delegationID = parsed?["delegation_id"]?.stringValue
                 let matchesDelegation = delegationID == team.id
                 let matchesCall = team.callID != nil && tool.callID == team.callID
                 if matchesDelegation || matchesCall {
-                    if staged.backfillFromDelegation(teamID: team.id, result: parsed) {
+                    if staged.backfillFromDelegation(teamID: team.id, result: parsed, arguments: tool.arguments) {
                         publishNow()
                     }
                     return
                 }
+                candidates.append((parsed: parsed, arguments: tool.arguments))
+            }
+        }
+        let existingGoals = Set(team.topLevel.map(\\.goal).filter { !$0.isEmpty })
+        for candidate in candidates.reversed() {
+            let goals = HelperTracker.extractGoals(result: candidate.parsed, arguments: candidate.arguments)
+            guard goals.count == team.total else { continue }
+            if !existingGoals.isEmpty, goals.contains(where: existingGoals.contains) {
+                if staged.backfillFromDelegation(teamID: team.id, result: candidate.parsed, arguments: candidate.arguments) {
+                    publishNow()
+                }
+                return
             }
         }
     }""",

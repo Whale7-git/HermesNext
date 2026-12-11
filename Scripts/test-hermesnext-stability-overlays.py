@@ -103,12 +103,13 @@ class StabilityOverlayTests(unittest.TestCase):
             self.assertIn("let lastTeamID = cleaned.last(where: { $0.kind == .team })?.id", inspector)
             self.assertIn("let staleTeamIDs = ownTabs.filter { $0.kind == .team && $0.id != targetID }.map(\\.id)", inspector)
             self.assertIn("return store.team(forCall: String(teamID.dropFirst(5)))", team_view)
+            self.assertIn("private var prefersChinese: Bool", team_view)
             self.assertIn("@State private var loadFinished = false", team_view)
             self.assertIn("await store.listSavedTrees()", team_view)
             self.assertIn("await store.loadTree(delegationID: teamID)", team_view)
             self.assertIn("store.backfillFromTranscript(teamID: existing.id)", team_view)
-            self.assertIn('title: String(localized: "Team unavailable")', team_view)
-            self.assertIn("earlier helper finished while the app was away.", team_view)
+            self.assertIn("协作团队不可用", team_view)
+            self.assertIn("个助手在后台期间已完成。", team_view)
 
     def test_inspector_team_tab_fix_atomic_fallback(self):
         rels = [
@@ -139,10 +140,13 @@ class StabilityOverlayTests(unittest.TestCase):
             self.assertTrue(overlay.apply_helper_team_completeness_fix(root))
             tracker = (root / rels[0]).read_text()
             store = (root / rels[1]).read_text()
-            self.assertIn("public mutating func backfillFromDelegation(teamID: String, result: JSONValue?) -> Bool", tracker)
+            self.assertIn("public static func extractGoals(result: JSONValue?, arguments: JSONValue?) -> [String]", tracker)
+            self.assertIn("public mutating func backfillFromDelegation(teamID: String, result: JSONValue?, arguments: JSONValue? = nil) -> Bool", tracker)
             self.assertIn("tree.helpers.count > existing.helpers.count || existing.topLevel.count < existing.total", tracker)
             self.assertIn("private var savedHelperCounts: [String: Int] = [:]", store)
             self.assertIn("func backfillFromTranscript(teamID: String)", store)
+            self.assertIn("tool.output.flatMap", store)
+            self.assertIn("goals.contains(where: existingGoals.contains)", store)
             self.assertIn("entry.count > $0.helpers.count", store)
 
     def test_helper_team_completeness_atomic_fallback(self):
