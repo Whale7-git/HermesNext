@@ -1,5 +1,5 @@
 {
-  "version": "1.0.26",
-  "build": 26,
-  "notes": "Extend transcript helper backfill to read delegate_task arguments (tasks[*].goal / goals / goal) and tool.output with goal-based fallback matching when delegation_id is absent, and localize TeamView empty/missing-helper fallback messages to Simplified Chinese."
+  "version": "1.0.27",
+  "build": 27,
+  "notes": "Fix remaining helper backfill gaps for native Hermes: (1) re-run TeamView backfill whenever conversation.items.count changes (covers cold-launch timing and loading earlier transcript pages); (2) backfill missing helpers from async_delegation_complete notices (FinishedHelper) with real statuses and summaries; (3) add normalized prefix/substring goal matching, support delegate_task result['results'], and avoid early return when a matched delegation call doesn't fill all slots."
 }
