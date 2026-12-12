@@ -3,26 +3,13 @@
 import argparse
 import json
 import pathlib
+import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 def warning(message):
     print("::warning::HermesNext stability overlay: " + message)
-
-
-def fix_bot_editor_escape(root):
-    """Fix over-escaped quotes inside Swift string interpolation in apply-hermesnext-customizations.py (from build22)."""
-    target = root / "Scripts/apply-hermesnext-customizations.py"
-    if not target.is_file():
-        return False
-    text = target.read_text()
-    bad = r'?? \\"Sign-in refused.\\")'
-    good = r'?? "Sign-in refused.")'
-    if bad not in text:
-        return True
-    target.write_text(text.replace(bad, good))
-    return True
 
 
 def apply_helper_team_dedup(root):
@@ -226,6 +213,13 @@ def apply_resting_and_local_items_fix(root):
         }
     }
 
+    /// Try Again on a command that didn't run (`docs/errors.md` §8.6): its card goes and the
+    /// command runs again.
+    func retryCommand(_ entry: CommandEntry) {
+        removeLocal(entry.id)
+        runCommand(entry.name, argument: entry.argument)
+    }
+
     private func removeLocal(_ id: String) {
         items.removeAll { $0.id == id }
         localItems.removeAll { $0.item.id == id }
@@ -319,6 +313,13 @@ def apply_resting_and_local_items_fix(root):
                 localItems[local].item = .command(entry)
             }
         }
+    }
+
+    /// Try Again on a command that didn't run (`docs/errors.md` §8.6): its card goes and the
+    /// command runs again.
+    func retryCommand(_ entry: CommandEntry) {
+        removeLocal(entry.id)
+        runCommand(entry.name, argument: entry.argument)
     }
 
     private func removeLocal(_ id: String) {
@@ -991,7 +992,6 @@ def main():
     args = parser.parse_args()
 
     result = {
-        "bot_editor_escape_fix": fix_bot_editor_escape(args.root),
         "helper_team_dedup": apply_helper_team_dedup(args.root),
         "resting_and_local_items_fix": apply_resting_and_local_items_fix(args.root),
         "inspector_team_tab_fix": apply_inspector_team_tab_fix(args.root),
@@ -1001,6 +1001,10 @@ def main():
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result))
+    failed = [k for k, v in result.items() if not v]
+    if failed:
+        print("::error::HermesNext stability overlay failed: " + ", ".join(failed), file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
