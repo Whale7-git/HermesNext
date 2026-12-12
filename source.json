@@ -1,0 +1,31 @@
+{
+  "name": "HermesNext",
+  "identifier": "com.whale7.hermesnext.source",
+  "iconURL": "https://raw.githubusercontent.com/Whale7-git/HermesNext/refs/tags/build30/App/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+  "website": "https://github.com/Whale7-git/HermesNext",
+  "description": "HermesNext 的公开正式版软件源。",
+  "apps": [
+    {
+      "name": "HermesNext",
+      "bundleIdentifier": "com.whale7.hermesnext",
+      "developerName": "Whale7",
+      "subtitle": "HermesNext iOS",
+      "localizedDescription": "HermesNext iOS 客户端。通过 SideStore 安装和续签。",
+      "iconURL": "https://raw.githubusercontent.com/Whale7-git/HermesNext/refs/tags/build30/App/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "tintColor": "222222",
+      "versions": [
+        {
+          "version": "1.0.30",
+          "buildVersion": "30",
+          "date": "2026-12-12T13:44:24Z",
+          "localizedDescription": "HermesNext 1.0.30 · build30。版本说明见 GitHub Releases。",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build30/HermesNext-build30-unsigned.ipa",
+          "size": 32989559,
+          "minOSVersion": "26.0",
+          "sha256": "5762192a016f912b9e61d44194e81283b49c2f835bfe9a1c22f2ec9283b5e485"
+        }
+      ]
+    }
+  ],
+  "news": []
+}
