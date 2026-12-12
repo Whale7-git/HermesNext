@@ -164,8 +164,11 @@ class CustomizationsTests(unittest.TestCase):
                 shutil.copyfile(ROOT / rel, dst)
 
             self.assertTrue(overlay.apply_local_live_activity(root))
+            (root / "Push/NotificationContent").mkdir(parents=True, exist_ok=True)
             widgets_cat = overlay.apply_widgets_catalog(root)
+            notif_cat = overlay.apply_notification_content_catalog(root)
             self.assertEqual(widgets_cat, "Push/Widgets/Localizable.xcstrings")
+            self.assertEqual(notif_cat, "Push/NotificationContent/Localizable.xcstrings")
             self.assertTrue((root / "App/HermesNext/HermesNextLocalLiveActivity.swift").is_file())
             controller = (root / "Push/App/TurnActivityController.swift").read_text()
             widget = (root / "Push/Widgets/HermesWidgets.swift").read_text()

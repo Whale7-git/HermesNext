@@ -1,5 +1,5 @@
 {
-  "version": "1.0.28",
-  "build": 28,
-  "notes": "Sync upstream vburojevic/hermes @ 3f04695 (49 commits, beta 2612120704): Swift 6.4 crash fixes, unified Problem diagnostics & ConnectionCheck, Bot Mode refused-sign-in stop & Keychain retry, group chat member editing, subtle row separators & running rail. Adapted HermesNext compact card list (retained as default), local Live Activity, Bot reconnect/password store, and resting/localItems stability overlays; added ToolDescriptor single-step Simplified Chinese localization + 58 new zh-Hans strings; removed legacy build22 escape workaround and enforced fail-fast stability overlay checks."
+  "version": "1.0.29",
+  "build": 29,
+  "notes": "Complete Simplified Chinese localization: +161 missing main-app UI strings, full HermesNotificationContent extension catalog (8 keys), and expanded HermesWidgets/AppIntents catalog (27 keys)."
 }
