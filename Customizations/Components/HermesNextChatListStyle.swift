@@ -29,6 +29,23 @@ extension EnvironmentValues {
     @Entry var hermesNextChatCardStyle = false
 }
 
+/// Encapsulates compact iPhone card-list chrome so `SidebarView.body` stays simple to type-check.
+struct HermesNextChatListChrome: ViewModifier {
+    let isCompact: Bool
+    let isChatList: Bool
+
+    func body(content: Content) -> some View {
+        let cardActive = isCompact && isChatList && HermesNextPreferences.shared.chatCardStyleEnabled
+        let backgroundVisibility: Visibility = (isCompact && !cardActive) ? .automatic : .hidden
+        let backgroundColor: Color = cardActive ? Theme.groupedBackground : .clear
+
+        content
+            .scrollContentBackground(backgroundVisibility)
+            .background(backgroundColor)
+            .environment(\.hermesNextChatCardStyle, cardActive)
+    }
+}
+
 /// One-row 3-pill shortcut bar (Tasks / Skills / Projects) for the compact iPhone Chats list.
 struct HermesNextQuickPillsRow: View {
     let workspace: BotWorkspace

@@ -87,6 +87,7 @@ class CustomizationsTests(unittest.TestCase):
 
             sidebar = (root / "App/Views/Sidebar/SidebarView.swift").read_text()
             settings = (root / "App/Views/Settings/SettingsView.swift").read_text()
+            self.assertIn("HermesNextChatListChrome(isCompact: isCompact, isChatList: botRoster == nil && !isSearching)", sidebar)
             self.assertIn("HermesNextQuickPillsRow(workspace: workspace)", sidebar)
             self.assertIn("HermesNextPreferences.shared.chatCardStyleEnabled", sidebar)
             self.assertIn("HermesNextChatBucket.group(listed, workspace: workspace)", sidebar)
