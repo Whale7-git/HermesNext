@@ -22,6 +22,20 @@ def release_notes(release, tag, version):
     body = re.sub(r'<!--.*?-->', '', body, flags=re.DOTALL)
     # The build pipeline appends provenance after the human-facing release notes.
     body = re.split(r'(?m)^[ \t]*source=[a-fA-F0-9]{7,40}[ \t]*$', body, maxsplit=1)[0].strip()
+    localized = pathlib.Path(__file__).with_name('release-notes-zh.json')
+    overrides = json.loads(localized.read_text(encoding='utf-8')) if localized.exists() else {}
+    zh = overrides.get(tag)
+    if isinstance(zh, str) and zh.strip():
+        body = zh.strip()
+    else:
+        zh_heading = re.search(r'(?mi)^(#{1,6})\s+(?:简体中文|中文更新说明|zh-CN)\s*$', body)
+        if zh_heading:
+            rest = body[zh_heading.end():]
+            next_heading = re.search(r'(?m)^#{1,' + str(len(zh_heading[1])) + r'}\s+', rest)
+            body = (rest[:next_heading.start()] if next_heading else rest).strip()
+        boilerplate = 'Tracked upstream product source unchanged. Unsigned; re-signing required.'
+        if boilerplate in body:
+            body = body.split(boilerplate, 1)[0].strip()
     if len(body) > 3700:
         excerpt = body[:3700]
         last_line = excerpt.rfind('\n')
