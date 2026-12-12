@@ -18,7 +18,7 @@
           "version": "1.0.30",
           "buildVersion": "30",
           "date": "2026-12-12T13:44:24Z",
-          "localizedDescription": "HermesNext 1.0.30 · build30。版本说明见 GitHub Releases。",
+          "localizedDescription": "HermesNext 1.0.30 / build30. Complete HermesKit Simplified Chinese localization (+1,002 runtime strings), bilingual custom components, model settings stability fixes (Gateway default reset, clamped reasoning effort sync, persistent Think effort choice), and build/UX bug fixes (Bark URLComponents encoding, reactive Live Activity permissions, 18/18 build manifest, dynamic upstream SHA). Tracked upstream product source unchanged. Unsigned; re-signing required.\n\nUntranslated UI falls back to the development language. System language changes may restart the app. Real-device behavior, signing and extension capabilities remain unverified.\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build30)",
           "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build30/HermesNext-build30-unsigned.ipa",
           "size": 32989559,
           "minOSVersion": "26.0",
