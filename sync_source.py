@@ -17,6 +17,21 @@ def load_release():
     with request(f'https://api.github.com/repos/{REPO}/releases/latest', os.getenv('GH_TOKEN')) as response:
         return json.load(response)
 
+def release_notes(release, tag, version):
+    body = (release.get('body') or '').replace('\r\n', '\n').replace('\r', '\n')
+    body = re.sub(r'<!--.*?-->', '', body, flags=re.DOTALL)
+    # The build pipeline appends provenance after the human-facing release notes.
+    body = re.split(r'(?m)^[ \t]*source=[a-fA-F0-9]{7,40}[ \t]*$', body, maxsplit=1)[0].strip()
+    if len(body) > 3700:
+        excerpt = body[:3700]
+        last_line = excerpt.rfind('\n')
+        if last_line > 2700:
+            excerpt = excerpt[:last_line]
+        body = excerpt.rstrip() + '\n\n…'
+    if not body:
+        body = f'HermesNext {version} · {tag}。本次发布没有附更新说明。'
+    return f'{body}\n\n[GitHub 完整发布说明]({GITHUB}/releases/tag/{tag})'
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--release-json', type=pathlib.Path)
@@ -44,7 +59,13 @@ def main():
         if int(old['buildVersion']) > int(tag[5:]):
             raise SystemExit(f'Refusing to roll back {old["buildVersion"]} to {tag}')
         if old['downloadURL'] == url and old['sha256'] == asset['digest'][7:] and old['size'] == size:
-            print(f'{tag}: source already current')
+            notes = release_notes(release, tag, old['version'])
+            if old.get('localizedDescription') != notes:
+                old['localizedDescription'] = notes
+                args.output.write_text(json.dumps(prior, ensure_ascii=False, indent=2) + '\n')
+                print(f'{tag}: updated release notes without changing the IPA')
+            else:
+                print(f'{tag}: source already current')
             return
     with tempfile.TemporaryDirectory() as td:
         ipa = args.ipa or pathlib.Path(td) / asset_name
@@ -75,7 +96,7 @@ def main():
             'subtitle': 'HermesNext iOS', 'localizedDescription': 'HermesNext iOS 客户端。通过 SideStore 安装和续签。',
             'iconURL': ICON, 'tintColor': '222222',
             'versions': [{'version': version, 'buildVersion': build, 'date': release['published_at'],
-                          'localizedDescription': f'HermesNext {version} · {tag}。版本说明见 GitHub Releases。',
+                          'localizedDescription': release_notes(release, tag, version),
                           'downloadURL': url, 'size': size, 'minOSVersion': min_os, 'sha256': digest}]
         }], 'news': []
     }
