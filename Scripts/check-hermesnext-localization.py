@@ -56,7 +56,14 @@ def validate(catalog):
         translated += 1
     return translated, missing
 
+OVERLAY_CATALOG = ROOT / "Customizations/Localization/Localizable.overlay.xcstrings"
+
 if __name__ == "__main__":
     data = json.loads(CATALOG.read_text(), object_pairs_hook=unique)
     translated, missing = validate(data)
+    if OVERLAY_CATALOG.is_file():
+        overlay_data = json.loads(OVERLAY_CATALOG.read_text(), object_pairs_hook=unique)
+        ov_t, ov_m = validate(overlay_data)
+        translated += ov_t
+        missing += ov_m
     print(f"Reviewed Chinese catalog: {translated} translated, {missing} missing/unfinished; missing translations are allowed.")
