@@ -1,5 +1,5 @@
 {
-  "version": "1.0.27",
-  "build": 27,
-  "notes": "Fix remaining helper backfill gaps for native Hermes: (1) re-run TeamView backfill whenever conversation.items.count changes (covers cold-launch timing and loading earlier transcript pages); (2) backfill missing helpers from async_delegation_complete notices (FinishedHelper) with real statuses and summaries; (3) add normalized prefix/substring goal matching, support delegate_task result['results'], and avoid early return when a matched delegation call doesn't fill all slots."
+  "version": "1.0.28",
+  "build": 28,
+  "notes": "Sync upstream vburojevic/hermes @ 3f04695 (49 commits, beta 2612120704): Swift 6.4 crash fixes, unified Problem diagnostics & ConnectionCheck, Bot Mode refused-sign-in stop & Keychain retry, group chat member editing, subtle row separators & running rail. Adapted HermesNext compact card list (retained as default), local Live Activity, Bot reconnect/password store, and resting/localItems stability overlays; added ToolDescriptor single-step Simplified Chinese localization + 58 new zh-Hans strings; removed legacy build22 escape workaround and enforced fail-fast stability overlay checks."
 }
