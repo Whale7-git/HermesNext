@@ -171,6 +171,15 @@ def apply_widgets_catalog(root):
         "Mute": "静音",
         "Unmute": "取消静音",
         "End": "结束",
+        "Hermes needs you": "Hermes 需要你处理",
+        "Answer Hermes": "回应 Hermes",
+        "Allows or denies the command Hermes is waiting on.": "允许或拒绝 Hermes 正在等待确认的命令。",
+        "End the Call": "结束通话",
+        "Mute or Unmute the Call": "静音或取消静音通话",
+        "Starts a call with Hermes or one of your Bots.": "与 Hermes 或你的任意 Bot 发起通话。",
+        "Starts a call with Hermes.": "与 Hermes 发起通话。",
+        "Talk to Hermes": "与 Hermes 通话",
+        "Talk to ${bot}": "与 ${bot} 通话",
     }
     local = {
         "sourceLanguage": "en",
@@ -190,6 +199,41 @@ def apply_widgets_catalog(root):
         },
     }
     return _merge_or_write_catalog(local, widgets_dir, widgets_dir / "Localizable.xcstrings", "Localizable", root)
+
+def apply_notification_content_catalog(root):
+    """Inject Chinese string catalog into Push/NotificationContent so rich notification cards localize cleanly."""
+    notif_dir = root / "Push/NotificationContent"
+    if not notif_dir.is_dir():
+        warning("Push/NotificationContent dir missing; skipping notification content catalog")
+        return None
+    translations = {
+        "%@ needs your permission": "%@ 需要你的授权",
+        "Run this command?": "要运行这条命令吗？",
+        "%@ needs you": "%@ 需要你处理",
+        "%lld questions. Answer the first here, or open Hermes for all of them.": "共 %lld 个问题。可在此先回答第一个，或打开 Hermes 查看全部。",
+        "Reply answers it on the card, and the card goes back to Ready.": "回复后会更新到卡片上，卡片将回到「就绪」状态。",
+        "This question has expired.": "该问题已过期。",
+        "Hermes is waiting for your answer.": "Hermes 正在等待你的回复。",
+        "Hermes is paused until you answer.": "Hermes 已暂停，等待你回复后继续。",
+    }
+    local = {
+        "sourceLanguage": "en",
+        "version": "1.0",
+        "strings": {
+            key: {
+                "localizations": {
+                    "zh-Hans": {
+                        "stringUnit": {
+                            "state": "translated",
+                            "value": value,
+                        }
+                    }
+                }
+            }
+            for key, value in translations.items()
+        },
+    }
+    return _merge_or_write_catalog(local, notif_dir, notif_dir / "Localizable.xcstrings", "Localizable", root)
 
 def apply_infoplist_catalog(root):
     """Inject reviewed InfoPlist.xcstrings for iOS system permission prompts."""
@@ -1299,6 +1343,7 @@ def apply(root):
     catalog = apply_catalog(root)
     hermespush_catalog = apply_hermespush_catalog(root)
     widgets_catalog = apply_widgets_catalog(root)
+    notification_content_catalog = apply_notification_content_catalog(root)
     infoplist_catalog = apply_infoplist_catalog(root)
     plist_path = root / "App/Resources/Info.plist"
     with plist_path.open("rb") as f:
@@ -1310,6 +1355,7 @@ def apply(root):
         "catalog": catalog,
         "hermespush_catalog": hermespush_catalog,
         "widgets_catalog": widgets_catalog,
+        "notification_content_catalog": notification_content_catalog,
         "infoplist_catalog": infoplist_catalog,
         "native_language_settings": True,
         "theme": apply_theme(root),
