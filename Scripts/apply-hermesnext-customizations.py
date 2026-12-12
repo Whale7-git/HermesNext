@@ -61,6 +61,11 @@ def apply_theme(root):
 
 def _load_reviewed_catalog(source):
     local = json.loads(source.read_text())
+    overlay = source.parent / "Localizable.overlay.xcstrings"
+    if source.name == "Localizable.xcstrings" and overlay.is_file():
+        extra = json.loads(overlay.read_text())
+        for key, entry in extra.get("strings", {}).items():
+            local["strings"][key] = entry
     # Draft/unreviewed translations never enter the compiled fork resource.
     for entry in local["strings"].values():
         zh = entry.get("localizations", {}).get("zh-Hans")
@@ -283,8 +288,7 @@ def apply_chat_list_style(root):
             "            navigationRows(roster: botRoster)\n"
             "            if botRoster == nil, workspace.showsProjects {\n"
             "                ProjectSidebarSection(workspace: workspace)\n"
-            "            }\n"
-            "        }",
+            "            }\n",
             "        if !isSearching {\n"
             "            if isCompact, botRoster == nil, HermesNextPreferences.shared.chatCardStyleEnabled {\n"
             "                HermesNextQuickPillsRow(workspace: workspace)\n"
@@ -293,14 +297,15 @@ def apply_chat_list_style(root):
             "                if botRoster == nil, workspace.showsProjects {\n"
             "                    ProjectSidebarSection(workspace: workspace)\n"
             "                }\n"
-            "            }\n"
-            "        }",
+            "            }\n",
         ),
         (
             "        let shown = workspace.inboxSessions\n"
             "        let listed = ChatListSnapshot.listed(shown, firstFrame: isFirstFrame)\n"
-            "        ForEach(listed, id: \\.stableID) { session in\n"
-            "            sessionRow(session)\n"
+            "        // Each row learns the key of the row under it, so it can drop its hairline above the\n"
+            "        // selection while the selection is still read only by the rows (`docs/inbox.md` §2).\n"
+            "        ForEach(InboxRowChrome.rowsBelow(listed) { $0.stableID }, id: \\.row.stableID) { pair in\n"
+            "            sessionRow(pair.row, below: pair.below)\n"
             "        }",
             "        let shown = workspace.inboxSessions\n"
             "        let listed = ChatListSnapshot.listed(shown, firstFrame: isFirstFrame)\n"
@@ -308,36 +313,58 @@ def apply_chat_list_style(root):
             "            ForEach(HermesNextChatBucket.group(listed, workspace: workspace)) { bucket in\n"
             "                SidebarSectionTitle(title: bucket.title)\n"
             "                ForEach(bucket.sessions, id: \\.stableID) { session in\n"
-            "                    sessionRow(session)\n"
+            "                    sessionRow(session, below: nil)\n"
             "                }\n"
             "            }\n"
             "        } else {\n"
-            "            ForEach(listed, id: \\.stableID) { session in\n"
-            "                sessionRow(session)\n"
+            "            ForEach(InboxRowChrome.rowsBelow(listed) { $0.stableID }, id: \\.row.stableID) { pair in\n"
+            "                sessionRow(pair.row, below: pair.below)\n"
             "            }\n"
             "        }",
         ),
         (
             "private struct SessionRow: View {\n"
             "    let session: HermesSession\n"
+            "    /// The key of the chat under this one; nil for the last row.\n"
+            "    let below: String?\n"
             "    let workspace: BotWorkspace\n"
+            "\n"
+            "    @Environment(\\.sidebarShowsSelection) private var showsSelection\n"
             "\n"
             "    var body: some View {\n"
             "        let item = SidebarItem.session(session.stableID)\n"
             "        let isSelected = workspace.selection == item\n"
+            "        let separates = InboxRowChrome.showsSeparator(\n"
+            "            isLit: isSelected && showsSelection,\n"
+            "            rowBelowIsLit: showsSelection && below.map { workspace.selection == .session($0) } == true,\n"
+            "            isLast: below == nil\n"
+            "        )\n"
             "        SidebarRow(isSelected: isSelected, height: InboxMetrics.rowHeight) {\n"
             "            workspace.pick(item)\n"
             "        } label: {\n"
             "            ChatInboxRow(session: session, workspace: workspace)\n"
+            "        }\n"
+            "        // On the row's content, which the list insets to the text on both sides (`chatRow.rule`).\n"
+            "        .overlay(alignment: .bottom) {\n"
+            "            if separates { RowSeparator() }\n"
             "        }",
             "private struct SessionRow: View {\n"
             "    let session: HermesSession\n"
+            "    /// The key of the chat under this one; nil for the last row.\n"
+            "    let below: String?\n"
             "    let workspace: BotWorkspace\n"
+            "\n"
+            "    @Environment(\\.sidebarShowsSelection) private var showsSelection\n"
             "    @Environment(\\.hermesNextChatCardStyle) private var isCardStyle\n"
             "\n"
             "    var body: some View {\n"
             "        let item = SidebarItem.session(session.stableID)\n"
             "        let isSelected = workspace.selection == item\n"
+            "        let separates = InboxRowChrome.showsSeparator(\n"
+            "            isLit: isSelected && showsSelection,\n"
+            "            rowBelowIsLit: showsSelection && below.map { workspace.selection == .session($0) } == true,\n"
+            "            isLast: below == nil\n"
+            "        )\n"
             "        Group {\n"
             "            if isCardStyle {\n"
             "                let isLive = workspace.activity.line(for: session.stableID)?.isLive == true\n"
@@ -368,6 +395,9 @@ def apply_chat_list_style(root):
             "                    workspace.pick(item)\n"
             "                } label: {\n"
             "                    ChatInboxRow(session: session, workspace: workspace)\n"
+            "                }\n"
+            "                .overlay(alignment: .bottom) {\n"
+            "                    if separates { RowSeparator() }\n"
             "                }\n"
             "            }\n"
             "        }",
@@ -587,7 +617,7 @@ def apply_bot_reconnect_refresh(root):
     roster_patches = [
         (
             "                guard link.signIn == .automatic else {\n"
-            "                    state = .signInRequired(nil)\n"
+            "                    state = .signInRequired(Problem.botSignInMissing(in: problemContext))\n"
             "                    return\n"
             "                }\n"
             "                _ = try await client.discoverSessionToken()",
@@ -598,33 +628,41 @@ def apply_bot_reconnect_refresh(root):
             "                    try await client.signIn(username: username, password: password)\n"
             "                    await client.allowRequests()\n"
             "                } else {\n"
-            "                    state = .signInRequired(nil)\n"
+            "                    state = .signInRequired(Problem.botSignInMissing(in: problemContext))\n"
             "                    return\n"
             "                }",
         ),
         (
-            "        } catch {\n"
-            "            guard link.signIn == .automatic, Self.isAuthFailure(error) else { throw error }\n"
-            "            _ = try await client.discoverSessionToken()\n"
-            "            let socket = GatewaySocket(url: try await client.gatewaySocketURL())\n"
-            "            try await socket.connect()\n"
-            "            return socket\n"
-            "        }",
-            "        } catch {\n"
-            "            guard Self.isAuthFailure(error) else { throw error }\n"
-            "            if link.signIn == .automatic {\n"
-            "                _ = try await client.discoverSessionToken()\n"
-            "            } else if link.signIn == .password, let username = link.username,\n"
-            "                      let password = HermesNextBotPasswordStore.load(for: botID, url: link.url, username: username) {\n"
-            "                try await client.signIn(username: username, password: password)\n"
-            "                await client.allowRequests()\n"
-            "            } else {\n"
+            "            let socket: GatewaySocket\n"
+            "            do {\n"
+            "                socket = try await client.connectGatewaySocket()\n"
+            "                endStartingWatch()\n"
+            "            } catch {\n"
+            "                endStartingWatch()\n"
             "                throw error\n"
-            "            }\n"
-            "            let socket = GatewaySocket(url: try await client.gatewaySocketURL())\n"
-            "            try await socket.connect()\n"
-            "            return socket\n"
-            "        }",
+            "            }",
+            "            let socket: GatewaySocket\n"
+            "            do {\n"
+            "                socket = try await client.connectGatewaySocket()\n"
+            "                endStartingWatch()\n"
+            "            } catch {\n"
+            "                if link.signIn == .password, Self.mayNeedPassword(error),\n"
+            "                   let username = link.username,\n"
+            "                   let password = HermesNextBotPasswordStore.load(for: botID, url: link.url, username: username) {\n"
+            "                    do {\n"
+            "                        try await client.signIn(username: username, password: password)\n"
+            "                        await client.allowRequests()\n"
+            "                        socket = try await client.connectGatewaySocket()\n"
+            "                        endStartingWatch()\n"
+            "                    } catch {\n"
+            "                        endStartingWatch()\n"
+            "                        throw error\n"
+            "                    }\n"
+            "                } else {\n"
+            "                    endStartingWatch()\n"
+            "                    throw error\n"
+            "                }\n"
+            "            }",
         ),
         (
             "    func reconnectNow() async {\n"
@@ -679,12 +717,11 @@ def apply_bot_reconnect_refresh(root):
             "                        } catch where Self.refusesSignIn(error) {\n"
             "                            save = BotModeSave(link: typed, typedToken: backendToken, check: check, signInRefused: true)\n"
             "                        } catch {\n"
-            "                            // A withheld token's steps are the whole fix: `hermes serve` is beside the point.\n"
-            "                            let withheld = if case HermesError.server(_, BotModeStop.tokenWithheldCode?, _) = error { true } else { false }\n"
-            "                            phase = .failed(\n"
-            '                                String(localized: "Bot Mode: \\(BotRoster.describe(error))"),\n'
-            '                                suggestion: withheld ? nil : String(localized: "Check that `hermes serve` (or Hermes Desktop) is running and reachable at \\(backendURL.absoluteString).")\n'
-            "                            )\n"
+            "                            // Bot Mode's own row, naming the backend's host (`editor.botMode`): a\n"
+            "                            // withheld token gets its token steps, a backend that's down the\n"
+            "                            // `hermes serve` line.\n"
+            "                            let problem = Problem.of(error, in: context(backendURL, place: .backend))\n"
+            "                            phase = .failed(problem.inForm(botMode: true), botMode: true)\n"
             "                            return\n"
             "                        }\n"
             "                    }",
@@ -718,35 +755,25 @@ def apply_bot_reconnect_refresh(root):
             '                                    detail += retryProbe.botCount == 1 ? " · 1 Bot" : " · \\(retryProbe.botCount) Bots"\n'
             "                                } catch {\n"
             "                                    if let bot = editingBot { app.clearBackendCredential(for: bot.id) }\n"
-            "                                    phase = .failed(\n"
-            '                                        String(localized: "Bot Mode: \\(BotRoster.describe(error))"),\n'
-            '                                        suggestion: String(localized: "旧凭据或本地保存的密码已被后端拒绝，已自动清理旧凭据，请重新输入后保存。")\n'
-            "                                    )\n"
+            "                                    let problem = Problem.of(error, in: context(backendURL, place: .backend))\n"
+            "                                    phase = .failed(problem.inForm(botMode: true), botMode: true)\n"
             "                                    return\n"
             "                                }\n"
             "                            } else {\n"
             "                                if let bot = editingBot { app.clearBackendCredential(for: bot.id) }\n"
-            "                                phase = .failed(\n"
-            '                                    String(localized: "Bot Mode: \\(BotRoster.describe(error))"),\n'
-            '                                    suggestion: String(localized: "已自动清理旧的 Bot 登录凭据，请检查用户名、密码或会话令牌后重新保存。")\n'
-            "                                )\n"
+            "                                let problem = Problem.of(error, in: context(backendURL, place: .backend))\n"
+            "                                phase = .failed(problem.inForm(botMode: true), botMode: true)\n"
             "                                return\n"
             "                            }\n"
             "                        } catch {\n"
-            "                            // A withheld token's steps are the whole fix: `hermes serve` is beside the point.\n"
-            "                            let withheld = if case HermesError.server(_, BotModeStop.tokenWithheldCode?, _) = error { true } else { false }\n"
-            "                            phase = .failed(\n"
-            '                                String(localized: "Bot Mode: \\(BotRoster.describe(error))"),\n'
-            '                                suggestion: withheld ? nil : String(localized: "Check that `hermes serve` (or Hermes Desktop) is running and reachable at \\(backendURL.absoluteString).")\n'
-            "                            )\n"
+            "                            let problem = Problem.of(error, in: context(backendURL, place: .backend))\n"
+            "                            phase = .failed(problem.inForm(botMode: true), botMode: true)\n"
             "                            return\n"
             "                        }\n"
             "                    } else if save.stop == .refused {\n"
             "                        if let bot = editingBot { app.clearBackendCredential(for: bot.id) }\n"
-            "                        phase = .failed(\n"
-            '                            String(localized: "Bot Mode: \\(BackendClient.Failure.signInRequired.errorDescription ?? \\"Sign-in refused.\\")"),\n'
-            '                            suggestion: String(localized: "当前后端不支持所选登录方式或凭据被拒，请切换登录方式并重新输入后保存。")\n'
-            "                        )\n"
+            "                        let problem = Problem.of(BackendClient.Failure.signInRequired, in: context(backendURL, place: .backend))\n"
+            "                        phase = .failed(problem.inForm(botMode: true), botMode: true)\n"
             "                        return\n"
             "                    }",
         ),
@@ -952,7 +979,7 @@ def apply_local_live_activity(root):
             "            )\n"
             "            observeToken(of: activity, workspace: workspace, session: session)\n"
             "        } catch {\n"
-            "            center.recordActivityError(error)\n"
+            "            center.recordActivityError(Self.refusal(error), error)\n"
             "        }",
             "        do {\n"
             "            let localMode = usesLocalFallback\n"
@@ -967,7 +994,7 @@ def apply_local_live_activity(root):
             "                observeToken(of: activity, workspace: workspace, session: session)\n"
             "            }\n"
             "        } catch {\n"
-            "            center.recordActivityError(error)\n"
+            "            center.recordActivityError(Self.refusal(error), error)\n"
             "        }",
         ),
         (
@@ -1192,7 +1219,7 @@ def write_build_manifest(root, result):
     release = json.loads(release_file.read_text()) if release_file.is_file() else {}
     version = os.environ.get("MARKETING_VERSION", "").strip() or str(release.get("version", "1.0.0"))
     build = os.environ.get("BUILD_NUMBER", "").strip() or str(release.get("build", "1"))
-    upstream = os.environ.get("HERMES_UPSTREAM_SHA", "").strip()[:7] or "5cf0a54"
+    upstream = os.environ.get("HERMES_UPSTREAM_SHA", "").strip()[:7] or "3f04695"
 
     specs = [
         ("prepare", "构建身份与独立配置", "project.yml", True),
@@ -1210,6 +1237,7 @@ def write_build_manifest(root, result):
         ("bot_reconnect_refresh", "Bot 登录增强与凭据管理", "AppModel · BotRoster · BotEditorView", _status_bool(result.get("bot_reconnect_refresh"))),
         ("url_scheme", "hermesnext:// 专属深链", "Info.plist · PairingLink.swift", _status_bool(result.get("url_scheme"))),
         ("local_live_activity", "本地灵动岛与按需定位保活", "TurnActivityController · HermesWidgets · TurnActivity", _status_bool(result.get("local_live_activity"))),
+        ("tool_descriptor_localization", "工具步骤中文显示", "ToolDescriptor.swift", _status_bool(result.get("tool_descriptor_localization"))),
         ("about_customizations", "关于页定制中心与 Bark 助手", "App/Views/Settings/SettingsView.swift", _status_bool(result.get("about_customizations"))),
     ]
 
@@ -1250,6 +1278,24 @@ def write_build_manifest(root, result):
     dest.write_text(swift)
     return str(dest.relative_to(root))
 
+def apply_tool_descriptor_localization(root):
+    """Localize ToolDescriptor activeTitle/doneTitle via Bundle.main so single tool steps appear in Simplified Chinese."""
+    expected = (
+        "    public init(activeTitle: String, doneTitle: String, symbol: String) {\n"
+        "        self.activeTitle = activeTitle\n"
+        "        self.doneTitle = doneTitle\n"
+        "        self.symbol = symbol\n"
+        "    }"
+    )
+    replacement = (
+        "    public init(activeTitle: String, doneTitle: String, symbol: String) {\n"
+        "        self.activeTitle = Bundle.main.localizedString(forKey: activeTitle, value: activeTitle, table: nil)\n"
+        "        self.doneTitle = Bundle.main.localizedString(forKey: doneTitle, value: doneTitle, table: nil)\n"
+        "        self.symbol = symbol\n"
+        "    }"
+    )
+    return patch(root, "Packages/HermesKit/Sources/HermesKit/Transcript/ToolDescriptor.swift", expected, replacement, "tool descriptor localization")
+
 def apply(root):
     catalog = apply_catalog(root)
     hermespush_catalog = apply_hermespush_catalog(root)
@@ -1276,6 +1322,7 @@ def apply(root):
         "bot_reconnect_refresh": apply_bot_reconnect_refresh(root),
         "url_scheme": apply_url_scheme(root),
         "local_live_activity": apply_local_live_activity(root),
+        "tool_descriptor_localization": apply_tool_descriptor_localization(root),
         "about_customizations": apply_about_customizations(root),
     }
     if result["about_customizations"]:
