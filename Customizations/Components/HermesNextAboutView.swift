@@ -15,7 +15,7 @@ struct HermesNextAboutEntryRow: View {
             HStack(spacing: 12) {
                 HermesNextIconTile(symbol: "sparkles")
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("HermesNext 定制")
+                    Text("HermesNext Customizations")
                         .foregroundStyle(Theme.primaryText)
                     Text(statusSubtitle)
                         .font(.caption)
@@ -29,9 +29,9 @@ struct HermesNextAboutEntryRow: View {
         let applied = HermesNextBuildManifest.appliedCount
         let total = HermesNextBuildManifest.totalCount
         if applied == total {
-            return "开关与构建补丁状态 · \(applied) 项已生效"
+            return String(localized: "Toggles & build patch status · \(applied) active")
         }
-        return "开关与构建补丁状态 · \(applied)/\(total) 生效，\(total - applied) 项已降级"
+        return String(localized: "Toggles & build patch status · \(applied)/\(total) active, \(total - applied) degraded")
     }
 }
 
@@ -53,12 +53,12 @@ struct HermesNextCustomizationsView: View {
                                 .foregroundStyle(Theme.primaryText)
                             HermesNextStatusPill(
                                 text: HermesNextBuildManifest.allApplied
-                                    ? "\(HermesNextBuildManifest.appliedCount)/\(HermesNextBuildManifest.totalCount) 生效"
-                                    : "\(HermesNextBuildManifest.appliedCount)/\(HermesNextBuildManifest.totalCount) · 有降级",
+                                    ? String(localized: "\(HermesNextBuildManifest.appliedCount)/\(HermesNextBuildManifest.totalCount) active")
+                                    : String(localized: "\(HermesNextBuildManifest.appliedCount)/\(HermesNextBuildManifest.totalCount) · Degraded"),
                                 ok: HermesNextBuildManifest.allApplied
                             )
                         }
-                        Text("上游基线 \(HermesNextBuildManifest.upstreamCommit) · 上游源码零差异")
+                        Text("Upstream \(HermesNextBuildManifest.upstreamCommit) · Zero upstream diff")
                             .font(.caption)
                             .foregroundStyle(Theme.secondaryText)
                     }
@@ -69,24 +69,24 @@ struct HermesNextCustomizationsView: View {
             Section {
                 Toggle(isOn: $prefs.chatCardStyleEnabled) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("紧凑卡片式会话列表")
-                        Text("按时间分组并展示独立浅色卡片，关闭立即恢复原版列表")
+                        Text("Compact Card Chat List")
+                        Text("Group chats by time with light cards; turn off to restore the stock list")
                             .font(.caption)
                             .foregroundStyle(Theme.secondaryText)
                     }
                 }
                 Toggle(isOn: $gatewayOrder.isEnabled) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("自定义网关排序")
-                        Text("按手动拖拽顺序显示设置页与顶部网关切换菜单")
+                        Text("Custom Gateway Order")
+                        Text("Show gateways in your drag-and-drop order in Settings and the top switcher")
                             .font(.caption)
                             .foregroundStyle(Theme.secondaryText)
                     }
                 }
             } header: {
-                Text("外观与交互开关")
+                Text("Appearance & Interaction")
             } footer: {
-                Text("仅提供视觉与偏好类开关；汉化词库、软键盘回车发送与连接修复始终启用。")
+                Text("Only visual and preference toggles are shown here. Chinese localization, Return-to-Send, and stability fixes are always active.")
             }
 
             Section {
@@ -96,9 +96,9 @@ struct HermesNextCustomizationsView: View {
                     HStack(spacing: 12) {
                         HermesNextIconTile(symbol: "bell.badge")
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Bark 通知跳转配置")
+                            Text("Bark Push Deep-Link Setup")
                                 .foregroundStyle(Theme.primaryText)
-                            Text("测试 hermesnext:// 拉起与复制网关 UUID")
+                            Text("Test hermesnext:// launch & copy gateway UUID")
                                 .font(.caption)
                                 .foregroundStyle(Theme.secondaryText)
                         }
@@ -111,9 +111,11 @@ struct HermesNextCustomizationsView: View {
                     HStack(spacing: 12) {
                         HermesNextIconTile(symbol: "platter.filled.top.iphone")
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("本地灵动岛与定位保活")
+                            Text("Local Live Activity & Keep-Alive")
                                 .foregroundStyle(Theme.primaryText)
-                            Text(localLiveActivity.isEnabled ? "已开启 · 保活上限 \(localLiveActivity.keepAliveDuration.label)" : "已关闭 · 无需 APNs 的原生灵动岛实验功能")
+                            Text(localLiveActivity.isEnabled
+                                ? String(localized: "On · Keep-alive limit \(localLiveActivity.keepAliveDuration.label)")
+                                : String(localized: "Off · Native Live Activity without APNs"))
                                 .font(.caption)
                                 .foregroundStyle(Theme.secondaryText)
                         }
@@ -121,28 +123,47 @@ struct HermesNextCustomizationsView: View {
                 }
                 #endif
             } header: {
-                Text("通知、灵动岛与深链")
+                Text("Notifications, Live Activity & Deep Links")
             } footer: {
-                Text("Bark 负责远程通知与完成提醒，本地灵动岛负责锁屏与灵动岛进度展示，两者共享 hermesnext:// 跳转协议，互不冲突。")
+                Text("Bark handles remote completion alerts while Local Live Activity shows Lock Screen and Dynamic Island progress. Both share hermesnext:// without conflict.")
             }
 
             Section {
-                builtInRow(title: "简体中文完整词库", detail: "主应用、推送模块、灵动岛扩展与系统弹窗", applied: HermesNextBuildManifest.isApplied("catalog") && HermesNextBuildManifest.isApplied("widgets_catalog"))
-                builtInRow(title: "iOS 软键盘回车发送", detail: "同步系统发送键，中文拼音组字不误触", applied: HermesNextBuildManifest.isApplied("keyboard_send"))
                 builtInRow(
-                    title: "Bot 重登刷新 & 百万 Token",
-                    detail: "重登即时生效 · ≥1M 自动显示为 x.xM",
+                    title: String(localized: "Full Simplified Chinese Catalog"),
+                    detail: String(localized: "Main app, HermesKit, Push, Widgets, Notification Content & system prompts"),
+                    applied: HermesNextBuildManifest.isApplied("catalog")
+                        && HermesNextBuildManifest.isApplied("widgets_catalog")
+                        && HermesNextBuildManifest.isApplied("notification_content_catalog")
+                        && HermesNextBuildManifest.isApplied("tool_descriptor_localization")
+                )
+                builtInRow(
+                    title: String(localized: "iOS Keyboard Return-to-Send"),
+                    detail: String(localized: "Uses the system Send key without interrupting Chinese IME composition"),
+                    applied: HermesNextBuildManifest.isApplied("keyboard_send")
+                )
+                builtInRow(
+                    title: String(localized: "Bot Re-Login Refresh & M Tokens"),
+                    detail: String(localized: "Applies re-login immediately · formats ≥1M tokens as x.xM"),
                     applied: HermesNextBuildManifest.isApplied("bot_reconnect_refresh") && HermesNextBuildManifest.isApplied("usage_millions")
                 )
-                builtInRow(title: "hermesnext:// 专属深链", detail: "独立 URL Scheme，与官方版互不抢占", applied: HermesNextBuildManifest.isApplied("url_scheme"))
-                builtInRow(title: "本地灵动岛与按需定位保活", detail: "紧凑态步骤计数、进度条、提问、本地完成提醒与保活控制", applied: HermesNextBuildManifest.isApplied("local_live_activity"))
+                builtInRow(
+                    title: String(localized: "Dedicated hermesnext:// Scheme"),
+                    detail: String(localized: "Independent URL scheme that won't conflict with official Hermes"),
+                    applied: HermesNextBuildManifest.isApplied("url_scheme")
+                )
+                builtInRow(
+                    title: String(localized: "Local Live Activity & Location Keep-Alive"),
+                    detail: String(localized: "Compact step counter, progress bar, prompts, local completion alerts & keep-alive"),
+                    applied: HermesNextBuildManifest.isApplied("local_live_activity")
+                )
                 NavigationLink {
                     HermesNextPatchReportView()
                 } label: {
-                    Text("查看全部 \(HermesNextBuildManifest.totalCount) 项构建补丁")
+                    Text("View All \(HermesNextBuildManifest.totalCount) Build Patches")
                 }
             } header: {
-                Text("已内置增强与修复")
+                Text("Built-In Enhancements & Fixes")
             }
 
             Section {
@@ -152,16 +173,16 @@ struct HermesNextCustomizationsView: View {
                     url: URL(string: "https://github.com/Whale7-git/HermesNext/releases")!
                 )
                 externalLinkRow(
-                    title: "定制功能清单（GitHub）",
+                    title: String(localized: "Customizations Guide (GitHub)"),
                     symbol: "list.bullet.rectangle",
                     url: URL(string: "https://github.com/Whale7-git/HermesNext/blob/main/Customizations/README.md")!
                 )
             } header: {
-                Text("项目与发布")
+                Text("Project & Releases")
             }
         }
         .formStyle(.grouped)
-        .navigationTitle("HermesNext 定制")
+        .navigationTitle("HermesNext Customizations")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -177,7 +198,7 @@ struct HermesNextCustomizationsView: View {
                     .foregroundStyle(Theme.secondaryText)
             }
             Spacer(minLength: 8)
-            HermesNextStatusPill(text: applied ? "已生效" : "已降级", ok: applied)
+            HermesNextStatusPill(text: applied ? String(localized: "Active") : String(localized: "Degraded"), ok: applied)
         }
     }
 
@@ -208,28 +229,28 @@ struct HermesNextLocalLiveActivityView: View {
             Section {
                 Toggle(isOn: $settings.isEnabled) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("启用本地灵动岛（无需 APNs）")
-                        Text("发消息后秒锁屏或切出 App，立即显示原生 Hermes 灵动岛（多步任务紧凑态显示进度如 3/5）与锁屏卡片")
+                        Text("Enable Local Live Activity (No APNs)")
+                        Text("Show native Dynamic Island (with step progress like 3/5) and Lock Screen card immediately when you lock or leave the app")
                             .font(.caption)
                             .foregroundStyle(Theme.secondaryText)
                     }
                 }
                 if settings.isEnabled {
-                    Picker("完成后卡片停留", selection: $settings.doneDismissDuration) {
+                    Picker("Keep finished card for", selection: $settings.doneDismissDuration) {
                         ForEach(HermesNextDoneDismissDuration.allCases) { option in
                             Text(option.label).tag(option)
                         }
                     }
                     Toggle(isOn: $settings.locationKeepAliveEnabled) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("按需低精度定位保活")
-                            Text("仅在长任务退后台期间开启 3km 粗定位保活，任务完成或断连超过 3 分钟自动停止")
+                            Text("On-Demand Coarse Location Keep-Alive")
+                            Text("Uses 3 km coarse location only while a long turn runs in the background; stops when finished or disconnected for over 3 minutes")
                                 .font(.caption)
                                 .foregroundStyle(Theme.secondaryText)
                         }
                     }
                     if settings.locationKeepAliveEnabled {
-                        Picker("保活时长上限", selection: $settings.keepAliveDuration) {
+                        Picker("Keep-alive limit", selection: $settings.keepAliveDuration) {
                             ForEach(HermesNextKeepAliveDuration.allCases) { option in
                                 Text(option.label).tag(option)
                             }
@@ -237,54 +258,59 @@ struct HermesNextLocalLiveActivityView: View {
                     }
                     Toggle(isOn: $settings.localCompletionNotificationEnabled) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("后台完成时发本地通知")
-                            Text("默认关闭以避免与 Bark 重复；适合纯局域网/Tailscale 不走公网时响铃提醒")
+                            Text("Local Notification on Background Finish")
+                            Text("Off by default to avoid duplicating Bark; useful on LAN or Tailscale without internet push")
                                 .font(.caption)
                                 .foregroundStyle(Theme.secondaryText)
                         }
                     }
                 }
             } header: {
-                Text("功能开关")
+                Text("Feature Toggles")
             } footer: {
-                Text("本地灵动岛支持紧凑态步骤计数、分段进度条、Agent 提问与多任务数；平时关闭「后台完成时发本地通知」即可与 Bark 完美互补，不重复弹窗。")
+                Text("Local Live Activity shows compact step counts, progress bars, agent questions, and active task counts. Leave local completion notifications off to pair cleanly with Bark.")
             }
 
             Section {
                 HStack {
-                    Text("系统实时活动权限")
+                    Text("Live Activities Permission")
                     Spacer()
                     HermesNextStatusPill(
-                        text: keepAlive.areActivitiesEnabled ? "已开启" : "未开启",
+                        text: keepAlive.areActivitiesEnabled ? String(localized: "Enabled") : String(localized: "Disabled"),
                         ok: keepAlive.areActivitiesEnabled
                     )
                 }
                 HStack {
-                    Text("定位权限状态")
+                    Text("Location Permission")
                     Spacer()
                     Text(keepAlive.authorizationLabel)
                         .font(.caption)
                         .foregroundStyle(Theme.secondaryText)
                 }
                 if keepAlive.authorizationStatus == .notDetermined || keepAlive.authorizationStatus == .authorizedWhenInUse {
-                    Button(keepAlive.authorizationStatus == .notDetermined ? "请求定位权限" : "升级为「始终允许」以隐藏蓝标") {
+                    Button(keepAlive.authorizationStatus == .notDetermined
+                        ? String(localized: "Request Location Permission")
+                        : String(localized: "Upgrade to \"Always\" to Hide Blue Pill")) {
                         keepAlive.requestPermission()
                     }
                 }
-                Button("前往 iOS 系统设置") {
+                Button("Open iOS Settings") {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
                         UIApplication.shared.open(url)
                     }
                 }
             } header: {
-                Text("权限与状态")
+                Text("Permissions & Status")
             } footer: {
-                Text("提示：SideStore 安装时须保留 HermesWidgets 扩展（不能在 LiveContainer 内运行）。授予「始终允许」定位后，退后台保活不会出现蓝色定位胶囊。")
+                Text("Note: Keep the HermesWidgets extension when sideloading with SideStore (not supported inside LiveContainer). Granting \"Always\" location hides the blue background location pill.")
             }
         }
         .formStyle(.grouped)
-        .navigationTitle("本地灵动岛与定位保活")
+        .navigationTitle("Local Live Activity & Keep-Alive")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            keepAlive.refreshPermissions()
+        }
     }
 }
 #endif
@@ -306,16 +332,16 @@ struct HermesNextBarkHelperView: View {
     var body: some View {
         Form {
             Section {
-                TextField("https://api.day.app/你的Key 或自建地址", text: $barkEndpoint)
+                TextField("https://api.day.app/YourKey or self-hosted URL", text: $barkEndpoint)
                     .autocorrectionDisabled()
                     #if os(iOS)
                     .textInputAutocapitalization(.never)
                     .keyboardType(.URL)
                     #endif
             } header: {
-                Text("Bark 推送地址")
+                Text("Bark Push Endpoint")
             } footer: {
-                Text("填完整 Bark 推送地址（含 Key），仅保存在本机，用于发送测试通知验证 hermesnext:// 跳转。")
+                Text("Enter your full Bark endpoint URL (including key). Stored locally on this device only to send test notifications for hermesnext:// deep links.")
             }
 
             if let statusMessage {
@@ -328,7 +354,7 @@ struct HermesNextBarkHelperView: View {
 
             Section {
                 if orderedBots.isEmpty {
-                    Text("尚未添加网关")
+                    Text("No gateways added yet")
                         .foregroundStyle(Theme.secondaryText)
                 } else {
                     ForEach(orderedBots) { bot in
@@ -350,7 +376,7 @@ struct HermesNextBarkHelperView: View {
                                         ProgressView()
                                             .controlSize(.small)
                                     } else {
-                                        Label("测试通知", systemImage: "paperplane")
+                                        Label("Test Push", systemImage: "paperplane")
                                     }
                                 }
                                 .buttonStyle(.bordered)
@@ -360,7 +386,10 @@ struct HermesNextBarkHelperView: View {
                                 Button {
                                     copyPrompt(for: bot)
                                 } label: {
-                                    Label(copiedBotID == bot.id ? "已复制" : "复制给 Hermes", systemImage: copiedBotID == bot.id ? "checkmark" : "doc.on.doc")
+                                    Label(
+                                        copiedBotID == bot.id ? String(localized: "Copied") : String(localized: "Copy for Hermes"),
+                                        systemImage: copiedBotID == bot.id ? "checkmark" : "doc.on.doc"
+                                    )
                                 }
                                 .buttonStyle(.borderedProminent)
                                 .controlSize(.small)
@@ -370,13 +399,13 @@ struct HermesNextBarkHelperView: View {
                     }
                 }
             } header: {
-                Text("网关深链 UUID")
+                Text("Gateway Deep-Link UUIDs")
             } footer: {
-                Text("点「复制给 Hermes」后直接粘贴发给对应网关的 Hermes，让它把 url 字段补进现有 Bark 推送脚本即可（普通对话与 Bot 单聊支持精准跳转，群聊将安全落回会话列表）。")
+                Text("Tap \"Copy for Hermes\" and paste into the matching gateway's chat so it adds the url field to your Bark script. Direct chats and Bot Chats jump straight in; group chats fall back safely to the chat list.")
             }
         }
         .formStyle(.grouped)
-        .navigationTitle("Bark 通知跳转配置")
+        .navigationTitle("Bark Push Deep-Link Setup")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -384,13 +413,10 @@ struct HermesNextBarkHelperView: View {
 
     private func copyPrompt(for bot: BotConfiguration) {
         let endpoint = barkEndpoint.trimmingCharacters(in: .whitespacesAndNewlines)
-        let endpointNote = endpoint.isEmpty ? "" : "\n- Bark 地址：\(endpoint)"
-        let prompt = """
-        请更新你现有的 Bark 推送脚本：发给 Bark 时改用 POST JSON，并在 payload 里补充以下字段，使点击通知直接拉起 HermesNext 对应对话：
-        - url: "hermesnext://chat?gateway=\(bot.id.uuidString)&session=<当前session_id>"
-        - group: "HermesNext"\(endpointNote)
-        （gateway 固定为本机网关「\(bot.name)」的 UUID：\(bot.id.uuidString)，session 替换为触发通知的真实 session_id。）
-        """
+        let endpointNote = endpoint.isEmpty ? "" : "\n- Bark URL: \(endpoint)"
+        let prompt = String(
+            localized: "Update your existing Bark push script to send POST JSON and include these fields so tapping the notification opens the matching chat in HermesNext:\n- url: \"hermesnext://chat?gateway=\(bot.id.uuidString)&session=<current_session_id>\"\n- group: \"HermesNext\"\(endpointNote)\n(Keep gateway fixed to \"\(bot.name)\" UUID \(bot.id.uuidString), and replace session with the actual session_id that triggered the alert.)"
+        )
         #if os(iOS)
         UIPasteboard.general.string = prompt
         #elseif os(macOS)
@@ -399,25 +425,31 @@ struct HermesNextBarkHelperView: View {
         #endif
         copiedBotID = bot.id
         statusIsError = false
-        statusMessage = "已复制「\(bot.name)」的 Bark 配置指令，直接粘贴发给 Hermes 即可。"
+        statusMessage = String(localized: "Copied Bark setup prompt for \"\(bot.name)\". Paste it directly to Hermes.")
     }
 
     private func sendTestPush(for bot: BotConfiguration) async {
         let trimmed = barkEndpoint.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
             statusIsError = true
-            statusMessage = "请先填写有效的 http:// 或 https:// Bark 推送地址。"
+            statusMessage = String(localized: "Enter a valid http:// or https:// Bark endpoint URL first.")
             return
         }
         sendingBotID = bot.id
         defer { sendingBotID = nil }
 
         let sessionID = app.workspaces[bot.id]?.allSessions.first?.stableID ?? "test"
-        let encodedSession = sessionID.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? sessionID
-        let deepLink = "hermesnext://chat?gateway=\(bot.id.uuidString)&session=\(encodedSession)"
+        var components = URLComponents()
+        components.scheme = "hermesnext"
+        components.host = "chat"
+        components.queryItems = [
+            URLQueryItem(name: "gateway", value: bot.id.uuidString),
+            URLQueryItem(name: "session", value: sessionID),
+        ]
+        let deepLink = components.url?.absoluteString ?? "hermesnext://chat?gateway=\(bot.id.uuidString)"
         let payload: [String: String] = [
-            "title": "HermesNext 跳转测试",
-            "body": "点此通知验证拉起「\(bot.name)」",
+            "title": String(localized: "HermesNext Deep-Link Test"),
+            "body": String(localized: "Tap to verify launching \"\(bot.name)\""),
             "url": deepLink,
             "group": "HermesNext",
         ]
@@ -431,15 +463,15 @@ struct HermesNextBarkHelperView: View {
             let (_, response) = try await URLSession.shared.data(for: request)
             if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) {
                 statusIsError = false
-                statusMessage = "测试通知已发送，切到桌面或锁屏点击横幅即可验证跳转。"
+                statusMessage = String(localized: "Test notification sent. Lock your screen or switch to Home Screen and tap the banner to verify.")
             } else {
                 let code = (response as? HTTPURLResponse)?.statusCode ?? -1
                 statusIsError = true
-                statusMessage = "Bark 返回状态码 \(code)，请检查地址与 Key。"
+                statusMessage = String(localized: "Bark returned HTTP \(code). Check your endpoint URL and key.")
             }
         } catch {
             statusIsError = true
-            statusMessage = "发送失败：\(error.localizedDescription)"
+            statusMessage = String(localized: "Failed to send: \(error.localizedDescription)")
         }
     }
 }
@@ -452,24 +484,27 @@ struct HermesNextPatchReportView: View {
                 ForEach(HermesNextBuildManifest.items) { item in
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(item.title)
+                            Text(String(localized: String.LocalizationValue(item.title)))
                                 .foregroundStyle(Theme.primaryText)
                             Text(item.target)
                                 .font(.caption2.monospaced())
                                 .foregroundStyle(Theme.tertiaryText)
                         }
                         Spacer(minLength: 8)
-                        HermesNextStatusPill(text: item.applied ? "已生效" : "已降级", ok: item.applied)
+                        HermesNextStatusPill(
+                            text: item.applied ? String(localized: "Active") : String(localized: "Degraded"),
+                            ok: item.applied
+                        )
                     }
                 }
             } header: {
-                Text("本次打包补丁状态（\(HermesNextBuildManifest.appliedCount)/\(HermesNextBuildManifest.totalCount)）")
+                Text("Build Patch Status (\(HermesNextBuildManifest.appliedCount)/\(HermesNextBuildManifest.totalCount))")
             } footer: {
-                Text("状态由构建脚本在打包时自动写入，与仓库 Customizations/README.md 一一对应。若未来上游改动导致某项锚点失配，此处会标黄提示“已降级”。")
+                Text("Generated automatically at build time and mapped 1:1 to Customizations/README.md. If an upstream change breaks an anchor, that item is highlighted as Degraded.")
             }
         }
         .formStyle(.grouped)
-        .navigationTitle("构建期补丁状态")
+        .navigationTitle("Build Patch Status")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
