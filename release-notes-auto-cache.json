@@ -1,5 +1,5 @@
 {
-  "tag": "build31",
-  "source_sha256": "d72bd9b3d8bf0994e320079c852b9773f8184d22d4a352f5f5b70838c1526fda",
-  "zh": "HermesNext1.0.31/build31. 本地通知深链接路由(跳转精确网关和聊天),背景批准/质疑本地提醒,双语信息.plist位置许可描述,CoreLocation Always-upplate Sets refack,Team Victors中统一String(本地化:),以及model_sets_fix单元测试."
+  "tag": "build32",
+  "source_sha256": "b5c56d915cf17a651491b47a4aa6b33b0072ff7638ec677e43b8596c74f890e7",
+  "zh": "HermesNext 1.0.32 / build32. 解决本地直播活动请求 解析令牌不匹配,prune stale runcuring transfer before location keep-alive,切换局域名Copy Link tohermesnext://,以统一的背景提醒副本显示通知许可状态,监视背景需求 在所有活跃的转弯中你发出警报,并包含所有5个稳定性覆盖符(HelmesNextBuildManifest (23))."
 }

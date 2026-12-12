@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.31",
-          "buildVersion": "31",
-          "date": "2026-12-12T18:24:21Z",
-          "localizedDescription": "HermesNext1.0.31/build31. 本地通知深链接路由(跳转精确网关和聊天),背景批准/质疑本地提醒,双语信息.plist位置许可描述,CoreLocation Always-upplate Sets refack,Team Victors中统一String(本地化:),以及model_sets_fix单元测试.\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build31)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build31/HermesNext-build31-unsigned.ipa",
-          "size": 32989279,
+          "version": "1.0.32",
+          "buildVersion": "32",
+          "date": "2026-12-12T18:53:38Z",
+          "localizedDescription": "HermesNext 1.0.32 / build32. 解决本地直播活动请求 解析令牌不匹配,prune stale runcuring transfer before location keep-alive,切换局域名Copy Link tohermesnext://,以统一的背景提醒副本显示通知许可状态,监视背景需求 在所有活跃的转弯中你发出警报,并包含所有5个稳定性覆盖符(HelmesNextBuildManifest (23)).\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build32)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build32/HermesNext-build32-unsigned.ipa",
+          "size": 33002405,
           "minOSVersion": "26.0",
-          "sha256": "eb7187de3594971018736b1b1b31f25e96aaf1c9f6c3cfa8377cefb6975bf737"
+          "sha256": "451d77206d975f1143f8267c623136c28cd7bf18cfd9c7a7d0a41ec256aaccf6"
         }
       ]
     }
