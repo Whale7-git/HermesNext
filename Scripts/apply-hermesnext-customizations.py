@@ -277,11 +277,9 @@ def apply_chat_list_style(root):
             "            .environment(\\.defaultMinListRowHeight, 10)\n"
             "            .environment(\\.sidebarShowsSelection, !isCompact)",
             "            .listStyle(.plain)\n"
-            "            .scrollContentBackground((isCompact && (botRoster != nil || isSearching || !HermesNextPreferences.shared.chatCardStyleEnabled)) ? .automatic : .hidden)\n"
-            "            .background(isCompact && botRoster == nil && !isSearching && HermesNextPreferences.shared.chatCardStyleEnabled ? Theme.groupedBackground : Color.clear)\n"
+            "            .modifier(HermesNextChatListChrome(isCompact: isCompact, isChatList: botRoster == nil && !isSearching))\n"
             "            .environment(\\.defaultMinListRowHeight, 10)\n"
-            "            .environment(\\.sidebarShowsSelection, !isCompact)\n"
-            "            .environment(\\.hermesNextChatCardStyle, isCompact && botRoster == nil && !isSearching && HermesNextPreferences.shared.chatCardStyleEnabled)",
+            "            .environment(\\.sidebarShowsSelection, !isCompact)",
         ),
         (
             "        if !isSearching {\n"
@@ -702,6 +700,7 @@ def apply_bot_reconnect_refresh(root):
             "                if botMode, let backendURL {",
         ),
         (
+            "                    var save = BotModeSave(link: typed, typedToken: backendToken, check: check, signInRefused: false)\n"
             "                    if save.stop == nil, check?.acceptsBotMode != false {\n"
             "                        let existing = keepsBackendCredential ? editingBot.flatMap { app.backendCredential(for: $0) } : nil\n"
             "                        do {\n"
@@ -725,6 +724,7 @@ def apply_bot_reconnect_refresh(root):
             "                            return\n"
             "                        }\n"
             "                    }",
+            "                    let save = BotModeSave(link: typed, typedToken: backendToken, check: check, signInRefused: false)\n"
             "                    if save.stop == nil, check?.acceptsBotMode != false {\n"
             "                        let existing = (keepsBackendCredential && signIn != .automatic) ? editingBot.flatMap { app.backendCredential(for: $0) } : nil\n"
             "                        if signIn == .password, backendPassword.isEmpty {\n"
@@ -1237,7 +1237,6 @@ def write_build_manifest(root, result):
         ("bot_reconnect_refresh", "Bot 登录增强与凭据管理", "AppModel · BotRoster · BotEditorView", _status_bool(result.get("bot_reconnect_refresh"))),
         ("url_scheme", "hermesnext:// 专属深链", "Info.plist · PairingLink.swift", _status_bool(result.get("url_scheme"))),
         ("local_live_activity", "本地灵动岛与按需定位保活", "TurnActivityController · HermesWidgets · TurnActivity", _status_bool(result.get("local_live_activity"))),
-        ("tool_descriptor_localization", "工具步骤中文显示", "ToolDescriptor.swift", _status_bool(result.get("tool_descriptor_localization"))),
         ("about_customizations", "关于页定制中心与 Bark 助手", "App/Views/Settings/SettingsView.swift", _status_bool(result.get("about_customizations"))),
     ]
 
