@@ -2,6 +2,166 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    " selected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " 已选"
+          }
+        }
+      }
+    },
+    "%@ didn't say whether it connected. Test again to find out.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 未返回连接结果。请重新测试确认。"
+          }
+        }
+      }
+    },
+    "%@ doesn't load on %@: the dev server only listens on localhost. Restart it on the same port listening on the network (0.0.0.0) so I can open it through %@ over the tailnet. Don't open a tunnel.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 无法在 %2$@ 上加载：开发服务器目前仅监听 localhost。请在同一端口以监听网络（0.0.0.0）重启，以便我通过 %3$@ 经由 Tailnet 访问，无需开启隧道。"
+          }
+        }
+      }
+    },
+    "%@ is waiting on teammates": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 正在等待队友"
+          }
+        }
+      }
+    },
+    "%@ isn't answering.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 未响应。"
+          }
+        }
+      }
+    },
+    "%@ isn't connected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 未连接"
+          }
+        }
+      }
+    },
+    "%@ reasoning": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 推理"
+          }
+        }
+      }
+    },
+    "%@ restarted.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 已重启。"
+          }
+        }
+      }
+    },
+    "%@’s system": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 的系统"
+          }
+        }
+      }
+    },
+    "%lld earlier helpers finished while the app was away.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用切后台期间有 %lld 个较早的助手已完成。"
+          }
+        }
+      }
+    },
+    ", or ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "，或"
+          }
+        }
+      }
+    },
+    "1 earlier helper finished while the app was away.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用切后台期间有 1 个较早的助手已完成。"
+          }
+        }
+      }
+    },
+    "Add Increase Contrast snapshot tests": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加增强对比度快照测试"
+          }
+        }
+      }
+    },
+    "Added 46 snapshots; 2 colours fixed to reach 7:1.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已添加 46 份快照；修复了 2 处配色以达到 7:1 对比度。"
+          }
+        }
+      }
+    },
+    "Allows or denies the command Hermes is waiting on.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许或拒绝 Hermes 正在等待确认的命令。"
+          }
+        }
+      }
+    },
+    "Answer Hermes": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回应 Hermes"
+          }
+        }
+      }
+    },
     "Asked a question": {
       "extractionState": "manual",
       "localizations": {
@@ -20,6 +180,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在提问"
+          }
+        }
+      }
+    },
+    "Aztec code": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aztec 码"
           }
         }
       }
@@ -46,6 +216,36 @@
         }
       }
     },
+    "Check again whether its app is on %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再次检查其应用是否已安装在 %@ 上"
+          }
+        }
+      }
+    },
+    "Chip": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "芯片"
+          }
+        }
+      }
+    },
+    "Connected · Bots offline": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已连接 · Bot 离线"
+          }
+        }
+      }
+    },
     "Copy Details": {
       "extractionState": "manual",
       "localizations": {
@@ -53,6 +253,106 @@
           "stringUnit": {
             "state": "translated",
             "value": "复制详情"
+          }
+        }
+      }
+    },
+    "Couldn't add %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法添加 %@"
+          }
+        }
+      }
+    },
+    "Couldn't check keys on %@, so a toolset that needs one may not say so.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法检查 %@ 上的密钥，因此需要密钥的工具集可能不会显示提示。"
+          }
+        }
+      }
+    },
+    "Couldn't connect %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接 %@"
+          }
+        }
+      }
+    },
+    "Couldn't install %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法安装 %@"
+          }
+        }
+      }
+    },
+    "Couldn't mark it unread": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法标记为未读"
+          }
+        }
+      }
+    },
+    "Couldn't read the gateway's voice. %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取网关的语音设置。%@"
+          }
+        }
+      }
+    },
+    "Couldn't refresh %@'s tools": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法刷新 %@ 的工具"
+          }
+        }
+      }
+    },
+    "Couldn't test %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法测试 %@"
+          }
+        }
+      }
+    },
+    "Couldn't turn off %@'s destructive tools": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法关闭 %@ 的破坏性工具"
+          }
+        }
+      }
+    },
+    "Couldn't update %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法更新 %@"
           }
         }
       }
@@ -68,6 +368,26 @@
         }
       }
     },
+    "Desktop": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌面端"
+          }
+        }
+      }
+    },
+    "Digs through papers and the web for answers": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查阅论文与网页寻找答案"
+          }
+        }
+      }
+    },
     "Discard, asks first": {
       "extractionState": "manual",
       "localizations": {
@@ -75,6 +395,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "丢弃（先确认）"
+          }
+        }
+      }
+    },
+    "Discord admin": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discord 管理员"
+          }
+        }
+      }
+    },
+    "Disk cleanup on the NAS": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NAS 磁盘清理"
+          }
+        }
+      }
+    },
+    "Done %@ ago": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成于 %@ 前"
+          }
+        }
+      }
+    },
+    "Draws ```widget blocks in any reply, not only in deliveries from the widgets plugin. For testing agents.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在任意回复中渲染 ```widget 代码块，而不仅限于来自小组件插件的输出（用于测试智能体）。"
           }
         }
       }
@@ -97,6 +457,96 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在编辑文件"
+          }
+        }
+      }
+    },
+    "Elixir project": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elixir 项目"
+          }
+        }
+      }
+    },
+    "Ember": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "余烬"
+          }
+        }
+      }
+    },
+    "End the Call": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结束通话"
+          }
+        }
+      }
+    },
+    "Example: Hermes needs your OK. Disk cleanup on the NAS. Run a command on Home Server?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示例：Hermes 需要你的确认。NAS 磁盘清理。要在 Home Server 上运行命令吗？"
+          }
+        }
+      }
+    },
+    "Failed · %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失败 · %@"
+          }
+        }
+      }
+    },
+    "Files Hermes keeps on the gateway open through Bot Mode. On the gateway's computer, run hermes serve, then link it in Edit Gateway.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hermes 保存在网关上的文件需通过 Bot 模式打开。请在网关所在电脑运行 hermes serve，然后在「编辑网关」中关联。"
+          }
+        }
+      }
+    },
+    "Fix the reconnect after sleep": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修复休眠后的重连问题"
+          }
+        }
+      }
+    },
+    "Flutter project": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flutter 项目"
+          }
+        }
+      }
+    },
+    "Free up space on the NAS. Old snapshots are fine to go.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理 NAS 空间，旧快照可以删掉。"
           }
         }
       }
@@ -167,6 +617,66 @@
         }
       }
     },
+    "Give me a tour of this codebase: how it's organised and where to start.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带我快速了解这个代码库：目录是如何组织的、该从哪里入手。"
+          }
+        }
+      }
+    },
+    "Go module": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go 模块"
+          }
+        }
+      }
+    },
+    "Gold": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "金色"
+          }
+        }
+      }
+    },
+    "Good morning. Give me today's weather, what's on my calendar, and anything that needs me. Keep it short.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "早上好。简短告诉我今天的天气、日程安排，以及需要我处理的事项。"
+          }
+        }
+      }
+    },
+    "Graphite": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "石墨"
+          }
+        }
+      }
+    },
+    "Groups and DMs in Yuanbao": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元宝中的群聊与私信"
+          }
+        }
+      }
+    },
     "Hermes couldn't finish this reply": {
       "extractionState": "manual",
       "localizations": {
@@ -178,6 +688,96 @@
         }
       }
     },
+    "Hermes didn't retry that turn: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hermes 未能重试该轮对话：%@"
+          }
+        }
+      }
+    },
+    "Hermes didn't stop it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hermes 未能停止该任务。"
+          }
+        }
+      }
+    },
+    "Hermes isn't waiting on this answer any more · %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hermes 已不再等待此回复 · %@"
+          }
+        }
+      }
+    },
+    "Hermes needs you": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hermes 需要你处理"
+          }
+        }
+      }
+    },
+    "In": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "于"
+          }
+        }
+      }
+    },
+    "It may have been archived or deleted on %@.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它可能已在 %@ 上被归档或删除。"
+          }
+        }
+      }
+    },
+    "It stays at the version it has until you allow it. The app updates it in Hermes and every Bot.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在你允许前它会保持当前版本。允许后应用会在 Hermes 和所有 Bot 中同步更新。"
+          }
+        }
+      }
+    },
+    "Java project": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Java 项目"
+          }
+        }
+      }
+    },
+    "LINEAR_API_KEY (if it needs one)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LINEAR_API_KEY（如需要）"
+          }
+        }
+      }
+    },
     "Launch crew": {
       "extractionState": "manual",
       "localizations": {
@@ -185,6 +785,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "初始成员"
+          }
+        }
+      }
+    },
+    "Life admin": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生活事务"
           }
         }
       }
@@ -211,6 +821,16 @@
         }
       }
     },
+    "Local Network": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地网络"
+          }
+        }
+      }
+    },
     "Looked at an image": {
       "extractionState": "manual",
       "localizations": {
@@ -233,6 +853,26 @@
         }
       }
     },
+    "MCP servers": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP 服务器"
+          }
+        }
+      }
+    },
+    "Manage Members": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理成员"
+          }
+        }
+      }
+    },
     "Manage Members…": {
       "extractionState": "manual",
       "localizations": {
@@ -240,6 +880,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "管理成员…"
+          }
+        }
+      }
+    },
+    "Meanwhile you can scan the code with the Camera app.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此期间，你可以先用系统「相机」应用扫码。"
           }
         }
       }
@@ -273,6 +923,136 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在向 Bot 发送消息"
+          }
+        }
+      }
+    },
+    "Microphone off": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "麦克风已关闭"
+          }
+        }
+      }
+    },
+    "Morning briefing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每日晨报"
+          }
+        }
+      }
+    },
+    "Mute or Unmute the Call": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "静音或取消静音通话"
+          }
+        }
+      }
+    },
+    "My home server": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的家庭服务器"
+          }
+        }
+      }
+    },
+    "Node package": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Node 包"
+          }
+        }
+      }
+    },
+    "Not sent · helper %@ finished. Send again to send it to Hermes.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未发送 · 助手 %@ 已结束。再次发送将直接发给 Hermes。"
+          }
+        }
+      }
+    },
+    "Ocean": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "海洋"
+          }
+        }
+      }
+    },
+    "On %@. ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 %@ 上。"
+          }
+        }
+      }
+    },
+    "PDF417 code": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF417 码"
+          }
+        }
+      }
+    },
+    "PHP project": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PHP 项目"
+          }
+        }
+      }
+    },
+    "Pages Hermes builds, files it changes, its own screen, beside the chat. ⌥⌘I": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hermes 构建的页面、修改的文件和专属视图，就在对话旁。⌥⌘I"
+          }
+        }
+      }
+    },
+    "Personal Visa": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "个人 Visa 卡"
+          }
+        }
+      }
+    },
+    "Python project": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Python 项目"
           }
         }
       }
@@ -343,6 +1123,146 @@
         }
       }
     },
+    "Realtime": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时语音"
+          }
+        }
+      }
+    },
+    "Recursive delete": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "递归删除"
+          }
+        }
+      }
+    },
+    "Remember that ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记住："
+          }
+        }
+      }
+    },
+    "Remember that I mostly use you for %@.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记住，我主要用你来处理%@。"
+          }
+        }
+      }
+    },
+    "Remember that I'm %@ and I mostly use you for %@.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记住，我是%1$@，主要用你来处理%2$@。"
+          }
+        }
+      }
+    },
+    "Remember that I'm %@.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记住，我是%@。"
+          }
+        }
+      }
+    },
+    "Research": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "调研分析"
+          }
+        }
+      }
+    },
+    "Research Buddy": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "调研伙伴"
+          }
+        }
+      }
+    },
+    "Restart": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重启"
+          }
+        }
+      }
+    },
+    "Review my uncommitted changes and point out anything that looks wrong.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查我未提交的改动，指出任何可能有问题的地方。"
+          }
+        }
+      }
+    },
+    "Rose": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "玫瑰"
+          }
+        }
+      }
+    },
+    "Ruby project": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruby 项目"
+          }
+        }
+      }
+    },
+    "Run `%@` and fix anything that fails.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行 `%@` 并修复所有失败项。"
+          }
+        }
+      }
+    },
+    "Run rm -rf ~/snapshots/2026-0[1-8]-* on Home Server?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要在 Home Server 上运行 rm -rf ~/snapshots/2026-0[1-8]-* 吗？"
+          }
+        }
+      }
+    },
     "Running a command": {
       "extractionState": "manual",
       "localizations": {
@@ -361,6 +1281,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在运行代码"
+          }
+        }
+      }
+    },
+    "Running for %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已运行 %@"
+          }
+        }
+      }
+    },
+    "Running replies get a short time to finish, then stop. Or run it on %@.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在进行的回复会等待片刻收尾后再停止。或者改在 %@ 上运行。"
+          }
+        }
+      }
+    },
+    "Running swift test · 212 of 240 passed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在运行 swift test · 已通过 212 / 240"
+          }
+        }
+      }
+    },
+    "Running, no word for %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行中，已 %@ 无新进展"
+          }
+        }
+      }
+    },
+    "Rust crate": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rust Crate"
           }
         }
       }
@@ -497,6 +1467,16 @@
         }
       }
     },
+    "Shows the tools": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示工具"
+          }
+        }
+      }
+    },
     "Shows what Hermes checked and how to fix it": {
       "extractionState": "manual",
       "localizations": {
@@ -508,6 +1488,216 @@
         }
       }
     },
+    "Signed out": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已退出登录"
+          }
+        }
+      }
+    },
+    "Starting Hermes…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在启动 Hermes…"
+          }
+        }
+      }
+    },
+    "Starts a call with Hermes or one of your Bots.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与 Hermes 或你的任意 Bot 发起通话。"
+          }
+        }
+      }
+    },
+    "Starts a call with Hermes.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与 Hermes 发起通话。"
+          }
+        }
+      }
+    },
+    "Step %lld of %lld: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %1$lld 步（共 %2$lld 步）：%3$@"
+          }
+        }
+      }
+    },
+    "Suggestions aren’t checked against its system or Hermes version until then.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此之前，不会对照其系统或 Hermes 版本校验建议。"
+          }
+        }
+      }
+    },
+    "Summarise the news and my calendar for today.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "总结今天的新闻和我的日程安排。"
+          }
+        }
+      }
+    },
+    "Summarize overnight news and my calendar": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "总结隔夜新闻和我的日程"
+          }
+        }
+      }
+    },
+    "Swift Package": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swift 包"
+          }
+        }
+      }
+    },
+    "Take a screenshot of %@ with your browser tool and show it to me here.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用你的浏览器工具截取 %@ 的屏幕截图并发在这里给我看。"
+          }
+        }
+      }
+    },
+    "Talk to ${bot}": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与 ${bot} 通话"
+          }
+        }
+      }
+    },
+    "Talk to Hermes": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与 Hermes 通话"
+          }
+        }
+      }
+    },
+    "Team unavailable": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "团队不可用"
+          }
+        }
+      }
+    },
+    "Test %@ again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新测试 %@"
+          }
+        }
+      }
+    },
+    "The catalog couldn't be reached.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法访问插件目录。"
+          }
+        }
+      }
+    },
+    "The catalog couldn’t be read. %@ Links to a plugin still open its install.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取插件目录。%@ 指向插件的链接仍可直接打开安装。"
+          }
+        }
+      }
+    },
+    "The gateway": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该网关"
+          }
+        }
+      }
+    },
+    "The test didn't go out: it goes through Bot Mode, which isn't linked for %@.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "测试通知未发出：它需要通过 Bot 模式发送，但 %@ 尚未关联 Bot 模式。"
+          }
+        }
+      }
+    },
+    "This chat can't send pictures.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此对话不支持发送图片。"
+          }
+        }
+      }
+    },
+    "This helper team is no longer active or has no saved record.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该助手团队已不再活跃，或没有已保存的记录。"
+          }
+        }
+      }
+    },
+    "This picture's address doesn't name a file Hermes can read.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该图片地址未指向 Hermes 可读取的文件。"
+          }
+        }
+      }
+    },
     "To fix it": {
       "extractionState": "manual",
       "localizations": {
@@ -515,6 +1705,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "修复方式"
+          }
+        }
+      }
+    },
+    "Tools and Apps": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具与应用"
+          }
+        }
+      }
+    },
+    "United States": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "美国"
+          }
+        }
+      }
+    },
+    "Unknown": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知"
+          }
+        }
+      }
+    },
+    "Until then you can share the picture instead.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此之前，你可以先通过分享发送该图片。"
+          }
+        }
+      }
+    },
+    "Until then you can't dictate or send voice messages; you can keep typing.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此之前无法听写或发送语音消息，但可以继续打字。"
           }
         }
       }
@@ -563,6 +1803,16 @@
         }
       }
     },
+    "Use": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用"
+          }
+        }
+      }
+    },
     "Used the computer": {
       "extractionState": "manual",
       "localizations": {
@@ -585,6 +1835,26 @@
         }
       }
     },
+    "Weather, calendar and what needs you, at 07:30": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每天 07:30 汇报天气、日程与待办事项"
+          }
+        }
+      }
+    },
+    "Web": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网页"
+          }
+        }
+      }
+    },
     "What Hermes checked": {
       "extractionState": "manual",
       "localizations": {
@@ -592,6 +1862,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hermes 已检查的项目"
+          }
+        }
+      }
+    },
+    "What’s using the disk?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "是什么占用了磁盘空间？"
+          }
+        }
+      }
+    },
+    "What’s using the most disk space?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "什么占用了最多的磁盘空间？"
+          }
+        }
+      }
+    },
+    "Whether its app is there isn’t shown until then.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此之前不会显示其应用是否已安装。"
+          }
+        }
+      }
+    },
+    "Which category: Developer Tools or Productivity?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选哪个分类：开发者工具，还是效率？"
+          }
+        }
+      }
+    },
+    "Write the App Store listing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "撰写 App Store 商店介绍"
           }
         }
       }
@@ -629,6 +1949,246 @@
         }
       }
     },
+    "Xcode project": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode 项目"
+          }
+        }
+      }
+    },
+    "Your digest is in: 3 new papers on KV caches. The second one halves memory use. Want summaries?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的摘要已送达：3 篇关于 KV Cache 的新论文，其中第二篇可将显存占用减半。需要总结吗？"
+          }
+        }
+      }
+    },
+    "apps": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用"
+          }
+        }
+      }
+    },
+    "archive": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "归档"
+          }
+        }
+      }
+    },
+    "asked: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提问：%@"
+          }
+        }
+      }
+    },
+    "commit and push": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提交并推送"
+          }
+        }
+      }
+    },
+    "create the pull request": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "创建拉取请求"
+          }
+        }
+      }
+    },
+    "delete": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除"
+          }
+        }
+      }
+    },
+    "draft the message": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起草提交信息"
+          }
+        }
+      }
+    },
+    "it": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它"
+          }
+        }
+      }
+    },
+    "it in %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它在 %@"
+          }
+        }
+      }
+    },
+    "mac-mini.local:8642 or https://…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mac-mini.local:8642 或 https://…"
+          }
+        }
+      }
+    },
+    "managed in Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在设置中管理"
+          }
+        }
+      }
+    },
+    "plugins": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "插件"
+          }
+        }
+      }
+    },
+    "realtime": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时语音"
+          }
+        }
+      }
+    },
+    "restore": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复"
+          }
+        }
+      }
+    },
+    "stage %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂存 %@"
+          }
+        }
+      }
+    },
+    "the apps’ accounts and tools": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用的账号与工具"
+          }
+        }
+      }
+    },
+    "the key": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该密钥"
+          }
+        }
+      }
+    },
+    "the keys": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些密钥"
+          }
+        }
+      }
+    },
+    "the plugin catalog": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "插件目录"
+          }
+        }
+      }
+    },
+    "the project": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该项目"
+          }
+        }
+      }
+    },
+    "the routine wrote this widget out instead of making it": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该例程直接输出了小组件文本，而未生成小组件"
+          }
+        }
+      }
+    },
+    "the suggested MCP servers": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推荐的 MCP 服务器"
+          }
+        }
+      }
+    },
     "this Bot": {
       "extractionState": "manual",
       "localizations": {
@@ -636,6 +2196,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "此 Bot"
+          }
+        }
+      }
+    },
+    "toolsets": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具集"
+          }
+        }
+      }
+    },
+    "unstage %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消暂存 %@"
+          }
+        }
+      }
+    },
+    "what each plugin adds": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "各插件新增的能力"
+          }
+        }
+      }
+    },
+    "you prefer 24-hour times": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你偏好 24 小时制时间"
+          }
+        }
+      }
+    },
+    "…access": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "……访问权限"
           }
         }
       }
