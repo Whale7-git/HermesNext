@@ -1,5 +1,5 @@
 {
-  "tag": "build32",
-  "source_sha256": "b5c56d915cf17a651491b47a4aa6b33b0072ff7638ec677e43b8596c74f890e7",
-  "zh": "HermesNext 1.0.32 / build32. 解决本地直播活动请求 解析令牌不匹配,prune stale runcuring transfer before location keep-alive,切换局域名Copy Link tohermesnext://,以统一的背景提醒副本显示通知许可状态,监视背景需求 在所有活跃的转弯中你发出警报,并包含所有5个稳定性覆盖符(HelmesNextBuildManifest (23))."
+  "tag": "build33",
+  "source_sha256": "a9d75177cf2048d7176b661601764d39925b7fe529dd91509dc44f35c1613bb3",
+  "zh": "HermesNext 1.0.33 / build33. 种子前背景需要您监视器,以避免前瞻提示的重复提醒,解开背景本地通知,以及本地直播活动切换时的点播状态,在自然退出时清理本地同步任务,添加请求通知许可按钮,并在单位测试中执行自定义/README.md同步."
 }
