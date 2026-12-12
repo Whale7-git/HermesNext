@@ -3,6 +3,7 @@ import Observation
 #if os(iOS)
 import ActivityKit
 import CoreLocation
+import UIKit
 import UserNotifications
 #endif
 
@@ -18,11 +19,11 @@ enum HermesNextKeepAliveDuration: Int, CaseIterable, Identifiable, Sendable {
 
     var label: String {
         switch self {
-        case .fifteenMinutes: return "15 分钟"
-        case .thirtyMinutes: return "30 分钟"
-        case .oneHour: return "60 分钟"
-        case .twoHours: return "2 小时"
-        case .untilFinished: return "持续到任务结束"
+        case .fifteenMinutes: return String(localized: "15 minutes")
+        case .thirtyMinutes: return String(localized: "30 minutes")
+        case .oneHour: return String(localized: "60 minutes")
+        case .twoHours: return String(localized: "2 hours")
+        case .untilFinished: return String(localized: "Until task finishes")
         }
     }
 }
@@ -37,9 +38,9 @@ enum HermesNextDoneDismissDuration: Int, CaseIterable, Identifiable, Sendable {
 
     var label: String {
         switch self {
-        case .thirtySeconds: return "30 秒"
-        case .twoMinutes: return "2 分钟"
-        case .fourMinutes: return "4 分钟"
+        case .thirtySeconds: return String(localized: "30 seconds")
+        case .twoMinutes: return String(localized: "2 minutes")
+        case .fourMinutes: return String(localized: "4 minutes")
         }
     }
 }
@@ -139,9 +140,15 @@ enum HermesNextLocalNotification {
     static func postTurnFinished(title: String, body: String?, ok: Bool, sessionID: String) {
         guard HermesNextLocalLiveActivitySettings.shared.localCompletionNotificationEnabled else { return }
         let content = UNMutableNotificationContent()
-        content.title = ok ? "\(title) · 已完成" : "\(title) · 未完成"
+        content.title = ok
+            ? String(localized: "\(title) · Done")
+            : String(localized: "\(title) · Didn't finish")
         let trimmed = body?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        content.body = trimmed.isEmpty ? (ok ? "任务已结束，点此查看回复。" : "任务已停止或未完成。") : trimmed
+        content.body = trimmed.isEmpty
+            ? (ok
+                ? String(localized: "Task finished. Tap to view the reply.")
+                : String(localized: "Task stopped or didn't finish."))
+            : trimmed
         content.sound = .default
         content.threadIdentifier = sessionID
         let identifier = "hermesnext.local.done.\(sessionID).\(Int(Date.now.timeIntervalSince1970))"
@@ -178,12 +185,16 @@ final class HermesNextLocationKeepAlive {
     private let manager = CLLocationManager()
     private var delegateProxy: HermesNextLocationDelegateProxy?
     private var safetyStopTask: Task<Void, Never>?
+    @ObservationIgnored private var activityUpdatesTask: Task<Void, Never>?
+    @ObservationIgnored private var foregroundObserver: (any NSObjectProtocol)?
 
     private(set) var authorizationStatus: CLAuthorizationStatus
+    private(set) var areActivitiesEnabled: Bool
     private(set) var isKeepingAlive = false
 
     private init() {
         self.authorizationStatus = manager.authorizationStatus
+        self.areActivitiesEnabled = ActivityAuthorizationInfo().areActivitiesEnabled
         manager.desiredAccuracy = kCLLocationAccuracyThreeKilometers
         manager.distanceFilter = kCLDistanceFilterNone
         manager.pausesLocationUpdatesAutomatically = false
@@ -194,26 +205,42 @@ final class HermesNextLocationKeepAlive {
         }
         self.delegateProxy = proxy
         manager.delegate = proxy
+
+        self.activityUpdatesTask = Task { @MainActor [weak self] in
+            for await enabled in ActivityAuthorizationInfo().activityEnablementUpdates {
+                self?.areActivitiesEnabled = enabled
+            }
+        }
+        self.foregroundObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.willEnterForegroundNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            Task { @MainActor in
+                HermesNextLocationKeepAlive.shared.refreshPermissions()
+            }
+        }
     }
 
-    var areActivitiesEnabled: Bool {
-        ActivityAuthorizationInfo().areActivitiesEnabled
+    func refreshPermissions() {
+        authorizationStatus = manager.authorizationStatus
+        areActivitiesEnabled = ActivityAuthorizationInfo().areActivitiesEnabled
     }
 
     var authorizationLabel: String {
         switch authorizationStatus {
         case .authorizedAlways:
-            return "始终允许（推荐，无蓝标）"
+            return String(localized: "Always (recommended, no blue pill)")
         case .authorizedWhenInUse:
-            return "使用期间（后台会显示定位蓝标）"
+            return String(localized: "While Using (shows blue pill in background)")
         case .denied:
-            return "已拒绝（请前往系统设置开启）"
+            return String(localized: "Denied (enable in iOS Settings)")
         case .restricted:
-            return "受系统限制"
+            return String(localized: "Restricted")
         case .notDetermined:
-            return "未授权"
+            return String(localized: "Not Determined")
         @unknown default:
-            return "未知状态"
+            return String(localized: "Unknown")
         }
     }
 

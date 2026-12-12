@@ -985,6 +985,161 @@ def apply_helper_team_completeness_fix(root):
     return True
 
 
+
+def apply_model_settings_fix(root):
+    """Fix model & reasoning settings: actually switch back to Gateway default on live sessions, send clamped effectiveEffort, and persist EffortMenu picks."""
+    conv_target = root / "App/Model/ConversationModel.swift"
+    composer_target = root / "App/Views/Composer/ComposerView.swift"
+    if not conv_target.is_file() or not composer_target.is_file():
+        warning("model settings fix: source missing; keeping upstream")
+        return False
+
+    conv_patches = [
+        (
+            "            reasoningEffort: reasoningEffort?.rawValue, cwd: cwd, title: newChatTitle",
+            "            reasoningEffort: effectiveEffort?.rawValue, cwd: cwd, title: newChatTitle",
+        ),
+        (
+            "        appliedRunSettings = RunSettings(model: model, effort: reasoningEffort)",
+            "        appliedRunSettings = RunSettings(model: model, effort: effectiveEffort)",
+        ),
+        (
+            """    /// The chat's model and reasoning effort, set on its gateway session when they change.
+    private func applyRunSettings(runtime: String, roster: BotRoster) async {
+        let wanted = RunSettings(model: model, effort: reasoningEffort)
+        guard wanted != appliedRunSettings else {
+            // The turn goes with what the session already has, the gateway's default included, so a
+            // pick made here is settled and the chat follows other devices again.
+            modelFollow.sent(appliedRunSettings?.model)
+            return
+        }
+        let previous = appliedRunSettings
+        var applied = wanted
+        // A switch the gateway didn't take leaves the chat with what it had, and says so: the
+        // message still goes (`docs/errors.md` §15.2).
+        var notApplied: [(setting: String, error: any Error)] = []
+        if let model, model != previous?.model {
+            var result: JSONValue?
+            do {
+                result = try await roster.request("config.set", [
+                    "session_id": .string(runtime), "key": .string("model"),
+                    "value": .string("\\(model.model) --provider \\(model.provider)"),
+                ])
+            } catch {
+                notApplied.append((model.shortName, error))
+                applied.model = previous?.model
+            }
+            if result?["confirm_required"]?.boolValue == true {
+                // Hermes held the switch back (an expensive model): this message goes with the model
+                // the chat had, and the person decides about the new one.
+                let message = result?["confirm_message"]?.stringValue ?? result?["warning"]?.stringValue ?? ""
+                modelConfirmation = ModelConfirmation(selection: model, message: message)
+                self.model = previous?.model
+                applied.model = previous?.model
+            }
+        }
+        if let reasoningEffort, reasoningEffort != previous?.effort {
+            do {
+                _ = try await roster.request("config.set", [
+                    "session_id": .string(runtime), "key": .string("reasoning"), "value": .string(reasoningEffort.rawValue),
+                ])
+            } catch {
+                notApplied.append((String(localized: "\\(reasoningEffort == .off ? "off" : reasoningEffort.rawValue) reasoning"), error))
+                applied.effort = previous?.effort
+            }
+        }
+        appliedRunSettings = applied
+        modelFollow.sent(applied.model)
+        if let first = notApplied.first {
+            showBanner(Problem.runSettingNotApplied(first.setting, cause: problem(first.error, .backend)).withoutButtons)
+        }
+    }""",
+            """    /// The chat's model and reasoning effort, set on its gateway session when they change.
+    private func applyRunSettings(runtime: String, roster: BotRoster) async {
+        let desiredEffort = effectiveEffort
+        let wanted = RunSettings(model: model, effort: desiredEffort)
+        guard wanted != appliedRunSettings else {
+            // The turn goes with what the session already has, the gateway's default included, so a
+            // pick made here is settled and the chat follows other devices again.
+            modelFollow.sent(appliedRunSettings?.model)
+            return
+        }
+        let previous = appliedRunSettings
+        var applied = wanted
+        // A switch the gateway didn't take leaves the chat with what it had, and says so: the
+        // message still goes (`docs/errors.md` §15.2).
+        var notApplied: [(setting: String, error: any Error)] = []
+        // HermesNext: when switching back to "Gateway default" (`model == nil`) from an explicit
+        // model, resolve the gateway's default model/provider so `config.set` actually resets it.
+        let defaultSelection: ModelSelection? = workspace?.modelOptions.flatMap { options in
+            guard let defaultModel = options.model, !defaultModel.isEmpty else { return nil }
+            let defaultProvider = options.provider ?? options.providers.first(where: { $0.isCurrent })?.slug ?? ""
+            return defaultProvider.isEmpty ? nil : ModelSelection(provider: defaultProvider, model: defaultModel)
+        }
+        let wireModel: ModelSelection? = model ?? (previous?.model != nil ? defaultSelection : nil)
+        if let wireModel, model != previous?.model, wireModel != previous?.model {
+            var result: JSONValue?
+            do {
+                result = try await roster.request("config.set", [
+                    "session_id": .string(runtime), "key": .string("model"),
+                    "value": .string("\\(wireModel.model) --provider \\(wireModel.provider)"),
+                ])
+            } catch {
+                notApplied.append((wireModel.shortName, error))
+                applied.model = previous?.model
+            }
+            if result?["confirm_required"]?.boolValue == true {
+                // Hermes held the switch back (an expensive model): this message goes with the model
+                // the chat had, and the person decides about the new one.
+                let message = result?["confirm_message"]?.stringValue ?? result?["warning"]?.stringValue ?? ""
+                modelConfirmation = ModelConfirmation(selection: wireModel, message: message)
+                self.model = previous?.model
+                applied.model = previous?.model
+            }
+        }
+        if let desiredEffort, desiredEffort != previous?.effort {
+            do {
+                _ = try await roster.request("config.set", [
+                    "session_id": .string(runtime), "key": .string("reasoning"), "value": .string(desiredEffort.rawValue),
+                ])
+            } catch {
+                notApplied.append((String(localized: "\\(desiredEffort == .off ? "off" : desiredEffort.rawValue) reasoning"), error))
+                applied.effort = previous?.effort
+            }
+        }
+        appliedRunSettings = applied
+        modelFollow.sent(applied.model)
+        if let first = notApplied.first {
+            showBanner(Problem.runSettingNotApplied(first.setting, cause: problem(first.error, .backend)).withoutButtons)
+        }
+    }""",
+        ),
+    ]
+
+    composer_expected = """    private var selection: Binding<ReasoningEffort?> {
+        Binding(get: { conversation.effectiveEffort }, set: { conversation.reasoningEffort = $0 })
+    }"""
+    composer_replacement = """    private var selection: Binding<ReasoningEffort?> {
+        Binding(get: { conversation.effectiveEffort }, set: {
+            conversation.reasoningEffort = $0
+            workspace.rememberModelChoice(conversation.model, effort: $0)
+        })
+    }"""
+
+    c_text = conv_target.read_text()
+    v_text = composer_target.read_text()
+    if any(c_text.count(exp) != 1 for exp, _ in conv_patches) or v_text.count(composer_expected) != 1:
+        warning("model settings fix: anchor changed; keeping upstream")
+        return False
+
+    for exp, rep in conv_patches:
+        c_text = c_text.replace(exp, rep, 1)
+    v_text = v_text.replace(composer_expected, composer_replacement, 1)
+    conv_target.write_text(c_text)
+    composer_target.write_text(v_text)
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=pathlib.Path, default=ROOT)
@@ -996,6 +1151,7 @@ def main():
         "resting_and_local_items_fix": apply_resting_and_local_items_fix(args.root),
         "inspector_team_tab_fix": apply_inspector_team_tab_fix(args.root),
         "helper_team_completeness_fix": apply_helper_team_completeness_fix(args.root),
+        "model_settings_fix": apply_model_settings_fix(args.root),
     }
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)

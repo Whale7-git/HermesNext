@@ -62,10 +62,25 @@ def apply_theme(root):
 def _load_reviewed_catalog(source):
     local = json.loads(source.read_text())
     overlay = source.parent / "Localizable.overlay.xcstrings"
-    if source.name == "Localizable.xcstrings" and overlay.is_file():
-        extra = json.loads(overlay.read_text())
-        for key, entry in extra.get("strings", {}).items():
-            local["strings"][key] = entry
+    if source.name == "Localizable.xcstrings":
+        if overlay.is_file():
+            extra = json.loads(overlay.read_text())
+            for key, entry in extra.get("strings", {}).items():
+                local["strings"][key] = entry
+        for extra_json in sorted(source.parent.glob("zh-Hans-*.json")):
+            mapping = json.loads(extra_json.read_text())
+            for key, value in mapping.items():
+                if isinstance(value, str) and value:
+                    local["strings"][key] = {
+                        "localizations": {
+                            "zh-Hans": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": value,
+                                }
+                            }
+                        }
+                    }
     # Draft/unreviewed translations never enter the compiled fork resource.
     for entry in local["strings"].values():
         zh = entry.get("localizations", {}).get("zh-Hans")
@@ -1047,7 +1062,7 @@ def apply_local_live_activity(root):
             "        guard let workspace = center.model?.workspaces[activity.attributes.gatewayID] else { return }",
             "    private func buildLocalState(for conversation: ConversationModel, workspace: BotWorkspace, gatewayID: UUID, startedAt: Date, title: String, stepOverride: String? = nil) -> TurnActivityState {\n"
             "        let otherRunning = running.values.filter { $0.gatewayID == gatewayID && $0.conversation !== conversation && $0.conversation?.isWorking == true }.count\n"
-            '        let gatewaySubtitle = otherRunning > 0 ? "\\(workspace.bot.name) · 另有 \\(otherRunning) 个任务" : workspace.bot.name\n'
+            '        let gatewaySubtitle = otherRunning > 0 ? String(localized: "\\(workspace.bot.name) · \\(otherRunning) more running") : workspace.bot.name\n'
             "        let progress: TurnActivityState.Progress? = conversation.live.flatMap { live in\n"
             "            live.turn.plan.isEmpty ? nil : TurnActivityState.Progress(\n"
             "                done: live.turn.plan.filter { $0.status == .completed }.count,\n"
@@ -1099,12 +1114,12 @@ def apply_local_live_activity(root):
             "                    offlineSince = since\n"
             "                    let offlineSeconds = Date.now.timeIntervalSince(since)\n"
             "                    if offlineSeconds >= 180 {\n"
-            '                        let stopped = self.buildLocalState(for: conversation, workspace: workspace, gatewayID: gatewayID, startedAt: startedAt, title: title, stepOverride: "连接已断开 · 保活已停止")\n'
+            '                        let stopped = self.buildLocalState(for: conversation, workspace: workspace, gatewayID: gatewayID, startedAt: startedAt, title: title, stepOverride: String(localized: "Disconnected · Keep-alive stopped"))\n'
             "                        await Self.update(activityID, to: stopped, localMode: true)\n"
             "                        HermesNextLocationKeepAlive.shared.endKeepAlive()\n"
             "                        break\n"
             "                    } else if offlineSeconds >= 10 {\n"
-            '                        stepOverride = "连接中断 · 等待恢复…"\n'
+            '                        stepOverride = String(localized: "Connection interrupted · Reconnecting…")\n'
             "                    }\n"
             "                }\n"
             "                let next = self.buildLocalState(for: conversation, workspace: workspace, gatewayID: gatewayID, startedAt: startedAt, title: title, stepOverride: stepOverride)\n"
@@ -1263,25 +1278,31 @@ def write_build_manifest(root, result):
     release = json.loads(release_file.read_text()) if release_file.is_file() else {}
     version = os.environ.get("MARKETING_VERSION", "").strip() or str(release.get("version", "1.0.0"))
     build = os.environ.get("BUILD_NUMBER", "").strip() or str(release.get("build", "1"))
-    upstream = os.environ.get("HERMES_UPSTREAM_SHA", "").strip()[:7] or "3f04695"
+    upstream = (
+        os.environ.get("HERMES_UPSTREAM_SHA", "").strip()[:7]
+        or str(release.get("upstream_sha", "")).strip()[:7]
+        or "3f04695"
+    )
 
     specs = [
-        ("prepare", "构建身份与独立配置", "project.yml", True),
-        ("catalog", "主应用中文词库", "App/Resources/Localizable.xcstrings", _status_bool(result.get("catalog"))),
-        ("hermespush_catalog", "推送模块中文词库", "HermesPush/Resources", _status_bool(result.get("hermespush_catalog"))),
-        ("widgets_catalog", "灵动岛与锁屏卡片中文词库", "Push/Widgets/Localizable.xcstrings", _status_bool(result.get("widgets_catalog"))),
-        ("infoplist_catalog", "系统权限弹窗汉化", "App/Resources/InfoPlist.xcstrings", _status_bool(result.get("infoplist_catalog"))),
-        ("native_language_settings", "系统设置语言入口", "App/Resources/Info.plist", _status_bool(result.get("native_language_settings"))),
-        ("theme", "主题色板覆盖", "App/Design/Theme.swift", _status_bool(result.get("theme"))),
-        ("language_entry", "应用内语言切换入口", "SettingsView · WelcomeTour", _status_bool(result.get("language_entry"))),
-        ("keyboard_send", "iOS 软键盘回车发送", "App/Views/Composer/PillTextView.swift", _status_bool(result.get("keyboard_send"))),
-        ("chat_list_style", "iPhone 紧凑卡片列表", "App/Views/Sidebar/SidebarView.swift", _status_bool(result.get("chat_list_style"))),
-        ("gateway_order", "网关拖拽排序", "SettingsView · SidebarView", _status_bool(result.get("gateway_order"))),
-        ("usage_millions", "百万级 Token 缩写 M", "App/Views/Chat/TurnExtras.swift", _status_bool(result.get("usage_millions"))),
-        ("bot_reconnect_refresh", "Bot 登录增强与凭据管理", "AppModel · BotRoster · BotEditorView", _status_bool(result.get("bot_reconnect_refresh"))),
-        ("url_scheme", "hermesnext:// 专属深链", "Info.plist · PairingLink.swift", _status_bool(result.get("url_scheme"))),
-        ("local_live_activity", "本地灵动岛与按需定位保活", "TurnActivityController · HermesWidgets · TurnActivity", _status_bool(result.get("local_live_activity"))),
-        ("about_customizations", "关于页定制中心与 Bark 助手", "App/Views/Settings/SettingsView.swift", _status_bool(result.get("about_customizations"))),
+        ("prepare", "Build Identity & Standalone Config", "project.yml", True),
+        ("catalog", "Main App & HermesKit Chinese Catalog", "App/Resources/Localizable.xcstrings", _status_bool(result.get("catalog"))),
+        ("hermespush_catalog", "HermesPush Chinese Catalog", "HermesPush/Resources", _status_bool(result.get("hermespush_catalog"))),
+        ("widgets_catalog", "Dynamic Island & Lock Screen Catalog", "Push/Widgets/Localizable.xcstrings", _status_bool(result.get("widgets_catalog"))),
+        ("notification_content_catalog", "Notification Content Chinese Catalog", "Push/NotificationContent/Localizable.xcstrings", _status_bool(result.get("notification_content_catalog"))),
+        ("infoplist_catalog", "System Permission Prompts Localization", "App/Resources/InfoPlist.xcstrings", _status_bool(result.get("infoplist_catalog"))),
+        ("native_language_settings", "iOS Settings Language Entry", "App/Resources/Info.plist", _status_bool(result.get("native_language_settings"))),
+        ("theme", "Theme Color Palette Overlay", "App/Design/Theme.swift", _status_bool(result.get("theme"))),
+        ("language_entry", "In-App Language Switcher", "SettingsView · WelcomeTour", _status_bool(result.get("language_entry"))),
+        ("keyboard_send", "iOS Keyboard Return-to-Send", "App/Views/Composer/PillTextView.swift", _status_bool(result.get("keyboard_send"))),
+        ("chat_list_style", "iPhone Compact Card Chat List", "App/Views/Sidebar/SidebarView.swift", _status_bool(result.get("chat_list_style"))),
+        ("gateway_order", "Gateway Drag-and-Drop Reorder", "SettingsView · SidebarView", _status_bool(result.get("gateway_order"))),
+        ("usage_millions", "Million-Scale Token M Format", "App/Views/Chat/TurnExtras.swift", _status_bool(result.get("usage_millions"))),
+        ("bot_reconnect_refresh", "Bot Re-Login & Credentials Manager", "AppModel · BotRoster · BotEditorView", _status_bool(result.get("bot_reconnect_refresh"))),
+        ("url_scheme", "Dedicated hermesnext:// Scheme", "Info.plist · PairingLink.swift", _status_bool(result.get("url_scheme"))),
+        ("local_live_activity", "Local Live Activity & Location Keep-Alive", "TurnActivityController · HermesWidgets · TurnActivity", _status_bool(result.get("local_live_activity"))),
+        ("tool_descriptor_localization", "Tool Step Title Localization", "HermesKit/Transcript/ToolDescriptor.swift", _status_bool(result.get("tool_descriptor_localization"))),
+        ("about_customizations", "About Customizations Center & Bark Helper", "App/Views/Settings/SettingsView.swift", _status_bool(result.get("about_customizations"))),
     ]
 
     rows = []
