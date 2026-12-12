@@ -7,7 +7,6 @@ import re
 import subprocess
 import sys
 import tempfile
-import urllib.request
 import zipfile
 
 MODEL_URL = 'https://argos-net.com/v1/translate-en_zh-1_9.argosmodel'
@@ -102,11 +101,13 @@ def translate_or_cached(tag, body):
                         'ctranslate2==4.6.0', 'sentencepiece==0.2.1'],
                        check=True, timeout=120, env=env)
         path = root / 'en-zh.argosmodel'
-        with urllib.request.urlopen(MODEL_URL, timeout=45) as response:
-            model = response.read(75 * 1024 * 1024 + 1)
-        if hashlib.sha256(model).hexdigest() != MODEL_SHA:
-            raise RuntimeError('English-to-Chinese model digest mismatch')
-        path.write_bytes(model)
+        subprocess.run(['curl', '--fail', '--silent', '--show-error', '--location',
+                        '--proto', '=https', '--proto-redir', '=https', '--retry', '2',
+                        '--max-time', '55', '--max-filesize', str(75 * 1024 * 1024),
+                        MODEL_URL, '--output', str(path)], check=True, timeout=85, env=env)
+        with path.open('rb') as model:
+            if hashlib.file_digest(model, 'sha256').hexdigest() != MODEL_SHA:
+                raise RuntimeError('English-to-Chinese model digest mismatch')
         result = subprocess.run([str(python), str(pathlib.Path(__file__).resolve()), str(path)],
                                 input=body, text=True, stdout=subprocess.PIPE, check=True,
                                 timeout=90, env=env).stdout.strip()
