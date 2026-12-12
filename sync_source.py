@@ -44,6 +44,10 @@ def release_notes(release, tag, version):
         body = excerpt.rstrip() + '\n\n…'
     if not body:
         body = f'HermesNext {version} · {tag}。本次发布没有附更新说明。'
+    from translate_notes import needs_translation, translate_or_cached
+    if os.getenv('HERMESNEXT_TRANSLATE') == '1' and needs_translation(body):
+        body = translate_or_cached(tag, body)
+        body += '\n\n（英文发布说明自动翻译，原文见下方链接。）'
     return f'{body}\n\n[GitHub 完整发布说明]({GITHUB}/releases/tag/{tag})'
 
 def main():
