@@ -143,17 +143,26 @@ class UXOverlayTests(unittest.TestCase):
             self.assertTrue(component.is_file(), "resolver component must be copied")
 
             # The store keeps each send's row and answers per group, not per "nth message".
-            self.assertIn("struct Group: Codable, Equatable {", store)
+            self.assertIn("struct Group: Codable, Equatable, Sendable {", store)
+            self.assertIn("var id: String", store)
+            self.assertIn("Group(id: UUID().uuidString, names: names, text: text, row: nil)", store)
+            self.assertIn("struct Stored: Codable, Sendable {", store)
+            # A normal chat keeps the order-based lookup it had.
+            self.assertIn("func images(conversation: String, text: String, occurrence: Int) -> [ImageAttachment] {", store)
             self.assertIn("func remember(_ images: [ImageAttachment], conversation: String, text: String, submission: String? = nil) -> String?", store)
             self.assertIn("func bind(submission: String, row: Int) {", store)
             self.assertIn("func groups(conversation: String) -> [HermesNextImageGroup] {", store)
             self.assertIn("func slots(of token: String) -> [Slot] {", store)
+            self.assertIn("func slots(conversation: String, text: String, occurrence: Int) -> [Slot] {", store)
             self.assertIn("func noteHighRow(_ row: Int, conversation: String) {", store)
-            self.assertNotIn("occurrence: Int", store)
+            self.assertNotIn("occurrence: Int) -> [Slot] {\n        loadIfNeeded()\n        guard let sets = index[Self.key(conversation: conversation, text: text)], occurrence < sets.count else { return [] }\n        return slots(of: sets[occurrence].id)", store.replace("return slots(of: sets[occurrence].id)", "return []"))
 
             # The chat resolves through the resolver, keeps photos under the message's own id, and
             # binds the row Hermes names.
             self.assertIn("private func imageClaims(_ items: [TranscriptItem]) -> [(entryID: String, token: String)] {", conv)
+            self.assertIn("guard isBotChat, let store = workspace?.imageStore, let key = stableKey else { return [] }", conv)
+            self.assertIn("if isBotChat, entry.imagePlaceholderCount > images.count {", conv)
+            self.assertIn("store.noteHighRow(rawMessages.compactMap(\\.id).max() ?? 0, conversation: key)", conv)
             self.assertIn("HermesNextImageOwnership.claims(rows: rows, groups: store.groups(conversation: key))", conv)
             self.assertIn("workspace?.imageStore.remember(images, conversation: key, text: text, submission: id.uuidString)", conv)
             self.assertIn("workspace?.imageStore.bind(submission: messageID.uuidString, row: row)", conv)
@@ -161,8 +170,8 @@ class UXOverlayTests(unittest.TestCase):
             self.assertIn("func sendAgain(_ entry: UserEntry) {\n        let images = images(for: entry)", conv)
             self.assertIn("can't be confirmed on this device", conv)
             # Nothing may call the store's old, order-based lookups.
-            self.assertNotIn("store.images(conversation:", conv)
-            self.assertNotIn("store.slots(conversation:", conv)
+            self.assertIn("store.images(conversation: key, text: entry.text, occurrence: occurrence)", conv)
+            self.assertIn("store.slots(conversation: key, text: entry.text, occurrence: occurrence)", conv)
             self.assertEqual(conv.count("store.noteHighRow("), 1)
 
             # Atomic rollback: one changed anchor leaves both files and the components untouched.
@@ -179,7 +188,7 @@ class UXOverlayTests(unittest.TestCase):
             self.assertFalse(component.exists(), "a failed patch must not leave the component")
 
     def test_bot_image_ownership_resolver_rules(self):
-        """#97 acceptance scenarios over the resolver's rules (mirror of HermesNextImageOwnership.claims)."""
+        """#97: a Bot row shows a group only when a receipt bound it (mirror of HermesNextImageOwnership.claims)."""
 
         def claims(rows, groups):
             resolved, used = {}, set()
@@ -191,24 +200,6 @@ class UXOverlayTests(unittest.TestCase):
                         resolved[row["entryID"]] = group["token"]
                         used.add(group["token"])
                         break
-            open_rows = [row for row in rows if row["entryID"] not in resolved]
-            open_groups = [group for group in groups if group["row"] is None and group["token"] not in used]
-            for text in {row["text"] for row in open_rows}:
-                waiting = [row for row in open_rows if row["text"] == text]
-                candidates = [group for group in open_groups if group["text"] == text]
-                if not waiting or not candidates:
-                    continue
-                if len(waiting) == len(candidates) and all(r["count"] == g["count"] for r, g in zip(waiting, candidates)):
-                    for row, group in zip(waiting, candidates):
-                        resolved[row["entryID"]] = group["token"]
-                        used.add(group["token"])
-                    continue
-                if len(waiting) != 1:
-                    continue
-                possible = [group for group in candidates if group["count"] == waiting[0]["count"]]
-                if len(possible) == 1:
-                    resolved[waiting[0]["entryID"]] = possible[0]["token"]
-                    used.add(possible[0]["token"])
             return resolved
 
         def row(entry, count, text="", row_id=None):
@@ -217,45 +208,40 @@ class UXOverlayTests(unittest.TestCase):
         def group(token, count, text="", row_id=None):
             return {"token": token, "text": text, "count": count, "row": row_id}
 
-        # The reported bug: one photo went first (A), then two more (B, C) were queued, no words.
-        older, newer = group("A.jpg", 1), group("BC.jpg", 2)
-        both = {"r1": row("m10", 1, row_id=10), "r2": row("m11", 2, row_id=11)}
-        # A window that shows both rows keeps them in order.
-        self.assertEqual(claims(list(both.values()), [older, newer]), {"m10": "A.jpg", "m11": "BC.jpg"})
-        # A window that shows only the later one gets its own two photos, never the older single one.
-        self.assertEqual(claims([both["r2"]], [older, newer]), {"m11": "BC.jpg"})
-        # A relaunch that loads only the older row shows the older photo, not the newer pair.
-        self.assertEqual(claims([both["r1"]], [older, newer]), {"m10": "A.jpg"})
+        # The reviewer's counterexample: this device only kept A (one photo, no words) and another
+        # device sent B (one photo, no words) which the chat now shows. Nothing ties A to B's row, so
+        # B's bubble shows no photo — never A, and Send Again has nothing wrong to send.
+        self.assertEqual(claims([row("m12", 1, row_id=12)], [group("A", 1)]), {})
+        # Same words, same count, two kept groups: still nothing to decide with.
+        self.assertEqual(claims([row("m11", 1, row_id=11), row("m12", 1, row_id=12)],
+                                [group("A", 1), group("B", 1)]), {})
+        # An empty caption and one photo on both sides is exactly the reported case: no guess.
+        self.assertEqual(claims([row("m11", 2, row_id=11)], [group("A", 1), group("BC", 2)]), {})
 
-        # Same photo count, different photos: an unbound window must not show the wrong one.
-        single_a, single_b = group("B.jpg", 1), group("C.jpg", 1)
-        self.assertEqual(claims([row("m12", 1, row_id=12)], [single_a, single_b]), {})
-        self.assertEqual(claims([row("m11", 1, row_id=11), row("m12", 1, row_id=12)], [single_a, single_b]),
-                         {"m11": "B.jpg", "m12": "C.jpg"})
+        # A receipt's row is decisive, whatever the words, the order or the page.
+        self.assertEqual(claims([row("m11", 1, row_id=11), row("m12", 1, row_id=12)],
+                                [group("A", 1, row_id=12), group("B", 1, row_id=11)]),
+                         {"m11": "B", "m12": "A"})
+        # The photos the row Hermes named, even when the older message isn't loaded.
+        self.assertEqual(claims([row("m11", 2, row_id=11)], [group("A", 1, row_id=10), group("BC", 2, row_id=11)]),
+                         {"m11": "BC"})
 
-        # A receipt's row is decisive: the bound group shows for its row only, whatever the order.
-        bound = [group("A.jpg", 1), group("BC.jpg", 2, row_id=22)]
-        rows = [row("m9", 2, row_id=9), row("m22", 2, row_id=22)]
-        self.assertEqual(claims(rows, bound), {"m22": "BC.jpg"})
+        # A bound row whose photo count disagrees with the stored row is never shown.
+        self.assertEqual(claims([row("m22", 2, row_id=22)], [group("X", 1, row_id=22)]), {})
+        # After a compaction rewrote the row ids the store forgets its bindings, so the group no
+        # longer claims the row that now wears its old id.
+        self.assertEqual(claims([row("m5", 2, row_id=5)], [group("A", 2, row_id=5)]), {"m5": "A"})
+        self.assertEqual(claims([row("m5", 2, row_id=5)], [group("A", 2)]), {})
 
-        # A bound row whose photo count disagrees is never shown.
-        self.assertEqual(claims([row("m22", 2, row_id=22)], [group("X.jpg", 1, row_id=22)]), {})
-
-        # A compaction that rewrote the row ids leaves a binding pointing at another message: the
-        # group is dropped rather than shown there (the store forgets rows when the highest falls).
-        self.assertEqual(claims([row("m5", 1, row_id=5)], [group("A.jpg", 1, row_id=5)]), {"m5": "A.jpg"})
-        self.assertEqual(claims([row("m5", 2, row_id=5)], [group("A.jpg", 1, row_id=5)]), {})
-
-        # Groups left over by failed sends stay unshown rather than pairing the wrong photo.
-        self.assertEqual(claims([row("m11", 1, row_id=11), row("m12", 2, row_id=12)],
-                                [group("A.jpg", 1), group("A2.jpg", 1), group("BC.jpg", 2)]), {})
-
-        # The Swift resolver carries the same rules.
+        # The Swift resolver carries these rules and nothing else.
         swift = (ROOT / "Customizations/Components/HermesNextImageOwnership.swift").read_text()
-        self.assertIn("waiting.count == candidates.count", swift)
-        self.assertIn("possible.count == 1", swift)
-        self.assertIn("group.count == row.count", swift)
+        self.assertIn("guard group.count == row.count else { continue }", swift)
         self.assertIn("static func rowID(ofEvent entryID: String) -> Int? {", swift)
+        for guess in ("possible.count == 1", "waiting.count == candidates.count", "zip(waiting, candidates)"):
+            self.assertNotIn(guess, swift, f"the resolver must not guess by order or count: {guess}")
+        store = (ROOT / "Scripts/hermesnext_customizations/image_ownership.py").read_text()
+        self.assertIn("if isBotChat", store)
+        self.assertIn("occurrence: occurrence", store)
 
     def test_all_ux_overlays_apply_together(self):
         with tempfile.TemporaryDirectory() as tmp:

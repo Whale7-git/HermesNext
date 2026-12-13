@@ -79,11 +79,12 @@ def test_full_apply_and_idempotency() -> None:
         assert "hermesNextCompactUnavailableReason" in manual
         assert "if hermesNextIsCompacting { throw HermesNextCompactBusy() }" in cm
         assert "defer { hermesNextIsCompacting = false }" in cm
-        assert 'case "compress", "compact" where isBotChat:' in cm
+        assert 'case "compress" where isBotChat:' in cm
+        assert 'case "compress", "compact" where isBotChat:' not in cm
         assert "hermesNextCompactSafely()\n            return\n" in cm
-        assert "func hermesNextReportCompactFailure(_ error: Error) {" in cm
+        assert "func hermesNextReportCompactFailure(_ error: Error) async {" in cm
         assert ("                    } catch {\n"
-                "                        hermesNextReportCompactFailure(error)\n"
+                "                        await hermesNextReportCompactFailure(error)\n"
                 "                    }\n") in cm
         assert cm.count("This Bot is busy with a reply or a compaction") == 2
         assert "Compaction could not be confirmed yet. Check Context Usage before trying again." in cm

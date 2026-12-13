@@ -10,9 +10,9 @@ import Foundation
 /// with these words" is a different message than the one the photos went with.
 ///
 /// So a group of kept photos carries the stored row Hermes gave its message when a receipt named one
-/// (`user_row_id`), and this resolver only shows a group whose row matches, or the one group that
-/// can only be this row. Anything else stays a placeholder: a wrong photo is worse than none, and
-/// Send Again must never send another message's photos.
+/// (`user_row_id`), and a Bot chat shows a group only where that row matches. It never guesses by
+/// words, order or count: anything unconfirmed stays a placeholder, because a wrong photo is worse
+/// than none and Send Again must never send another message's.
 struct HermesNextImageGroup: Equatable, Sendable {
     /// The group's first file name: its identity in the store.
     let token: String
@@ -33,40 +33,16 @@ enum HermesNextImageOwnership {
         let row: Int?
     }
 
-    /// entryID → token of the group it shows. A row that can't be tied to one group gets none.
+    /// entryID → token of the group it shows. A row that no receipt tied to a group gets none: a
+    /// photo sent without words (an empty text part) reads like the next one, so words, order and
+    /// count can't say which bubble a kept group belongs to.
     static func claims(rows: [Row], groups: [HermesNextImageGroup]) -> [String: String] {
         var claims: [String: String] = [:]
         var used: Set<String> = []
-        // 1. A group bound to the row Hermes named is that row's message, whatever else reads alike.
         for row in rows {
             guard let rowID = row.row else { continue }
             guard let group = groups.first(where: { $0.row == rowID && !used.contains($0.token) }) else { continue }
             guard group.count == row.count else { continue }
-            claims[row.entryID] = group.token
-            used.insert(group.token)
-        }
-        // 2. Groups no receipt bound: shown only when nothing else could be that message.
-        let openRows = rows.filter { claims[$0.entryID] == nil }
-        let openGroups = groups.filter { $0.row == nil && !used.contains($0.token) }
-        for text in Set(openRows.map(\.text)) {
-            let waiting = openRows.filter { $0.text == text }
-            let candidates = openGroups.filter { $0.text == text }
-            guard !waiting.isEmpty, !candidates.isEmpty else { continue }
-            // The rows on screen and the kept groups line up one for one: they were sent in this
-            // order, so each row's group is the one in its place.
-            if waiting.count == candidates.count,
-               zip(waiting, candidates).allSatisfy({ $0.0.count == $0.1.count }) {
-                for (row, group) in zip(waiting, candidates) {
-                    claims[row.entryID] = group.token
-                    used.insert(group.token)
-                }
-                continue
-            }
-            // A window holding one of them (a page, a relaunch, a compaction rewriting the chat):
-            // it is that row's only when exactly one kept group can be it.
-            guard waiting.count == 1, let row = waiting.first else { continue }
-            let possible = candidates.filter { $0.count == row.count }
-            guard possible.count == 1, let group = possible.first else { continue }
             claims[row.entryID] = group.token
             used.insert(group.token)
         }

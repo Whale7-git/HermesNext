@@ -96,17 +96,18 @@ OLD_GROUPS = """    private static func key(conversation: String, text: String) 
 NEW_GROUPS = """    /// One send's photos: the files, the words they went with, and the stored row Hermes gave the
     /// message once a receipt named one. A group without a row is only shown when it is the one
     /// message that can be it (`HermesNextImageOwnership`).
-    struct Group: Codable, Equatable {
+    struct Group: Codable, Equatable, Sendable {
+        var id: String
         var names: [String]
         var text: String
         var row: Int?
 
-        var token: String { names.first ?? "" }
+        var token: String { id }
     }
 
     /// What the index holds on disk: this build's groups, the sends waiting for a row, and the
     /// highest row each chat showed.
-    struct Stored: Codable {
+    struct Stored: Codable, Sendable {
         var groups: [String: [Group]]
         var pending: [String: String]?
         var highRows: [String: Int]?
@@ -126,21 +127,21 @@ NEW_GROUPS = """    /// One send's photos: the files, the words they went with, 
         guard !images.isEmpty else { return nil }
         loadIfNeeded()
         if let submission, let token = pending[submission],
-           index.values.contains(where: { groups in groups.contains { $0.token == token } }) {
+           index.values.contains(where: { groups in groups.contains { $0.id == token } }) {
             return token
         }
         let files = images.map { (name: $0.id.uuidString + ".jpg", data: $0.jpegData) }
         let names = files.map(\\.name)
-        let group = Group(names: names, text: text, row: nil)
+        let group = Group(id: UUID().uuidString, names: names, text: text, row: nil)
         for (image, name) in zip(images, names) { recent[name] = image }
         index[Self.key(conversation: conversation, text: text), default: []].append(group)
-        if let submission { pending[submission] = group.token }
+        if let submission { pending[submission] = group.id }
         save(files)
         // Until the files are on disk `recent` answers for them.
         Task { @MainActor [weak self] in
             for name in names { self?.recent[name] = nil }
         }
-        return group.token
+        return group.id
     }
 
     /// Binds the photos a send kept to the stored row Hermes gave its message.
@@ -149,7 +150,7 @@ NEW_GROUPS = """    /// One send's photos: the files, the words they went with, 
         guard let token = pending[submission] else { return }
         pending[submission] = nil
         for (key, groups) in index {
-            guard let position = groups.firstIndex(where: { $0.token == token }) else { continue }
+            guard let position = groups.firstIndex(where: { $0.id == token }) else { continue }
             index[key]?[position].row = row
             break
         }
@@ -162,7 +163,7 @@ NEW_GROUPS = """    /// One send's photos: the files, the words they went with, 
         var kept: [HermesNextImageGroup] = []
         for key in index.keys.filter({ $0.hasPrefix(conversation + Self.separator) }).sorted() {
             for group in index[key] ?? [] where !group.names.isEmpty {
-                kept.append(HermesNextImageGroup(token: group.token, text: group.text,
+                kept.append(HermesNextImageGroup(token: group.id, text: group.text,
                                                  count: group.names.count, row: group.row))
             }
         }
@@ -206,12 +207,30 @@ NEW_GROUPS = """    /// One send's photos: the files, the words they went with, 
         case file(id: UUID, url: URL)
     }
 
+    /// Images for the `occurrence`-th user message with this text in the conversation (a normal
+    /// chat's lookup, unchanged).
+    func images(conversation: String, text: String, occurrence: Int) -> [ImageAttachment] {
+        slots(conversation: conversation, text: text, occurrence: occurrence).compactMap { slot in
+            switch slot {
+            case .ready(let image): image
+            case .file(let id, let url): (try? Data(contentsOf: url)).flatMap { ImageAttachment(jpegData: $0, id: id) }
+            }
+        }
+    }
+
+    /// `images` without reading anything: what's at hand, and which files hold the rest (for
+    /// `read`, off the main thread).
+    func slots(conversation: String, text: String, occurrence: Int) -> [Slot] {
+        loadIfNeeded()
+        guard let sets = index[Self.key(conversation: conversation, text: text)], occurrence < sets.count else { return [] }
+        return slots(of: sets[occurrence].id)
+    }
+
     /// The slots of one group: what's at hand, and which files hold the rest (for `read`, off the
     /// main thread).
     func slots(of token: String) -> [Slot] {
         loadIfNeeded()
-        guard let group = index.values.first(where: { groups in groups.contains { $0.token == token } })?
-            .first(where: { $0.token == token }) else { return [] }
+        guard let group = group(token) else { return [] }
         return group.names.map { name in
             if let image = recent[name] { return .ready(image) }
             return .file(id: UUID(uuidString: String(name.dropLast(4))) ?? UUID(), url: directory.appending(path: name))
@@ -226,6 +245,13 @@ NEW_GROUPS = """    /// One send's photos: the files, the words they went with, 
             case .file(let id, let url): (try? Data(contentsOf: url)).flatMap { ImageAttachment(jpegData: $0, id: id) }
             }
         }
+    }
+
+    private func group(_ token: String) -> Group? {
+        for groups in index.values {
+            if let group = groups.first(where: { $0.id == token }) { return group }
+        }
+        return nil
     }
 
     /// Writes the index, and any new files before it, off the main thread in order.
@@ -278,7 +304,9 @@ NEW_LOAD = """    private func loadIfNeeded() {
             } else {
                 text = ""
             }
-            let groups = sets.filter { !$0.isEmpty }.map { Group(names: $0, text: text, row: nil) }
+            let groups = sets.filter { !$0.isEmpty }.map {
+                Group(id: UUID().uuidString, names: $0, text: text, row: nil)
+            }
             if !groups.isEmpty { converted[key] = groups }
         }
         index = converted
@@ -358,11 +386,11 @@ OLD_RESOLVE = """    /// The images `resolveImages` would read for these rows, r
     }
 """
 
-NEW_RESOLVE = """    /// The photos each stored row shows, as far as their ownership is confirmed (#97): a group the
-    /// row Hermes named is bound to, or the one group that can only be this row. A row the store
-    /// can't be tied to shows its placeholders instead of another message's photos.
+NEW_RESOLVE = """    /// The photos a Bot row shows: only the group a receipt bound to that row (#97). A photo sent
+    /// without words reads like the next one, so nothing here guesses by words, order or count: a
+    /// row that can't be tied to a group keeps its placeholder instead of another message's photo.
     private func imageClaims(_ items: [TranscriptItem]) -> [(entryID: String, token: String)] {
-        guard let store = workspace?.imageStore, let key = stableKey else { return [] }
+        guard isBotChat, let store = workspace?.imageStore, let key = stableKey else { return [] }
         var rows: [HermesNextImageOwnership.Row] = []
         for item in items {
             guard case .user(let entry) = item, entry.imagePlaceholderCount > 0 else { continue }
@@ -371,9 +399,9 @@ NEW_RESOLVE = """    /// The photos each stored row shows, as far as their owner
                                                      row: HermesNextImageOwnership.rowID(ofEvent: entry.id)))
         }
         guard !rows.isEmpty else { return [] }
-        // A compaction rewrites a chat's rows: the ids kept before it then stand for other messages.
-        let highest = items.compactMap { HermesNextImageOwnership.rowID(ofEvent: $0.id) }.max() ?? 0
-        store.noteHighRow(highest, conversation: key)
+        // A compaction rewrites a chat's rows: the chat's newest row falls, and the ids kept before
+        // it then stand for other messages. The chat's newest row, not the loaded page's.
+        store.noteHighRow(rawMessages.compactMap(\\.id).max() ?? 0, conversation: key)
         let claims = HermesNextImageOwnership.claims(rows: rows, groups: store.groups(conversation: key))
         return rows.compactMap { row in claims[row.entryID].map { (entryID: row.entryID, token: $0) } }
     }
@@ -381,11 +409,23 @@ NEW_RESOLVE = """    /// The photos each stored row shows, as far as their owner
     /// The images `resolveImages` would read for these rows, read off the main thread first, so
     /// building the rows finds them in memory. (Rows aren't redrawn for images that arrive later.)
     private func preloadImages(for items: [TranscriptItem]) async {
-        guard let store = workspace?.imageStore else { return }
+        guard let store = workspace?.imageStore, let key = stableKey else { return }
         var wanted: [(entryID: String, slots: [SentImageStore.Slot])] = []
-        for claim in imageClaims(items) where userImages[claim.entryID] == nil {
-            let slots = store.slots(of: claim.token)
-            if !slots.isEmpty { wanted.append((claim.entryID, slots)) }
+        if isBotChat {
+            for claim in imageClaims(items) where userImages[claim.entryID] == nil {
+                let slots = store.slots(of: claim.token)
+                if !slots.isEmpty { wanted.append((claim.entryID, slots)) }
+            }
+        } else {
+            var occurrences: [String: Int] = [:]
+            for item in items {
+                guard case .user(let entry) = item, entry.imagePlaceholderCount > 0 else { continue }
+                let occurrence = occurrences[entry.text, default: 0]
+                occurrences[entry.text] = occurrence + 1
+                guard userImages[entry.id] == nil else { continue }
+                let slots = store.slots(conversation: key, text: entry.text, occurrence: occurrence)
+                if !slots.isEmpty { wanted.append((entry.id, slots)) }
+            }
         }
         let files = wanted.flatMap(\\.slots).compactMap { slot -> URL? in
             if case .file(_, let url) = slot { url } else { nil }
@@ -403,13 +443,36 @@ NEW_RESOLVE = """    /// The photos each stored row shows, as far as their owner
         }
     }
 
-    /// Re-attaches the photos this device kept for the user rows the server stored with photo lines
-    /// (`@image:` paths and `[screenshot]` placeholders, ``StoredImages``).
+    /// Re-attaches locally kept images to user messages the server stored with photo lines
+    /// (`@image:` paths and `[screenshot]` placeholders, ``StoredImages``). A Bot row shows a group
+    /// only where a receipt tied it to that row; a normal chat keeps its order-based lookup.
     private func resolveImages(in items: [TranscriptItem]) {
-        guard let store = workspace?.imageStore else { return }
-        for claim in imageClaims(items) where userImages[claim.entryID] == nil {
-            let images = store.images(of: claim.token)
-            if !images.isEmpty { userImages[claim.entryID] = images }
+        guard let store = workspace?.imageStore, let key = stableKey else { return }
+        if isBotChat {
+            let claims = imageClaims(items)
+            let claimed = Set(claims.map(\\.entryID))
+            for claim in claims {
+                let images = store.images(of: claim.token)
+                userImages[claim.entryID] = images.isEmpty ? nil : images
+            }
+            // A page rebuilt with other photos bound (or with none) must not keep showing what this
+            // device resolved for it earlier.
+            for item in items {
+                guard case .user(let entry) = item, entry.imagePlaceholderCount > 0 else { continue }
+                guard !claimed.contains(entry.id), HermesNextImageOwnership.rowID(ofEvent: entry.id) != nil else { continue }
+                userImages[entry.id] = nil
+            }
+            return
+        }
+        var occurrences: [String: Int] = [:]
+        for item in items {
+            guard case .user(let entry) = item, entry.imagePlaceholderCount > 0 else { continue }
+            let occurrence = occurrences[entry.text, default: 0]
+            occurrences[entry.text] = occurrence + 1
+            if userImages[entry.id] == nil {
+                let images = store.images(conversation: key, text: entry.text, occurrence: occurrence)
+                if !images.isEmpty { userImages[entry.id] = images }
+            }
         }
     }
 """
@@ -419,9 +482,9 @@ OLD_START = """        userImages[entry.id] = images
 """
 
 NEW_START = """        userImages[entry.id] = images
-        if !images.isEmpty, let key = stableKey {
+        if isBotChat, !images.isEmpty, let key = stableKey {
             // Kept under the message's own id, so the row Hermes gives it can be bound to them
-            // (`bind(submission:row:)`, #97).
+            // (`bind(submission:row:)`, #97). A normal chat keeps its own order-based write.
             workspace?.imageStore.remember(images, conversation: key, text: text, submission: id.uuidString)
         }
         armedSteers = []
@@ -433,7 +496,7 @@ OLD_RUN_TURN_REMEMBER = """                    if !remembered, !images.isEmpty, 
                     }
 """
 
-NEW_RUN_TURN_REMEMBER = """                    if !remembered, !images.isEmpty, let key = stableKey {
+_UNUSED_RUN_TURN_REMEMBER = """                    if !remembered, !images.isEmpty, let key = stableKey {
                         // Kept with the message already (`start`): a retried send re-registers the
                         // same submission instead of keeping its photos twice.
                         workspace.imageStore.remember(images, conversation: key, text: text,
@@ -448,10 +511,14 @@ OLD_GATEWAY_REMEMBER = """                if !images.isEmpty, let key = stableKe
 """
 
 NEW_GATEWAY_REMEMBER = """                if !images.isEmpty, let key = stableKey {
-                    // Kept with the message already (`start`), under its own id: the row Hermes
-                    // gives it is bound to these photos (#97).
-                    workspace?.imageStore.remember(images, conversation: key, text: text,
-                                                   submission: messageID.uuidString)
+                    if isBotChat {
+                        // One group per message: the same submission keeps one, and the row Hermes
+                        // names below is bound to it (#97).
+                        workspace?.imageStore.remember(images, conversation: key, text: text,
+                                                       submission: messageID.uuidString)
+                    } else {
+                        workspace?.imageStore.remember(images, conversation: key, text: text)
+                    }
                 }
 """
 
@@ -495,11 +562,11 @@ OLD_SEND_AGAIN = """    /// Send Again: the same message as a new turn.
     }
 """
 
-NEW_SEND_AGAIN = """    /// Send Again: the same message as a new turn. A message whose photos this device can't tie to
-    /// it goes without them, never with another message's (#97): the card says so instead.
+NEW_SEND_AGAIN = """    /// Send Again: the same message as a new turn. In a Bot Chat a message whose photos this device
+    /// can't tie to it goes without them, never with another message's (#97): the card says so.
     func sendAgain(_ entry: UserEntry) {
         let images = images(for: entry)
-        guard entry.imagePlaceholderCount <= images.count else {
+        if isBotChat, entry.imagePlaceholderCount > images.count {
             addReceipt(String(localized: "Not sent · this message's photos can't be confirmed on this device. Add them again in the composer."), symbol: "info.circle")
             return
         }
@@ -513,7 +580,6 @@ def transform_model(text):
     for old, new, label in (
         (OLD_RESOLVE, NEW_RESOLVE, "image resolve"),
         (OLD_START, NEW_START, "image remember on send"),
-        (OLD_RUN_TURN_REMEMBER, NEW_RUN_TURN_REMEMBER, "image remember api turn"),
         (OLD_GATEWAY_REMEMBER, NEW_GATEWAY_REMEMBER, "image remember gateway turn"),
         (OLD_OUTCOME, NEW_OUTCOME, "image bind on receipt"),
         (OLD_HOLD_REMEMBER, NEW_HOLD_REMEMBER, "image remember held message"),
