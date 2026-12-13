@@ -131,9 +131,13 @@ struct HermesNextCustomizationsView: View {
                             Text("Local Live Activity & Keep-Alive")
                                 .foregroundStyle(Theme.primaryText)
                             Text(localLiveActivity.isEnabled
-                                ? String(localized: "On · Keep-alive limit \(localLiveActivity.keepAliveDuration.label)")
+                                ? (localLiveActivity.locationKeepAliveEnabled
+                                    ? String(localized: "On · Keep-alive limit \(localLiveActivity.keepAliveDuration.label)")
+                                    : String(localized: "On · Location keep-alive off"))
                                 : (localLiveActivity.localCompletionNotificationEnabled
-                                    ? String(localized: "Alerts only · Keep-alive limit \(localLiveActivity.keepAliveDuration.label)")
+                                    ? (localLiveActivity.locationKeepAliveEnabled
+                                        ? String(localized: "Alerts only · Keep-alive limit \(localLiveActivity.keepAliveDuration.label)")
+                                        : String(localized: "Alerts only · Location keep-alive off"))
                                     : String(localized: "Off · Native Live Activity without APNs")))
                                 .font(.caption)
                                 .foregroundStyle(Theme.secondaryText)
@@ -155,6 +159,7 @@ struct HermesNextCustomizationsView: View {
                         && HermesNextBuildManifest.isApplied("widgets_catalog")
                         && HermesNextBuildManifest.isApplied("notification_content_catalog")
                         && HermesNextBuildManifest.isApplied("tool_descriptor_localization")
+                        && HermesNextBuildManifest.isApplied("relative_time_localization")
                 )
                 builtInRow(
                     title: String(localized: "iOS Keyboard Return-to-Send"),
@@ -184,6 +189,7 @@ struct HermesNextCustomizationsView: View {
                         && HermesNextBuildManifest.isApplied("inspector_team_tab_fix")
                         && HermesNextBuildManifest.isApplied("helper_team_completeness_fix")
                         && HermesNextBuildManifest.isApplied("model_settings_fix")
+                        && HermesNextBuildManifest.isApplied("apps_and_tools_cancel_fix")
                 )
                 builtInRow(
                     title: String(localized: "Chat Tools & Context Usage"),
@@ -211,6 +217,8 @@ struct HermesNextCustomizationsView: View {
                         && HermesNextBuildManifest.isApplied("queue_store_safe_write")
                         && HermesNextBuildManifest.isApplied("composer_attachment_send_race")
                         && HermesNextBuildManifest.isApplied("edit_queued_draft_restore")
+                        && HermesNextBuildManifest.isApplied("gateway_scoped_queue_key")
+                        && HermesNextBuildManifest.isApplied("persist_queue_paused")
                 )
                 NavigationLink {
                     HermesNextPatchReportView()
