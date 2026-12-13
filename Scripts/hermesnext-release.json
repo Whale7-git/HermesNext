@@ -1,6 +1,6 @@
 {
-  "version": "1.0.42",
-  "build": 42,
+  "version": "1.0.43",
+  "build": 43,
   "upstream_sha": "555a389",
-  "notes": "Release 1.0.42 (Build 42): Auto-prefetch live Context Usage RPC for the toolbar ring on session open and after turn/compaction completion (eliminating the gray gauge fallback when historical messages omit context_used), add a Reply Outline (Markdown heading hierarchy) tab inside the Chat Outline sheet, and add an upstream-sync guardrail to CI's upstream boundary check."
+  "notes": "聊天可靠性修复：保护新会话换键时的队列、待发消息和附件；修复粘贴文件后立即发送可能漏带附件；手动压缩防重复点击，Bot 明确显示结果，压缩后刷新用量；恢复「工具」「网关」的通用中文译文。"
 }
