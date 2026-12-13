@@ -5,6 +5,8 @@ import json
 import pathlib
 import sys
 
+from hermesnext_customizations import waiting_queue_migration
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
@@ -850,8 +852,23 @@ def apply_queue_store_safe_write(root):
     return _apply_atomic_patches([(target, patches)], "queue store safe write")
 
 
+def apply_waiting_queue_migration(root):
+    paths = [(root / "App/Model/FollowUps.swift", waiting_queue_migration.transform_store),
+             (root / "App/Model/ConversationModel.swift", waiting_queue_migration.transform_conversation),
+             (root / "App/Model/BotWorkspace.swift", waiting_queue_migration.transform_workspace)]
+    patches = []
+    try:
+        for path, transform in paths:
+            before = path.read_text()
+            patches.append((path, [(before, transform(before))]))
+    except (OSError, ValueError) as error:
+        warning(f"waiting queue migration: {error}; refusing a partial migration patch")
+        return False
+    return _apply_atomic_patches(patches, "waiting queue migration")
+
+
 def apply(root):
-    return {
+    result = {
         "apps_and_tools_cancel_fix": apply_apps_and_tools_cancel_fix(root),
         "relative_time_localization": apply_relative_time_localization(root),
         "composer_attachment_send_race": apply_composer_attachment_send_race(root),
@@ -860,6 +877,11 @@ def apply(root):
         "persist_queue_paused": apply_persist_queue_paused(root),
         "queue_store_safe_write": apply_queue_store_safe_write(root),
     }
+    result["waiting_queue_migration"] = (
+        result["queue_store_safe_write"] and result["gateway_scoped_queue_key"]
+        and apply_waiting_queue_migration(root)
+    )
+    return result
 
 
 def main():
