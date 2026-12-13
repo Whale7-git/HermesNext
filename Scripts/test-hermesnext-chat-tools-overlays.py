@@ -60,6 +60,9 @@ def test_full_apply_and_idempotency() -> None:
         assert "func hermesNextCompactSafely()" in cm
         assert "var hermesNextJumpTarget:" in cm
         assert "!queuePaused" in cm and "followUps.isEmpty" in cm
+        assert 'let isCompactCommand = entry.name == "compress" || entry.name == "compact"' in cm
+        assert "let requestTimeout: Duration = isCompactCommand ? .seconds(300) : .seconds(120)" in cm
+        assert "Compaction confirmation timed out." in cm
 
         cs = (tmp / "App/Views/Chat/ChatScreen.swift").read_text(encoding="utf-8")
         assert "HermesNextChatToolsPresenter(" in cs
