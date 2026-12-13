@@ -121,9 +121,9 @@ struct HermesNextChatToolsPresenter: ViewModifier {
     let canCompact: Bool
     let compactUnavailableReason: String?
     let onCompact: (() -> Void)?
-    let onJumpToRow: ((String, String) -> Void)?
+    let onJumpToRow: ((String, String, Bool) -> Void)?
 
-    @State private var pendingJump: (rowID: String, displayID: String)?
+    @State private var pendingJump: (rowID: String, displayID: String, isReply: Bool)?
     @State private var pendingOpenMagpieAfterSettings = false
 
     func body(content: Content) -> some View {
@@ -137,7 +137,7 @@ struct HermesNextChatToolsPresenter: ViewModifier {
             .sheet(item: $activeSheet, onDismiss: {
                 if let target = pendingJump {
                     pendingJump = nil
-                    onJumpToRow?(target.rowID, target.displayID)
+                    onJumpToRow?(target.rowID, target.displayID, target.isReply)
                 } else if pendingOpenMagpieAfterSettings {
                     pendingOpenMagpieAfterSettings = false
                     activeSheet = .magpie(tab: nil)
@@ -152,8 +152,8 @@ struct HermesNextChatToolsPresenter: ViewModifier {
                         onCompact: onCompact
                     )
                 case .questionsOutline:
-                    HermesNextQuestionsOutlineSheet(conversation: conversation) { rowID, displayID in
-                        pendingJump = (rowID, displayID)
+                    HermesNextQuestionsOutlineSheet(conversation: conversation) { rowID, displayID, isReply in
+                        pendingJump = (rowID, displayID, isReply)
                     }
                 case .messageExport(let preselectID):
                     HermesNextMessageExportSheet(
