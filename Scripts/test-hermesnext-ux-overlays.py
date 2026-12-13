@@ -51,7 +51,7 @@ class UXOverlayTests(unittest.TestCase):
     def test_composer_attachment_send_race_and_atomic_rollback(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            files = ["App/Model/ConversationModel.swift", "App/Views/Composer/ComposerView.swift"]
+            files = ["App/Model/ConversationModel.swift", "App/Views/Composer/ComposerView.swift", "App/Views/Composer/PillTextView.swift"]
             _copy_files(root, files)
 
             self.assertTrue(MOD.apply_composer_attachment_send_race(root))
@@ -62,6 +62,13 @@ class UXOverlayTests(unittest.TestCase):
             self.assertIn("pendingCount: conversation.pendingAttachmentLoads", comp)
             self.assertGreaterEqual(comp.count("beginAttachmentLoad("), 7)
             self.assertGreaterEqual(comp.count("endAttachmentLoad("), 7)
+            pill = (root / "App/Views/Composer/PillTextView.swift").read_text()
+            paste = pill[pill.index("guard let finish = pasteFiles?(files.count)"):]
+            self.assertLess(paste.index("pasteFiles?(files.count)"), paste.index("await PastedFiles.copy(files)"))
+            self.assertIn("defer { pasted.remove() }", paste)
+            self.assertIn("guard !Task.isCancelled, urls.count == count", comp)
+            self.assertIn("defer { owner.endAttachmentLoad(count: count) }", comp)
+            self.assertIn("let owner = conversation", comp)
 
             # Atomic rollback if second file fails
             _copy_files(root, files)
@@ -128,16 +135,27 @@ class UXOverlayTests(unittest.TestCase):
                 "App/Support/Formatting.swift",
                 "App/Model/ConversationModel.swift",
                 "App/Views/Composer/ComposerView.swift",
+                "App/Views/Composer/PillTextView.swift",
                 "App/Model/BotWorkspace.swift",
                 "App/Model/FollowUps.swift",
             ])
             result = MOD.apply(root)
-            self.assertEqual(len(result), 7)
+            self.assertEqual(len(result), 8)
             self.assertTrue(all(result.values()), f"Expected all UX overlays to pass: {result}")
             conv = (root / "App/Model/ConversationModel.swift").read_text()
             self.assertIn("cancelDeferredSend()", conv)
             self.assertIn("let draftSnapshot = draft", conv)
             self.assertIn("let legacyQueue = FollowUpQueueStore.load(key: key)", conv)
+            migration = conv.split("private func waitingChatCreated", 1)[1].split("private func waitingChatLeft", 1)[0]
+            self.assertLess(migration.index("stageWaitingMigration"), migration.index("guard workspace.keepWaiting"))
+            self.assertLess(migration.index("guard workspace.keepWaiting"), migration.index("save([], key: before)"))
+            self.assertEqual(conv.count("try waitingChatLeft()"), 2)
+            ws = (root / "App/Model/BotWorkspace.swift").read_text().split("private func restoreWaitingChats", 1)[1]
+            self.assertLess(ws.index("guard WaitingChatStore.save(restored"), ws.index("for key in oldKeysAfterCommit"))
+            self.assertLess(ws.index("for key in oldKeysAfterCommit"), ws.index("conversation.sendWaiting(message)"))
+            store = (root / "App/Model/FollowUps.swift").read_text()
+            self.assertIn("samePayload($0.0.message, $0.1.message)", store)
+            self.assertIn("verifiedMigrationRead", store)
 
 
 if __name__ == "__main__":

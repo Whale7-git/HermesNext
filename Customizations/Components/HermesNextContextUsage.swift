@@ -154,7 +154,7 @@ enum HermesNextContextFormatters {
         case "system", "system_prompt", "instructions":
             return String(localized: "System Prompt")
         case "tools", "tool_definitions", "tool_schemas":
-            return String(localized: "Tools")
+            return String(localized: "Tool Definitions")
         case "tool_results", "tool_outputs":
             return String(localized: "Tool Results")
         case "memory", "memories":
@@ -178,7 +178,7 @@ enum HermesNextContextFormatters {
             case "system", "system prompt", "instructions":
                 return String(localized: "System Prompt")
             case "tools", "tool definitions":
-                return String(localized: "Tools")
+                return String(localized: "Tool Definitions")
             case "tool results", "tool outputs":
                 return String(localized: "Tool Results")
             case "memory", "memories":
@@ -212,7 +212,7 @@ enum HermesNextContextFormatters {
         case "estimate", "estimated", "heuristic":
             return String(localized: "Estimated")
         case "gateway", "runtime", "session":
-            return String(localized: "Gateway")
+            return String(localized: "Gateway Live")
         default:
             return source
         }
@@ -231,13 +231,47 @@ final class HermesNextContextUsageStore {
     }
 
     private var snapshots: [String: Snapshot] = [:]
+    private var compactionGenerations: [String: Int] = [:]
+    private var compactingScopes: Set<String> = []
+
+    func compactionStarted(for conversation: ConversationModel) -> String? {
+        guard let key = cacheKey(for: conversation) else { return nil }
+        compactingScopes.insert(key)
+        invalidate(key)
+        return key
+    }
+
+    func compactionEnded(_ original: String?, for conversation: ConversationModel) {
+        let current = cacheKey(for: conversation)
+        for key in Set([original, current].compactMap { $0 }) {
+            compactingScopes.remove(key)
+            invalidate(key)
+        }
+    }
+
+    private func invalidate(_ key: String) {
+        snapshots.removeValue(forKey: key)
+        let prefix = key + "|"
+        attemptedTokens = attemptedTokens.filter { !$0.hasPrefix(prefix) }
+        compactionGenerations[key, default: 0] += 1
+    }
+
+    func freshness(for conversation: ConversationModel) -> Int {
+        guard let key = cacheKey(for: conversation) else { return 0 }
+        return compactionGenerations[key, default: 0]
+    }
+
+    func isCompacting(_ conversation: ConversationModel) -> Bool {
+        guard let key = cacheKey(for: conversation) else { return false }
+        return compactingScopes.contains(key)
+    }
     @ObservationIgnored private var inFlightTokens: Set<String> = []
     @ObservationIgnored private var attemptedTokens: Set<String> = []
 
     private init() {}
 
     func record(_ breakdown: HermesNextContextBreakdown, for conversation: ConversationModel) {
-        guard let percent = breakdown.effectivePercent, let key = cacheKey(for: conversation) else { return }
+        guard !isCompacting(conversation), let percent = breakdown.effectivePercent, let key = cacheKey(for: conversation) else { return }
         snapshots[key] = Snapshot(
             percent: percent,
             assistantTurnCount: assistantTurnCount(in: conversation),
@@ -247,19 +281,21 @@ final class HermesNextContextUsageStore {
 
     func syncedPercent(for conversation: ConversationModel) -> Double? {
         guard let key = cacheKey(for: conversation), let snapshot = snapshots[key] else { return nil }
-        guard snapshot.assistantTurnCount >= assistantTurnCount(in: conversation) else { return nil }
+        guard snapshot.assistantTurnCount == assistantTurnCount(in: conversation),
+              snapshot.completedCommandCount == completedCommandCount(in: conversation) else { return nil }
         return snapshot.percent
     }
 
     func prefetchIfNeeded(for conversation: ConversationModel) async {
-        guard !conversation.isWorking else { return }
+        guard !conversation.isWorking, !isCompacting(conversation) else { return }
         guard let sessionID = conversation.runtimeSessionID ?? conversation.sessionID, !sessionID.isEmpty else { return }
         guard let roster = conversation.gatewayRosterForCheckpoints, roster.state.isOnline else { return }
         guard let key = cacheKey(for: conversation) else { return }
 
         let turns = assistantTurnCount(in: conversation)
         let cmds = completedCommandCount(in: conversation)
-        let stateToken = "\(key)|\(turns)|\(cmds)"
+        let generation = freshness(for: conversation)
+        let stateToken = "\(key)|\(turns)|\(cmds)|\(generation)"
         guard !inFlightTokens.contains(stateToken), !attemptedTokens.contains(stateToken) else { return }
 
         inFlightTokens.insert(stateToken)
@@ -277,13 +313,15 @@ final class HermesNextContextUsageStore {
                 attemptedTokens.remove(stateToken)
                 return
             }
-            guard cacheKey(for: conversation) == key else { return }
+            guard cacheKey(for: conversation) == key, freshness(for: conversation) == generation,
+                  !isCompacting(conversation), assistantTurnCount(in: conversation) == turns,
+                  completedCommandCount(in: conversation) == cmds else { return }
             let breakdown = HermesNextContextBreakdown.parse(result)
             record(breakdown, for: conversation)
         } catch is CancellationError {
             attemptedTokens.remove(stateToken)
         } catch {
-            // Silent fallback on auto-prefetch; opening the sheet still surfaces diagnostics.
+            // A failed post-compaction fetch must not revive a historical percentage.
         }
     }
 
@@ -324,7 +362,9 @@ struct HermesNextContextUsageRingButton: View {
     }
 
     private var percent: Double? {
-        usageStore.syncedPercent(for: conversation) ?? HermesNextContextFormatters.ringPercent(for: usage)
+        if let synced = usageStore.syncedPercent(for: conversation) { return synced }
+        guard usageStore.freshness(for: conversation) == 0 else { return nil }
+        return HermesNextContextFormatters.ringPercent(for: usage)
     }
 
     private var prefetchTriggerKey: String {
@@ -335,7 +375,7 @@ struct HermesNextContextUsageRingButton: View {
         let working = conversation.isWorking ? "1" : "0"
         let turns = usageStore.assistantTurnCount(in: conversation)
         let cmds = usageStore.completedCommandCount(in: conversation)
-        return "\(gw)|\(sid)|\(model)|\(online)|\(working)|\(turns)|\(cmds)"
+        return "\(gw)|\(sid)|\(model)|\(online)|\(working)|\(turns)|\(cmds)|\(usageStore.freshness(for: conversation))"
     }
 
     var body: some View {
@@ -421,6 +461,7 @@ struct HermesNextContextUsageSheet: View {
 
     private struct RequestToken: Equatable {
         let requestID: UUID
+        let compactionGeneration: Int
         let gatewayID: UUID?
         let sessionID: String
         let model: String?
@@ -530,7 +571,7 @@ struct HermesNextContextUsageSheet: View {
         let gw = conversation.workspace?.bot.id.uuidString ?? "none"
         let sid = conversation.runtimeSessionID ?? conversation.sessionID ?? "none"
         let model = conversation.model?.model ?? "default"
-        return "\(gw)|\(sid)|\(model)|\(refreshNonce.uuidString)"
+        return "\(gw)|\(sid)|\(model)|\(refreshNonce.uuidString)" + "|" + String(HermesNextContextUsageStore.shared.freshness(for: conversation))
     }
 
     @ViewBuilder
@@ -639,7 +680,13 @@ struct HermesNextContextUsageSheet: View {
 
     @MainActor
     private func loadBreakdown() async {
-        let fallbackUsage = HermesNextContextFormatters.latestContextUsage(in: conversation)
+        let store = HermesNextContextUsageStore.shared
+        guard !store.isCompacting(conversation) else {
+            loadState = .idle
+            return
+        }
+        let fallbackUsage = store.freshness(for: conversation) == 0
+            ? HermesNextContextFormatters.latestContextUsage(in: conversation) : nil
         guard let sessionID = conversation.runtimeSessionID ?? conversation.sessionID, !sessionID.isEmpty else {
             loadState = .fallback(nil, .noSession)
             return
@@ -655,6 +702,7 @@ struct HermesNextContextUsageSheet: View {
 
         let token = RequestToken(
             requestID: UUID(),
+            compactionGeneration: store.freshness(for: conversation),
             gatewayID: conversation.workspace?.bot.id,
             sessionID: sessionID,
             model: conversation.model?.model
@@ -695,7 +743,9 @@ struct HermesNextContextUsageSheet: View {
         let currentGW = conversation.workspace?.bot.id
         let currentSID = conversation.runtimeSessionID ?? conversation.sessionID
         let currentModel = conversation.model?.model
+        let store = HermesNextContextUsageStore.shared
         return currentGW == token.gatewayID && currentSID == token.sessionID && currentModel == token.model
+            && store.freshness(for: conversation) == token.compactionGeneration && !store.isCompacting(conversation)
     }
 
     static func requestWithBoundedTimeout(

@@ -45,7 +45,7 @@ def apply_chat_context_usage(root: pathlib.Path) -> tuple[bool, dict[pathlib.Pat
     if marker in original:
         return True, {}
 
-    anchor = """    private func executeOnGateway(_ entry: CommandEntry, roster: BotRoster) async {
+    anchor = r"""    private func executeOnGateway(_ entry: CommandEntry, roster: BotRoster) async {
         let commandLine = entry.argument.map { "\(entry.name) \($0)" } ?? entry.name
         do {
             let runtime = try await ensureRuntime()
@@ -73,8 +73,11 @@ def apply_chat_context_usage(root: pathlib.Path) -> tuple[bool, dict[pathlib.Pat
         }
     }"""
 
-    injection = """    var hermesNextCanCompactSafely: Bool {
-        !isWorking
+    injection = r"""    private(set) var hermesNextIsCompacting = false
+
+    var hermesNextCanCompactSafely: Bool {
+        !hermesNextIsCompacting
+            && !isWorking
             && !isBotTurnOpen
             && !queuePaused
             && followUps.isEmpty
@@ -85,6 +88,9 @@ def apply_chat_context_usage(root: pathlib.Path) -> tuple[bool, dict[pathlib.Pat
     }
 
     var hermesNextCompactUnavailableReason: String? {
+        if hermesNextIsCompacting {
+            return String(localized: "Compacting context…")
+        }
         if isWorking || isBotTurnOpen || pendingUser != nil {
             return String(localized: "Wait for the current turn to finish before compacting.")
         }
@@ -103,19 +109,43 @@ def apply_chat_context_usage(root: pathlib.Path) -> tuple[bool, dict[pathlib.Pat
         return nil
     }
 
+    private static func hermesNextCompactUncertain(_ failure: GatewaySocket.Failure) -> Bool {
+        switch failure {
+        case .timedOut, .closed, .notConnected: return true
+        default: return false
+        }
+    }
+
     func hermesNextCompactSafely() {
-        guard hermesNextCanCompactSafely, let roster = gatewayRoster else { return }
-        if isBotChat {
-            guard let runtime = runtimeSessionID ?? sessionID else { return }
-            Task { [weak self] in
-                guard let self else { return }
-                try? await self.compactBotChat(runtime: runtime, wasReset: false)
+        guard hermesNextCanCompactSafely, let gateway = gatewayRoster,
+              let runtime = runtimeSessionID ?? sessionID else { return }
+        let bot = isBotChat
+        guard !bot || roster != nil else { return }
+
+        hermesNextIsCompacting = true
+        let usage = HermesNextContextUsageStore.shared
+        let scope = usage.compactionStarted(for: self)
+        let entry = CommandEntry(name: "compress", argument: nil, outcome: .running(nil))
+        appendLocal(.command(entry))
+        Task { @MainActor in
+            defer {
+                self.hermesNextIsCompacting = false
+                usage.compactionEnded(scope, for: self)
             }
-        } else {
-            let entry = CommandEntry(name: "compress", argument: nil, outcome: .running(nil))
-            appendLocal(.command(entry))
-            Task { [weak self] in
-                await self?.executeOnGateway(entry, roster: roster)
+            guard bot else {
+                await self.executeOnGateway(entry, roster: gateway)
+                return
+            }
+            do {
+                try await self.compactBotChat(runtime: runtime, wasReset: false, surfaceRefusal: false)
+                self.finishCommand(entry, output: String(localized: "Compacted the conversation."), warning: nil)
+            } catch {
+                if let socket = error as? GatewaySocket.Failure, Self.hermesNextCompactUncertain(socket) {
+                    self.finishCommand(entry, output: nil, warning: String(localized: "Compaction could not be confirmed. Check Context Usage before retrying."))
+                } else {
+                    let failure = Problem.command(name: entry.name, error: error, in: self.problemContext(.backend))
+                    self.updateCommand(entry.id) { $0.outcome = .failed(failure) }
+                }
             }
         }
     }
@@ -144,7 +174,7 @@ def apply_chat_context_usage(root: pathlib.Path) -> tuple[bool, dict[pathlib.Pat
             let directive = try await roster.request("command.dispatch", params, timeout: requestTimeout)
             apply(directive: directive, to: entry, commandLine: commandLine)
         } catch {
-            if isCompactCommand, let socketFailure = error as? GatewaySocket.Failure, case .timedOut = socketFailure {
+            if isCompactCommand, let socketFailure = error as? GatewaySocket.Failure, Self.hermesNextCompactUncertain(socketFailure) {
                 finishCommand(
                     entry,
                     output: nil,
@@ -163,6 +193,41 @@ def apply_chat_context_usage(root: pathlib.Path) -> tuple[bool, dict[pathlib.Pat
         _warn("chat_context_usage", "ConversationModel executeOnGateway anchor mismatch")
         return False, {}
 
+    bot_signature = "private func compactBotChat(runtime: String, wasReset: Bool) async throws {"
+    updated, ok = _replace_once(
+        updated, bot_signature + "\n        guard let roster else { return }",
+        "private func compactBotChat(runtime: String, wasReset: Bool, surfaceRefusal: Bool = true) async throws {\n"
+        "        guard let roster else {\n"
+        "            if !surfaceRefusal { throw GatewaySocket.Failure.notConnected }\n"
+        "            return\n"
+        "        }",
+    )
+    if not ok:
+        _warn("chat_context_usage", "Bot compaction signature changed")
+        return False, {}
+    bot_region = updated.index("private func compactBotChat(")
+    before = updated[:bot_region]
+    after, ok = _replace_once(
+        updated[bot_region:],
+        "} catch where error is GatewayRPCError || error is SessionMutation.Refusal {",
+        "} catch where error is GatewayRPCError || error is SessionMutation.Refusal {\n            if !surfaceRefusal { throw error }",
+    )
+    if not ok:
+        _warn("chat_context_usage", "Bot compaction refusal anchor changed")
+        return False, {}
+    updated = before + after
+    for signature in ("    func send() {", "    func sendFollowUp(_ mode: FollowUpMode? = nil) {"):
+        updated, ok = _replace_once(
+            updated, signature + "\n",
+            signature + "\n"
+            "        guard !hermesNextIsCompacting else {\n"
+            '            addReceipt(String(localized: "Compacting context…"), symbol: "info.circle")\n'
+            "            return\n"
+            "        }\n",
+        )
+        if not ok:
+            _warn("chat_context_usage", "Composer send guard anchor changed")
+            return False, {}
     cm_path.write_text(updated, encoding="utf-8")
     return True, {cm_path: original}
 

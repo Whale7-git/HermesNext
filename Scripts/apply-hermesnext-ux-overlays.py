@@ -5,6 +5,8 @@ import json
 import pathlib
 import sys
 
+from hermesnext_customizations import waiting_queue_migration
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
@@ -264,6 +266,10 @@ def apply_composer_attachment_send_race(root):
 
     composer_patches = [
         (
+            '                        onPasteFiles: { urls in await conversation.attachFiles(urls) }',
+            '                        onPasteFiles: { count in\n                            let owner = conversation\n                            owner.beginAttachmentLoad(count: count)\n                            return { urls in\n                                defer { owner.endAttachmentLoad(count: count) }\n                                guard !Task.isCancelled, urls.count == count else {\n                                    owner.attachProblems.append(.attachPickFailed(nil))\n                                    return\n                                }\n                                await owner.attachFiles(urls)\n                            }\n                        }',
+        ),
+        (
             "        .onChange(of: photoSelection) { _, items in\n"
             "            guard !items.isEmpty else { return }\n"
             "            photoSelection = []\n"
@@ -427,8 +433,39 @@ def apply_composer_attachment_send_race(root):
         ),
     ]
 
+    pill = root / "App/Views/Composer/PillTextView.swift"
+    pill_patches = [
+        (
+            '    var pasteImages: (([UIImage]) -> Void)?\n    var pasteFiles: (([URL]) async -> Void)?',
+            '    var pasteImages: (([UIImage]) -> Void)?\n    var pasteFiles: ((Int) -> (([URL]) async -> Void)?)?',
+        ),
+        (
+            '    var pasteImages: (([NSImage]) -> Void)?\n    var pasteFiles: (([URL]) async -> Void)?',
+            '    var pasteImages: (([NSImage]) -> Void)?\n    var pasteFiles: ((Int) -> (([URL]) async -> Void)?)?',
+        ),
+        (
+            '        case .files:\n            Task { [pasteFiles] in\n                let pasted = await PastedFiles.copy(files)\n                await pasteFiles?(pasted.urls)\n                pasted.remove()\n            }',
+            '        case .files:\n            guard let finish = pasteFiles?(files.count) else { return }\n            Task {\n                let pasted = await PastedFiles.copy(files)\n                defer { pasted.remove() }\n                await finish(pasted.urls)\n            }',
+        ),
+        (
+            '            Task { [pasteFiles] in await pasteFiles?(urls) }',
+            '            guard let finish = pasteFiles?(urls.count) else { return }\n            Task { await finish(urls) }',
+        ),
+        (
+            '    var onPasteFiles: ([URL]) async -> Void = { _ in }',
+            '    var onPasteFiles: (Int) -> (([URL]) async -> Void)? = { _ in nil }',
+        ),
+        (
+            'view.pasteFiles = { [weak coordinator] in await coordinator?.parent.onPasteFiles($0) }',
+            'view.pasteFiles = { [weak coordinator] in coordinator?.parent.onPasteFiles($0) }',
+        ),
+        (
+            'textView.pasteFiles = { [weak coordinator] in await coordinator?.parent.onPasteFiles($0) }',
+            'textView.pasteFiles = { [weak coordinator] in coordinator?.parent.onPasteFiles($0) }',
+        ),
+    ]
     return _apply_atomic_patches(
-        [(conv, conv_patches), (composer, composer_patches)],
+        [(conv, conv_patches), (composer, composer_patches), (pill, pill_patches)],
         "composer attachment send race",
     )
 
@@ -815,8 +852,23 @@ def apply_queue_store_safe_write(root):
     return _apply_atomic_patches([(target, patches)], "queue store safe write")
 
 
+def apply_waiting_queue_migration(root):
+    paths = [(root / "App/Model/FollowUps.swift", waiting_queue_migration.transform_store),
+             (root / "App/Model/ConversationModel.swift", waiting_queue_migration.transform_conversation),
+             (root / "App/Model/BotWorkspace.swift", waiting_queue_migration.transform_workspace)]
+    patches = []
+    try:
+        for path, transform in paths:
+            before = path.read_text()
+            patches.append((path, [(before, transform(before))]))
+    except (OSError, ValueError) as error:
+        warning(f"waiting queue migration: {error}; refusing a partial migration patch")
+        return False
+    return _apply_atomic_patches(patches, "waiting queue migration")
+
+
 def apply(root):
-    return {
+    result = {
         "apps_and_tools_cancel_fix": apply_apps_and_tools_cancel_fix(root),
         "relative_time_localization": apply_relative_time_localization(root),
         "composer_attachment_send_race": apply_composer_attachment_send_race(root),
@@ -825,6 +877,11 @@ def apply(root):
         "persist_queue_paused": apply_persist_queue_paused(root),
         "queue_store_safe_write": apply_queue_store_safe_write(root),
     }
+    result["waiting_queue_migration"] = (
+        result["queue_store_safe_write"] and result["gateway_scoped_queue_key"]
+        and apply_waiting_queue_migration(root)
+    )
+    return result
 
 
 def main():
