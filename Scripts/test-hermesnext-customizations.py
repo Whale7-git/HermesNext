@@ -340,7 +340,7 @@ class CustomizationsTests(unittest.TestCase):
         import re
         patch_ids = re.findall(r'\("([a-z0-9_]+)",\s*"', manifest_body)
         readme_ids = re.findall(r"^\|\s*`([a-z0-9_]+)`\s*\|", readme, re.MULTILINE)
-        self.assertEqual(len(patch_ids), 38)
+        self.assertEqual(len(patch_ids), 39)
         self.assertEqual(set(patch_ids), set(readme_ids), "Build manifest and Customizations/README.md must match bidirectionally")
 
     def test_local_alerts_decoupled_and_needs_you_preseeded(self):
@@ -441,6 +441,47 @@ class CustomizationsTests(unittest.TestCase):
             self.assertFalse(overlay.apply_badge_quick_actions(root))
             self.assertFalse((root / "App/HermesNext/HermesNextBadgeQuickActions.swift").exists())
             self.assertEqual((root / "App/Model/BotQuickActions.swift").read_text(), original_quick)
+
+    def test_bot_model_controls_overlay_and_atomic_rollback(self):
+        rel_files = [
+            "Customizations/Components/HermesNextBotModelControls.swift",
+            "App/Model/ConversationModel.swift",
+            "App/Model/SlashCatalog.swift",
+            "App/Views/Chat/ChatScreen.swift",
+            "App/Views/Bots/BotSheet.swift",
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            for rel in rel_files:
+                dst = root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / rel, dst)
+
+            self.assertTrue(overlay.apply_bot_model_controls(root))
+            self.assertTrue((root / "App/HermesNext/HermesNextBotModelControls.swift").is_file())
+            cm = (root / "App/Model/ConversationModel.swift").read_text(encoding="utf-8")
+            sc = (root / "App/Model/SlashCatalog.swift").read_text(encoding="utf-8")
+            cs = (root / "App/Views/Chat/ChatScreen.swift").read_text(encoding="utf-8")
+            bs = (root / "App/Views/Bots/BotSheet.swift").read_text(encoding="utf-8")
+            self.assertIn("hermesNextSwitchBotModel", cm)
+            self.assertIn("hermesNextSwitchBotReasoning", cm)
+            self.assertIn("hermesNextApplyBotRunSettings", cm)
+            self.assertIn("HermesNextBotModelHelpers.profileModel", sc)
+            self.assertIn("HermesNextBotModelPickerSheet", cs)
+            self.assertIn("HermesNextBotEditModelSection", bs)
+
+        # Atomic rollback when one file anchor fails
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            for rel in rel_files:
+                dst = root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / rel, dst)
+            orig_cm = (root / "App/Model/ConversationModel.swift").read_text(encoding="utf-8")
+            (root / "App/Views/Bots/BotSheet.swift").write_text("// broken anchor\n", encoding="utf-8")
+            self.assertFalse(overlay.apply_bot_model_controls(root))
+            self.assertFalse((root / "App/HermesNext/HermesNextBotModelControls.swift").exists())
+            self.assertEqual((root / "App/Model/ConversationModel.swift").read_text(encoding="utf-8"), orig_cm)
 
 if __name__ == "__main__":
     unittest.main()

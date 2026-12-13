@@ -69,6 +69,7 @@ def write_build_manifest(root, result):
         ("chinese_voice_end_call", "Chinese Voice End-Call Phrases", "HermesKit/Voice/EndCallIntent.swift", _status_bool(result.get("chinese_voice_end_call"))),
         ("magpie_console", "Magpie Gateway Console (WKWebView)", "ChatScreen · SettingsView · Info.plist", _status_bool(result.get("magpie_console"))),
         ("badge_quick_actions", "Badge Unread & Needs-You Quick Actions", "BotQuickActions · HermesApp · RootView · PushCenter", _status_bool(result.get("badge_quick_actions"))),
+        ("bot_model_controls", "Bot Chat Model Switch & Edit Bot Default Model", "ConversationModel · SlashCatalog · ChatScreen · BotSheet", _status_bool(result.get("bot_model_controls"))),
         ("about_customizations", "About Customizations Center & Bark Helper", "App/Views/Settings/SettingsView.swift", _status_bool(result.get("about_customizations"))),
     ]
 
