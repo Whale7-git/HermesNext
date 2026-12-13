@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.36",
-          "buildVersion": "36",
-          "date": "2026-12-13T04:22:34Z",
-          "localizedDescription": "HermesNext 1.0.36/ build36. 修复多门路本地Live活动保持和重联恢复(#51),通过请求ID以发送撤回方式复制顺序本地需求-您通知(#52),同步27项 Build Manification & README双向(#53),默认情况下在复制给Hermes(#54)时省略Bark URL密钥,忽略Apps & Tooles刷新(#48),将短Relative分钟/小时单位本地化(#49),并消除Python语法警告(#55).\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build36)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build36/HermesNext-build36-unsigned.ipa",
-          "size": 33184540,
+          "version": "1.0.37",
+          "buildVersion": "37",
+          "date": "2026-12-13T05:24:51Z",
+          "localizedDescription": "HermesNext 1.0.37/ build37. 等待飞行中的照片/文件负载,再发送防止被分割的文本/图像消息(#57),编辑队列消息时保存附件草稿和技能(#58),范围本地活活动通过网关ID(#59)完成匹配,在本地完成通知中尊重聊天哑声状态(#60),在应用程序重启(#61)中坚持队列Paused,由网关UUID隔离普通聊天队列/出道箱存储.\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build37)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build37/HermesNext-build37-unsigned.ipa",
+          "size": 33192205,
           "minOSVersion": "26.0",
-          "sha256": "0c9713c443ef7db50781ef7125398b226d9e706d59a3b3b105515be1892c4e49"
+          "sha256": "0136c8df6e02afdaadf5140b049174da81345fb05212a620822d6e2bb8eada98"
         }
       ]
     }
