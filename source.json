@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.45",
-          "buildVersion": "45",
-          "date": "2026-12-13T12:02:30Z",
-          "localizedDescription": "HermesNext 1.0.45 / build45. 新增桌面图标长按角标直达：有待处理（审批/提问）或未读会话时，自动在长按快捷菜单置顶最多 2 条对应会话（待处理优先，其次按最新未读排序，多网关自动标注网关名），点击直达对应对话，已读归零后自动恢复原版 Bot 快捷入口。\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build45)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build45/HermesNext-build45-unsigned.ipa",
-          "size": 33356418,
+          "version": "1.0.46",
+          "buildVersion": "46",
+          "date": "2026-12-13T13:46:12Z",
+          "localizedDescription": "HermesNext 1.0.46 / build46. 修复 Bot 会话中 /model 与 /reasoning 假成功（真正通过 config.set 下发并按网关回包更新/报错，修正「当前」模型标记），并在 Bot 右上角 ··· 菜单新增「切换模型…」、在「编辑 Bot」页新增「默认模型」（profiles.configure 持久保存）与 per-Bot「思考深度」。\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build46)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build46/HermesNext-build46-unsigned.ipa",
+          "size": 33434471,
           "minOSVersion": "26.0",
-          "sha256": "169ec33caa29817f2ff0f1481f23c1bab96e31c0dd06d62a96145dcb8190772c"
+          "sha256": "33eef0dafb2e38572c32d73fb34a7682c3a52336d7af91b30bee7aa705444321"
         }
       ]
     }
