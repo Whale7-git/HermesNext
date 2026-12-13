@@ -19,6 +19,9 @@ COMPONENT_FILES = [
     "HermesNextQuestionsOutline.swift",
     "HermesNextMessageExport.swift",
 ]
+SHARED_COMPONENT_FILES = [
+    "HermesNextMagpieConsole.swift",
+]
 
 
 def _warn(feature: str, detail: str) -> None:
@@ -625,7 +628,9 @@ def apply_chat_screen_shell(
         f"                    availability: HermesNextChatToolsAvailability(contextUsage: {'true' if ctx_ok else 'false'}, questionsOutline: {'true' if outline_ok else 'false'}, messageExport: {'true' if export_ok else 'false'}),\n"
         "                    onOpenContextUsage: { hermesNextChatSheet = .contextUsage },\n"
         "                    onOpenQuestionsOutline: { hermesNextChatSheet = .questionsOutline },\n"
-        "                    onOpenMessageExport: { hermesNextChatSheet = .messageExport(preselectID: nil) }\n"
+        "                    onOpenMessageExport: { hermesNextChatSheet = .messageExport(preselectID: nil) },\n"
+        "                    onOpenMagpie: { hermesNextChatSheet = .magpie(tab: $0) },\n"
+        "                    onOpenMagpieSettings: { hermesNextChatSheet = .magpieSettings }\n"
         "                )\n"
         "            }"
     )
@@ -641,7 +646,9 @@ def apply_chat_screen_shell(
         f"            availability: HermesNextChatToolsAvailability(contextUsage: {'true' if ctx_ok else 'false'}, questionsOutline: {'true' if outline_ok else 'false'}, messageExport: {'true' if export_ok else 'false'}),\n"
         "            onOpenContextUsage: { hermesNextChatSheet = .contextUsage },\n"
         "            onOpenQuestionsOutline: { hermesNextChatSheet = .questionsOutline },\n"
-        "            onOpenMessageExport: { hermesNextChatSheet = .messageExport(preselectID: nil) }\n"
+        "            onOpenMessageExport: { hermesNextChatSheet = .messageExport(preselectID: nil) },\n"
+        "            onOpenMagpie: { hermesNextChatSheet = .magpie(tab: $0) },\n"
+        "            onOpenMagpieSettings: { hermesNextChatSheet = .magpieSettings }\n"
         "        )\n"
         "    }\n\n"
         + helper_anchor
@@ -658,12 +665,13 @@ def apply_chat_screen_shell(
 def _copy_components(root: pathlib.Path) -> bool:
     src_dir = root / "Customizations/Components"
     dst_dir = root / "App/HermesNext"
-    for name in COMPONENT_FILES:
+    all_files = COMPONENT_FILES + SHARED_COMPONENT_FILES
+    for name in all_files:
         if not (src_dir / name).is_file():
             _warn("chat_tools_components", f"Missing component file: {name}")
             return False
     dst_dir.mkdir(parents=True, exist_ok=True)
-    for name in COMPONENT_FILES:
+    for name in all_files:
         shutil.copyfile(src_dir / name, dst_dir / name)
     return True
 

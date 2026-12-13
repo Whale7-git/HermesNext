@@ -338,7 +338,7 @@ class CustomizationsTests(unittest.TestCase):
         import re
         patch_ids = re.findall(r'\("([a-z0-9_]+)",\s*"', manifest_body)
         readme_ids = re.findall(r"^\|\s*`([a-z0-9_]+)`\s*\|", readme, re.MULTILINE)
-        self.assertEqual(len(patch_ids), 35)
+        self.assertEqual(len(patch_ids), 36)
         self.assertEqual(set(patch_ids), set(readme_ids), "Build manifest and Customizations/README.md must match bidirectionally")
 
     def test_local_alerts_decoupled_and_needs_you_preseeded(self):
@@ -377,6 +377,28 @@ class CustomizationsTests(unittest.TestCase):
             target.write_text("public enum EndCallIntent {}\n")
             self.assertFalse(overlay.apply_chinese_voice_end_call(root))
             self.assertEqual(target.read_text(), "public enum EndCallIntent {}\n")
+
+    def test_magpie_console_overlay(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            for rel in (
+                "Customizations/Components/HermesNextMagpieConsole.swift",
+                "App/Resources/Info.plist",
+            ):
+                dst = root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / rel, dst)
+            self.assertTrue(overlay.apply_magpie_console(root))
+            self.assertTrue((root / "App/HermesNext/HermesNextMagpieConsole.swift").is_file())
+            with (root / "App/Resources/Info.plist").open("rb") as f:
+                plist = plistlib.load(f)
+            ats = plist.get("NSAppTransportSecurity", {})
+            self.assertTrue(ats.get("NSAllowsArbitraryLoadsInWebContent"))
+            self.assertTrue(ats.get("NSAllowsLocalNetworking"))
+
+            # Missing component degrades cleanly
+            (root / "Customizations/Components/HermesNextMagpieConsole.swift").unlink()
+            self.assertFalse(overlay.apply_magpie_console(root))
 
 if __name__ == "__main__":
     unittest.main()

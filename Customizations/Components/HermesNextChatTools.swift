@@ -24,12 +24,16 @@ enum HermesNextChatSheet: Identifiable {
     case contextUsage
     case questionsOutline
     case messageExport(preselectID: String?)
+    case magpie(tab: HermesNextMagpieTab?)
+    case magpieSettings
 
     var id: String {
         switch self {
         case .contextUsage: return "contextUsage"
         case .questionsOutline: return "questionsOutline"
         case .messageExport(let preselectID): return "messageExport-\(preselectID ?? "none")"
+        case .magpie(let tab): return "magpie-\(tab?.rawValue ?? "default")"
+        case .magpieSettings: return "magpieSettings"
         }
     }
 }
@@ -39,6 +43,10 @@ struct HermesNextChatToolsMenuItems: View {
     let onOpenContextUsage: () -> Void
     let onOpenQuestionsOutline: () -> Void
     let onOpenMessageExport: () -> Void
+    var onOpenMagpie: ((HermesNextMagpieTab?) -> Void)? = nil
+    var onOpenMagpieSettings: (() -> Void)? = nil
+
+    @Bindable private var magpie = HermesNextMagpieSettings.shared
 
     var body: some View {
         if availability.contextUsage {
@@ -50,6 +58,24 @@ struct HermesNextChatToolsMenuItems: View {
         if availability.messageExport {
             Button(String(localized: "Export Messages"), systemImage: "checklist", action: onOpenMessageExport)
         }
+        if magpie.isEnabled, onOpenMagpie != nil || onOpenMagpieSettings != nil {
+            Divider()
+            if magpie.isConfigured {
+                Button(String(localized: "Magpie Routing"), systemImage: "waveform.path.ecg") {
+                    onOpenMagpie?(.routing)
+                }
+                Button(String(localized: "Magpie Groups"), systemImage: "square.grid.2x2") {
+                    onOpenMagpie?(.groups)
+                }
+                Button(String(localized: "Magpie Settings…"), systemImage: "slider.horizontal.3") {
+                    onOpenMagpieSettings?()
+                }
+            } else {
+                Button(String(localized: "Connect Magpie…"), systemImage: "waveform.path.ecg") {
+                    onOpenMagpieSettings?()
+                }
+            }
+        }
     }
 }
 
@@ -58,15 +84,21 @@ struct HermesNextNormalChatToolsMenu: View {
     let onOpenContextUsage: () -> Void
     let onOpenQuestionsOutline: () -> Void
     let onOpenMessageExport: () -> Void
+    var onOpenMagpie: ((HermesNextMagpieTab?) -> Void)? = nil
+    var onOpenMagpieSettings: (() -> Void)? = nil
+
+    @Bindable private var magpie = HermesNextMagpieSettings.shared
 
     var body: some View {
-        if availability.hasAny {
+        if availability.hasAny || magpie.isEnabled {
             Menu {
                 HermesNextChatToolsMenuItems(
                     availability: availability,
                     onOpenContextUsage: onOpenContextUsage,
                     onOpenQuestionsOutline: onOpenQuestionsOutline,
-                    onOpenMessageExport: onOpenMessageExport
+                    onOpenMessageExport: onOpenMessageExport,
+                    onOpenMagpie: onOpenMagpie,
+                    onOpenMagpieSettings: onOpenMagpieSettings
                 )
             } label: {
                 #if os(macOS)
@@ -92,6 +124,7 @@ struct HermesNextChatToolsPresenter: ViewModifier {
     let onJumpToRow: ((String, String) -> Void)?
 
     @State private var pendingJump: (rowID: String, displayID: String)?
+    @State private var pendingOpenMagpieAfterSettings = false
 
     func body(content: Content) -> some View {
         content
@@ -105,6 +138,9 @@ struct HermesNextChatToolsPresenter: ViewModifier {
                 if let target = pendingJump {
                     pendingJump = nil
                     onJumpToRow?(target.rowID, target.displayID)
+                } else if pendingOpenMagpieAfterSettings {
+                    pendingOpenMagpieAfterSettings = false
+                    activeSheet = .magpie(tab: nil)
                 }
             }) { sheet in
                 switch sheet {
@@ -124,6 +160,17 @@ struct HermesNextChatToolsPresenter: ViewModifier {
                         conversation: conversation,
                         preselectedRowID: preselectID
                     )
+                case .magpie(let tab):
+                    HermesNextMagpieConsoleSheet(
+                        initialTab: tab,
+                        sessionID: conversation.runtimeSessionID ?? conversation.sessionID
+                    )
+                case .magpieSettings:
+                    HermesNextMagpieSettingsSheet { openAfterSave in
+                        if openAfterSave {
+                            pendingOpenMagpieAfterSettings = true
+                        }
+                    }
                 }
             }
     }
