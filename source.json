@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.35",
-          "buildVersion": "35",
-          "date": "2026-12-13T03:19:05Z",
-          "localizedDescription": "HermesNext 1.0.35 / build35。同步上游 vburojevic/hermes @ 0a1ccde (上行 编辑和删除并重修), 修补 TalkEars 中文语音驳行和断句检测(CJK filler bug + 中文 stop/ backchannel words), 翻译所有 13 个新的 Up Next UI 字符串,并验证所有 zh-Hans- *.json 覆盖 CI 中的目录。\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build35)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build35/HermesNext-build35-unsigned.ipa",
-          "size": 33178651,
+          "version": "1.0.36",
+          "buildVersion": "36",
+          "date": "2026-12-13T04:22:34Z",
+          "localizedDescription": "HermesNext 1.0.36/ build36. 修复多门路本地Live活动保持和重联恢复(#51),通过请求ID以发送撤回方式复制顺序本地需求-您通知(#52),同步27项 Build Manification & README双向(#53),默认情况下在复制给Hermes(#54)时省略Bark URL密钥,忽略Apps & Tooles刷新(#48),将短Relative分钟/小时单位本地化(#49),并消除Python语法警告(#55).\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build36)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build36/HermesNext-build36-unsigned.ipa",
+          "size": 33184540,
           "minOSVersion": "26.0",
-          "sha256": "222fd20bf189842625802a2aec51352b72dd70c586549f19f84b88162b0568c9"
+          "sha256": "0c9713c443ef7db50781ef7125398b226d9e706d59a3b3b105515be1892c4e49"
         }
       ]
     }

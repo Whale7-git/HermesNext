@@ -1,5 +1,5 @@
 {
-  "tag": "build35",
-  "source_sha256": "6e864ac91fce5715194e29acac5bc32e4f3264dfe04ec25f8900e8ff0d1d8fb1",
-  "zh": "HermesNext 1.0.35 / build35。同步上游 vburojevic/hermes @ 0a1ccde (上行 编辑和删除并重修), 修补 TalkEars 中文语音驳行和断句检测(CJK filler bug + 中文 stop/ backchannel words), 翻译所有 13 个新的 Up Next UI 字符串,并验证所有 zh-Hans- *.json 覆盖 CI 中的目录。"
+  "tag": "build36",
+  "source_sha256": "52cae71ec83c6c206d565bad73fc206c409bdf297c08c63ba50f534e7e491379",
+  "zh": "HermesNext 1.0.36/ build36. 修复多门路本地Live活动保持和重联恢复(#51),通过请求ID以发送撤回方式复制顺序本地需求-您通知(#52),同步27项 Build Manification & README双向(#53),默认情况下在复制给Hermes(#54)时省略Bark URL密钥,忽略Apps & Tooles刷新(#48),将短Relative分钟/小时单位本地化(#49),并消除Python语法警告(#55)."
 }
