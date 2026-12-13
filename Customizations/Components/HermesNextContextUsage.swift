@@ -154,7 +154,7 @@ enum HermesNextContextFormatters {
         case "system", "system_prompt", "instructions":
             return String(localized: "System Prompt")
         case "tools", "tool_definitions", "tool_schemas":
-            return String(localized: "Tools")
+            return String(localized: "Tool Definitions")
         case "tool_results", "tool_outputs":
             return String(localized: "Tool Results")
         case "memory", "memories":
@@ -178,7 +178,7 @@ enum HermesNextContextFormatters {
             case "system", "system prompt", "instructions":
                 return String(localized: "System Prompt")
             case "tools", "tool definitions":
-                return String(localized: "Tools")
+                return String(localized: "Tool Definitions")
             case "tool results", "tool outputs":
                 return String(localized: "Tool Results")
             case "memory", "memories":
@@ -212,7 +212,7 @@ enum HermesNextContextFormatters {
         case "estimate", "estimated", "heuristic":
             return String(localized: "Estimated")
         case "gateway", "runtime", "session":
-            return String(localized: "Gateway")
+            return String(localized: "Gateway Live")
         default:
             return source
         }
