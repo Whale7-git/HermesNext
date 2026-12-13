@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.34",
-          "buildVersion": "34",
-          "date": "2026-12-13T02:37:27Z",
-          "localizedDescription": "HermesNext 1.0.34 / build34通过44533cf(赫尔梅斯)同步上游 vburojevic/hermes(赫尔梅斯) 1.0 GUI聊天分类, Bot Chat会话. mutate compaction, 语音工作声音和由语音进行终端调用, 技能上下切换), 添加中文语音终端调用短语支持, 翻译所有 26个新添加/ 保存在上游 UI 字符串入简化中文,并记录已禁用的上游 CI 工作流程常规。\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build34)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build34/HermesNext-build34-unsigned.ipa",
-          "size": 33104043,
+          "version": "1.0.35",
+          "buildVersion": "35",
+          "date": "2026-12-13T03:19:05Z",
+          "localizedDescription": "HermesNext 1.0.35 / build35。同步上游 vburojevic/hermes @ 0a1ccde (上行 编辑和删除并重修), 修补 TalkEars 中文语音驳行和断句检测(CJK filler bug + 中文 stop/ backchannel words), 翻译所有 13 个新的 Up Next UI 字符串,并验证所有 zh-Hans- *.json 覆盖 CI 中的目录。\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build35)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build35/HermesNext-build35-unsigned.ipa",
+          "size": 33178651,
           "minOSVersion": "26.0",
-          "sha256": "bcf2948c5e9007553c41037a2f64498306771aa82a0302931c893f989ce80cae"
+          "sha256": "222fd20bf189842625802a2aec51352b72dd70c586549f19f84b88162b0568c9"
         }
       ]
     }

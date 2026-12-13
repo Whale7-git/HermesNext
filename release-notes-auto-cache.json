@@ -1,5 +1,5 @@
 {
-  "tag": "build34",
-  "source_sha256": "27b5683883a317f950f5d7c7128f818772e4c8ed8a168925e0591827b48baea2",
-  "zh": "HermesNext 1.0.34 / build34通过44533cf(赫尔梅斯)同步上游 vburojevic/hermes(赫尔梅斯) 1.0 GUI聊天分类, Bot Chat会话. mutate compaction, 语音工作声音和由语音进行终端调用, 技能上下切换), 添加中文语音终端调用短语支持, 翻译所有 26个新添加/ 保存在上游 UI 字符串入简化中文,并记录已禁用的上游 CI 工作流程常规。"
+  "tag": "build35",
+  "source_sha256": "6e864ac91fce5715194e29acac5bc32e4f3264dfe04ec25f8900e8ff0d1d8fb1",
+  "zh": "HermesNext 1.0.35 / build35。同步上游 vburojevic/hermes @ 0a1ccde (上行 编辑和删除并重修), 修补 TalkEars 中文语音驳行和断句检测(CJK filler bug + 中文 stop/ backchannel words), 翻译所有 13 个新的 Up Next UI 字符串,并验证所有 zh-Hans- *.json 覆盖 CI 中的目录。"
 }
