@@ -254,11 +254,19 @@ enum HermesNextExportFormatter {
     }
 
     private static func resolveChatTitle(for conversation: ConversationModel) -> String {
-        if let key = conversation.stableKey, let title = conversation.workspace?.session(forKey: key)?.title, !title.isEmpty {
-            return title
-        }
         if let botName = conversation.botName, !botName.isEmpty {
+            if let title = conversation.workspace?.roster?.bot(named: botName)?.title, !title.isEmpty {
+                return title
+            }
             return botName
+        }
+        if let key = conversation.stableKey, let session = conversation.workspace?.session(forKey: key) {
+            if let title = session.title, !title.isEmpty {
+                return title
+            }
+            if !session.displayTitle.isEmpty {
+                return session.displayTitle
+            }
         }
         return String(localized: "HermesNext Chat")
     }

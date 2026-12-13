@@ -263,9 +263,9 @@ struct HermesNextQuestionsOutlineSheet: View {
                                 if conversation.isLoadingEarlier {
                                     ProgressView()
                                         .padding(.trailing, 6)
-                                    Text(String(localized: "Loading earlier questions…"))
+                                    Text(selectedTab == .questions ? String(localized: "Loading earlier questions…") : String(localized: "Loading earlier messages…"))
                                 } else {
-                                    Label(String(localized: "Load Earlier Questions"), systemImage: "arrow.up.circle")
+                                    Label(selectedTab == .questions ? String(localized: "Load Earlier Questions") : String(localized: "Load Earlier Messages"), systemImage: "arrow.up.circle")
                                 }
                                 Spacer()
                             }

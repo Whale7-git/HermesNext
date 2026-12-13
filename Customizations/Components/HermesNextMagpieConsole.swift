@@ -387,6 +387,7 @@ struct HermesNextMagpieSettingsView: View {
             validationError: $validationError,
             showOpenConsoleButton: settings.isConfigured,
             savedNotice: savedNotice,
+            onDraftChanged: { savedNotice = false },
             onSaveURL: saveURL,
             onOpenConsole: { showingPreviewConsole = true }
         )
@@ -428,6 +429,7 @@ private struct HermesNextMagpieSettingsForm: View {
     @Binding var validationError: String?
     let showOpenConsoleButton: Bool
     var savedNotice: Bool = false
+    var onDraftChanged: (() -> Void)? = nil
     var onSaveURL: (() -> Void)? = nil
     var onOpenConsole: (() -> Void)? = nil
 
@@ -454,6 +456,7 @@ private struct HermesNextMagpieSettingsForm: View {
                     .autocorrectionDisabled()
                     .onChange(of: draftURL) { _, _ in
                         validationError = nil
+                        onDraftChanged?()
                     }
 
                 if let validationError {
