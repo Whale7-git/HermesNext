@@ -548,7 +548,7 @@ def apply_bot_model_controls(root):
                     "                Button(\"Switch Model…\", systemImage: \"cpu\") {\n"
                     "                    hermesNextShowsBotModelPicker = true\n"
                     "                }\n"
-                    "                .disabled(conversation.isWorking)\n",
+                    "                .disabled(conversation.isWorking || conversation.isBotTurnOpen || conversation.hermesNextIsCompacting)\n",
                 ),
             ],
         ),
@@ -561,6 +561,15 @@ def apply_bot_model_controls(root):
                     "                    HermesNextBotEditModelSection(roster: roster, botName: editingName, workspace: workspace)\n"
                     "                }\n"
                     "                // Edit Bot → What <Bot> Remembers (`editBot`): the Bot's own memory.\n",
+                ),
+            ],
+        ),
+        (
+            root / "App/Model/AppModel.swift",
+            [
+                (
+                    '        let inspectorKeys = ["inspector.pins.\\(botID.uuidString)", "inspector.tabs.\\(botID.uuidString)."]',
+                    '        let inspectorKeys = ["inspector.pins.\\(botID.uuidString)", "inspector.tabs.\\(botID.uuidString).", "hermesnext.bot.effort.\\(botID.uuidString).", "hermesnext.queuePaused.gw-\\(botID.uuidString)-"]',
                 ),
             ],
         ),

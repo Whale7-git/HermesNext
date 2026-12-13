@@ -256,9 +256,11 @@ def apply_chat_questions_outline(root: pathlib.Path) -> tuple[bool, dict[pathlib
         let nonce: UUID
         let rowID: String
         let displayID: String
+        let isReply: Bool
     }
     var hermesNextJumpTarget: HermesNextJumpTarget?
-    var hermesNextJumpNotice: String?"""
+    var hermesNextJumpNotice: String?
+    var hermesNextJumpNoticeIsReply = false"""
 
     cm_new, ok1 = _replace_once(cm_orig, cm_anchor, cm_inject)
     if not ok1:
@@ -292,7 +294,10 @@ def apply_chat_questions_outline(root: pathlib.Path) -> tuple[bool, dict[pathlib
         if let matched {
             await land(on: matched)
         } else {
-            conversation.hermesNextJumpNotice = String(localized: "That question is outside the currently loaded range.")
+            conversation.hermesNextJumpNoticeIsReply = target.isReply
+            conversation.hermesNextJumpNotice = target.isReply
+                ? String(localized: "That reply is outside the currently loaded range.")
+                : String(localized: "That question is outside the currently loaded range.")
         }
         if conversation.hermesNextJumpTarget?.nonce == target.nonce {
             conversation.hermesNextJumpTarget = nil
@@ -475,13 +480,13 @@ def apply_chat_screen_shell(
     compact_reason_expr = "conversation.hermesNextCompactUnavailableReason" if ctx_ok else "nil"
     on_compact_expr = "{ conversation.hermesNextCompactSafely() }" if ctx_ok else "nil"
     on_jump_expr = (
-        "{ rowID, displayID in conversation.hermesNextJumpTarget = .init(nonce: UUID(), rowID: rowID, displayID: displayID) }"
+        "{ rowID, displayID, isReply in conversation.hermesNextJumpTarget = .init(nonce: UUID(), rowID: rowID, displayID: displayID, isReply: isReply) }"
         if outline_ok
         else "nil"
     )
     alert_block = (
         '\n        .alert(\n'
-        '            String(localized: "My Questions"),\n'
+        '            conversation.hermesNextJumpNoticeIsReply ? String(localized: "Reply Outline") : String(localized: "My Questions"),\n'
         '            isPresented: Binding(get: { conversation.hermesNextJumpNotice != nil }, set: { if !$0 { conversation.hermesNextJumpNotice = nil } })\n'
         '        ) {\n'
         '            Button(String(localized: "OK"), role: .cancel) {}\n'
