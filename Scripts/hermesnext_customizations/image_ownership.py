@@ -96,7 +96,7 @@ OLD_GROUPS = """    private static func key(conversation: String, text: String) 
 NEW_GROUPS = """    /// One send's photos: the files, the words they went with, and the stored row Hermes gave the
     /// message once a receipt named one. A group without a row is only shown when it is the one
     /// message that can be it (`HermesNextImageOwnership`).
-    struct Group: Codable, Equatable, Sendable {
+    nonisolated struct Group: Codable, Equatable, Sendable {
         var id: String
         var names: [String]
         var text: String
@@ -107,7 +107,7 @@ NEW_GROUPS = """    /// One send's photos: the files, the words they went with, 
 
     /// What the index holds on disk: this build's groups, the sends waiting for a row, and the
     /// highest row each chat showed.
-    struct Stored: Codable, Sendable {
+    nonisolated struct Stored: Codable, Sendable {
         var groups: [String: [Group]]
         var pending: [String: String]?
         var highRows: [String: Int]?
@@ -136,11 +136,8 @@ NEW_GROUPS = """    /// One send's photos: the files, the words they went with, 
         for (image, name) in zip(images, names) { recent[name] = image }
         index[Self.key(conversation: conversation, text: text), default: []].append(group)
         if let submission { pending[submission] = group.id }
-        save(files)
         // Until the files are on disk `recent` answers for them.
-        Task { @MainActor [weak self] in
-            for name in names { self?.recent[name] = nil }
-        }
+        save(files, clearRecent: names)
         return group.id
     }
 
@@ -255,10 +252,10 @@ NEW_GROUPS = """    /// One send's photos: the files, the words they went with, 
     }
 
     /// Writes the index, and any new files before it, off the main thread in order.
-    private func save(_ files: [(name: String, data: Data)] = []) {
+    private func save(_ files: [(name: String, data: Data)] = [], clearRecent names: [String] = []) {
         let directory = self.directory, indexURL = self.indexURL
-        let stored = Stored(groups: index, pending: pending, highRows: highRows)
-        Self.writes.async {
+        let encodedIndex = try? JSONEncoder().encode(Stored(groups: index, pending: pending, highRows: highRows))
+        Self.writes.async { [weak self] in
             do {
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                 for file in files {
@@ -267,8 +264,13 @@ NEW_GROUPS = """    /// One send's photos: the files, the words they went with, 
             } catch {
                 // Losing a local preview is harmless; the message itself was sent.
             }
-            if let data = try? JSONEncoder().encode(stored) {
-                try? data.write(to: indexURL, options: .atomic)
+            if let encodedIndex {
+                try? encodedIndex.write(to: indexURL, options: .atomic)
+            }
+            if !names.isEmpty {
+                Task { @MainActor [weak self] in
+                    for name in names { self?.recent[name] = nil }
+                }
             }
         }
     }

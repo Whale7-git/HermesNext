@@ -6,7 +6,7 @@ import pathlib
 import shutil
 import sys
 
-from hermesnext_customizations import image_ownership, waiting_queue_migration
+from hermesnext_customizations import forwarded_queue, image_ownership, waiting_queue_migration
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -902,6 +902,25 @@ def apply_bot_image_ownership(root):
     return True
 
 
+def apply_bot_forwarded_queue(root):
+    """#101: keep gateway-forwarded Bot messages out of single-slot GatewayHeldQueue drop logic."""
+    try:
+        staged = forwarded_queue.transform(root)
+    except (OSError, ValueError) as error:
+        warning(f"bot forwarded queue: {error}; refusing a partial patch")
+        return False
+    source = forwarded_queue.component_source(root)
+    target = forwarded_queue.component_target(root)
+    if not source.is_file():
+        warning("bot forwarded queue: component missing; keeping upstream queue")
+        return False
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, target)
+    for path, content in staged.items():
+        path.write_text(content)
+    return True
+
+
 def apply(root):
     result = {
         "apps_and_tools_cancel_fix": apply_apps_and_tools_cancel_fix(root),
@@ -912,6 +931,7 @@ def apply(root):
         "persist_queue_paused": apply_persist_queue_paused(root),
         "queue_store_safe_write": apply_queue_store_safe_write(root),
         "bot_image_ownership": apply_bot_image_ownership(root),
+        "bot_forwarded_queue": apply_bot_forwarded_queue(root),
     }
     result["waiting_queue_migration"] = (
         result["queue_store_safe_write"] and result["gateway_scoped_queue_key"]

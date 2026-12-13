@@ -73,8 +73,8 @@ def test_full_apply_and_idempotency() -> None:
 
         # #98: one Bot compaction at a time, and no retry of one whose result isn't known.
         assert "struct HermesNextCompactBusy: Error {}" in cm
-        # `compactBotChat` owns the flag, so the panel's entry no longer sets it itself.
-        assert "hermesNextIsCompacting = true" not in manual
+        # `compactBotChat` owns the flag for Bot chats; normal chats still guard `executeOnGateway`.
+        assert manual.count("hermesNextIsCompacting = true") == 1
         assert "error is HermesNextCompactBusy" in manual
         assert "hermesNextCompactUnavailableReason" in manual
         assert "if hermesNextIsCompacting { throw HermesNextCompactBusy() }" in cm
@@ -82,7 +82,8 @@ def test_full_apply_and_idempotency() -> None:
         assert 'case "compress" where isBotChat:' in cm
         assert 'case "compress", "compact" where isBotChat:' not in cm
         assert "hermesNextCompactSafely()\n            return\n" in cm
-        assert "func hermesNextReportCompactFailure(_ error: Error) async {" in cm
+        assert "func hermesNextReportCompactFailure(_ error: any Error) async {" in cm
+        assert "guard bot else {\n                self.hermesNextIsCompacting = true" in cm
         assert ("                    } catch {\n"
                 "                        await hermesNextReportCompactFailure(error)\n"
                 "                    }\n") in cm
