@@ -127,6 +127,7 @@ struct HermesNextMagpieConsoleSheet: View {
     @Bindable private var settings = HermesNextMagpieSettings.shared
 
     @State private var selectedTab: HermesNextMagpieTab
+    @State private var selectedDetent: PresentationDetent = .large
     @State private var reloadNonce = 0
     @State private var estimatedProgress: Double = 0
     @State private var isLoading = false
@@ -162,7 +163,7 @@ struct HermesNextMagpieConsoleSheet: View {
                     if isLoading {
                         ProgressView(value: max(0.08, min(estimatedProgress, 1.0)))
                             .progressViewStyle(.linear)
-                            .tint(Theme.accent)
+                            .tint(Theme.ink)
                             .frame(height: 2)
                     } else {
                         Divider()
@@ -227,7 +228,7 @@ struct HermesNextMagpieConsoleSheet: View {
                 }
             }
         }
-        .presentationDetents([.large, .medium])
+        .presentationDetents([.medium, .large], selection: $selectedDetent)
         .presentationDragIndicator(.visible)
     }
 
@@ -303,7 +304,7 @@ struct HermesNextMagpieConsoleSheet: View {
                 }
                 .buttonStyle(.bordered)
 
-                Button(String(localized: "Safari")) {
+                Button("Safari") {
                     openURL(url)
                 }
                 .buttonStyle(.bordered)
@@ -358,8 +359,8 @@ struct HermesNextMagpieSettingsSheet: View {
         if trimmed.isEmpty {
             settings.baseURLString = ""
             validationError = nil
-            dismiss()
             onSaved?(false)
+            dismiss()
             return
         }
         guard let normalized = HermesNextMagpieSettings.normalizeBaseURL(trimmed) else {
@@ -367,10 +368,9 @@ struct HermesNextMagpieSettingsSheet: View {
             return
         }
         settings.baseURLString = normalized.absoluteString
-        settings.isEnabled = true
         validationError = nil
-        dismiss()
         onSaved?(true)
+        dismiss()
     }
 }
 
@@ -445,7 +445,7 @@ private struct HermesNextMagpieSettingsForm: View {
             }
 
             Section {
-                TextField(String(localized: "http://10.126.126.40:3430"), text: $draftURL)
+                TextField("http://10.126.126.40:3430", text: $draftURL)
                     .font(.body.monospaced())
                     #if os(iOS)
                     .keyboardType(.URL)
@@ -515,6 +515,140 @@ private struct HermesNextMagpieSettingsForm: View {
     }
 }
 
+private final class HermesNextMagpieWebViewCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+    var url: URL
+    var estimatedProgress: Binding<Double>
+    var isLoading: Binding<Bool>
+    var loadError: Binding<String?>
+    var onOpenExternalURL: (URL) -> Void
+
+    private var lastLoadedURL: URL?
+    private var lastReloadNonce: Int = -1
+    private var progressObservation: NSKeyValueObservation?
+    private var loadingObservation: NSKeyValueObservation?
+
+    init(
+        url: URL,
+        estimatedProgress: Binding<Double>,
+        isLoading: Binding<Bool>,
+        loadError: Binding<String?>,
+        onOpenExternalURL: @escaping (URL) -> Void
+    ) {
+        self.url = url
+        self.estimatedProgress = estimatedProgress
+        self.isLoading = isLoading
+        self.loadError = loadError
+        self.onOpenExternalURL = onOpenExternalURL
+    }
+
+    func update(
+        url: URL,
+        estimatedProgress: Binding<Double>,
+        isLoading: Binding<Bool>,
+        loadError: Binding<String?>,
+        onOpenExternalURL: @escaping (URL) -> Void
+    ) {
+        self.url = url
+        self.estimatedProgress = estimatedProgress
+        self.isLoading = isLoading
+        self.loadError = loadError
+        self.onOpenExternalURL = onOpenExternalURL
+    }
+
+    func observe(_ webView: WKWebView) {
+        progressObservation = webView.observe(\.estimatedProgress, options: [.new]) { [weak self] _, change in
+            guard let progress = change.newValue else { return }
+            Task { @MainActor [weak self] in
+                self?.estimatedProgress.wrappedValue = progress
+            }
+        }
+        loadingObservation = webView.observe(\.isLoading, options: [.new]) { [weak self] _, change in
+            guard let loading = change.newValue else { return }
+            Task { @MainActor [weak self] in
+                self?.isLoading.wrappedValue = loading
+            }
+        }
+    }
+
+    func teardown(_ webView: WKWebView) {
+        progressObservation?.invalidate()
+        loadingObservation?.invalidate()
+        progressObservation = nil
+        loadingObservation = nil
+        webView.navigationDelegate = nil
+        webView.uiDelegate = nil
+        webView.stopLoading()
+    }
+
+    func loadIfNeeded(url: URL, reloadNonce: Int, in webView: WKWebView) {
+        guard lastLoadedURL != url || lastReloadNonce != reloadNonce else { return }
+        lastLoadedURL = url
+        lastReloadNonce = reloadNonce
+        let request = URLRequest(url: url, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 10)
+        webView.load(request)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        loadError.wrappedValue = nil
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
+        handleError(error)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
+        handleError(error)
+    }
+
+    private func handleError(_ error: any Error) {
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
+            return
+        }
+        isLoading.wrappedValue = false
+        loadError.wrappedValue = error.localizedDescription
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+        if navigationAction.navigationType == .linkActivated,
+           let target = navigationAction.request.url,
+           isExternalHTTPURL(target) {
+            onOpenExternalURL(target)
+            return .cancel
+        }
+        return .allow
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        if let target = navigationAction.request.url {
+            if isSameOrigin(target, as: url) {
+                webView.load(URLRequest(url: target))
+            } else if isExternalHTTPURL(target) {
+                onOpenExternalURL(target)
+            }
+        }
+        return nil
+    }
+
+    private func isExternalHTTPURL(_ candidate: URL) -> Bool {
+        guard let scheme = candidate.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+            return false
+        }
+        return !isSameOrigin(candidate, as: url)
+    }
+
+    private func isSameOrigin(_ lhs: URL, as rhs: URL) -> Bool {
+        lhs.scheme?.lowercased() == rhs.scheme?.lowercased()
+            && lhs.host?.lowercased() == rhs.host?.lowercased()
+            && lhs.port == rhs.port
+    }
+}
+
 #if os(iOS)
 private struct HermesNextMagpieWebView: UIViewRepresentable {
     let url: URL
@@ -524,8 +658,14 @@ private struct HermesNextMagpieWebView: UIViewRepresentable {
     @Binding var loadError: String?
     let onOpenExternalURL: (URL) -> Void
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator(parent: self)
+    func makeCoordinator() -> HermesNextMagpieWebViewCoordinator {
+        HermesNextMagpieWebViewCoordinator(
+            url: url,
+            estimatedProgress: $estimatedProgress,
+            isLoading: $isLoading,
+            loadError: $loadError,
+            onOpenExternalURL: onOpenExternalURL
+        )
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -542,120 +682,18 @@ private struct HermesNextMagpieWebView: UIViewRepresentable {
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
-        context.coordinator.parent = self
+        context.coordinator.update(
+            url: url,
+            estimatedProgress: $estimatedProgress,
+            isLoading: $isLoading,
+            loadError: $loadError,
+            onOpenExternalURL: onOpenExternalURL
+        )
         context.coordinator.loadIfNeeded(url: url, reloadNonce: reloadNonce, in: webView)
     }
 
-    static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+    static func dismantleUIView(_ webView: WKWebView, coordinator: HermesNextMagpieWebViewCoordinator) {
         coordinator.teardown(webView)
-    }
-
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
-        var parent: HermesNextMagpieWebView
-        private var lastLoadedURL: URL?
-        private var lastReloadNonce: Int = -1
-        private var progressObservation: NSKeyValueObservation?
-        private var loadingObservation: NSKeyValueObservation?
-
-        init(parent: HermesNextMagpieWebView) {
-            self.parent = parent
-        }
-
-        func observe(_ webView: WKWebView) {
-            progressObservation = webView.observe(\.estimatedProgress, options: [.new]) { [weak self] view, _ in
-                let progress = view.estimatedProgress
-                Task { @MainActor in
-                    self?.parent.estimatedProgress = progress
-                }
-            }
-            loadingObservation = webView.observe(\.isLoading, options: [.new]) { [weak self] view, _ in
-                let loading = view.isLoading
-                Task { @MainActor in
-                    self?.parent.isLoading = loading
-                }
-            }
-        }
-
-        func teardown(_ webView: WKWebView) {
-            progressObservation?.invalidate()
-            loadingObservation?.invalidate()
-            progressObservation = nil
-            loadingObservation = nil
-            webView.navigationDelegate = nil
-            webView.uiDelegate = nil
-            webView.stopLoading()
-        }
-
-        func loadIfNeeded(url: URL, reloadNonce: Int, in webView: WKWebView) {
-            guard lastLoadedURL != url || lastReloadNonce != reloadNonce else { return }
-            lastLoadedURL = url
-            lastReloadNonce = reloadNonce
-            let request = URLRequest(url: url, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 10)
-            webView.load(request)
-        }
-
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            Task { @MainActor in
-                self.parent.loadError = nil
-            }
-        }
-
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-            handleError(error)
-        }
-
-        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            handleError(error)
-        }
-
-        private func handleError(_ error: Error) {
-            let nsError = error as NSError
-            if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
-                return
-            }
-            let message = error.localizedDescription
-            Task { @MainActor in
-                self.parent.isLoading = false
-                self.parent.loadError = message
-            }
-        }
-
-        func webView(
-            _ webView: WKWebView,
-            decidePolicyFor navigationAction: WKNavigationAction,
-            decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
-        ) {
-            if navigationAction.navigationType == .linkActivated,
-               let target = navigationAction.request.url,
-               !isSameOrigin(target, as: parent.url) {
-                let openExternal = parent.onOpenExternalURL
-                Task { @MainActor in openExternal(target) }
-                decisionHandler(.cancel)
-                return
-            }
-            decisionHandler(.allow)
-        }
-
-        func webView(
-            _ webView: WKWebView,
-            createWebViewWith configuration: WKWebViewConfiguration,
-            for navigationAction: WKNavigationAction,
-            windowFeatures: WKWindowFeatures
-        ) -> WKWebView? {
-            if let target = navigationAction.request.url {
-                if isSameOrigin(target, as: parent.url) {
-                    webView.load(URLRequest(url: target))
-                } else {
-                    let openExternal = parent.onOpenExternalURL
-                    Task { @MainActor in openExternal(target) }
-                }
-            }
-            return nil
-        }
-
-        private func isSameOrigin(_ lhs: URL, as rhs: URL) -> Bool {
-            lhs.host?.lowercased() == rhs.host?.lowercased() && lhs.port == rhs.port
-        }
     }
 }
 #elseif os(macOS)
@@ -667,8 +705,14 @@ private struct HermesNextMagpieWebView: NSViewRepresentable {
     @Binding var loadError: String?
     let onOpenExternalURL: (URL) -> Void
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator(parent: self)
+    func makeCoordinator() -> HermesNextMagpieWebViewCoordinator {
+        HermesNextMagpieWebViewCoordinator(
+            url: url,
+            estimatedProgress: $estimatedProgress,
+            isLoading: $isLoading,
+            loadError: $loadError,
+            onOpenExternalURL: onOpenExternalURL
+        )
     }
 
     func makeNSView(context: Context) -> WKWebView {
@@ -683,96 +727,18 @@ private struct HermesNextMagpieWebView: NSViewRepresentable {
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
-        context.coordinator.parent = self
+        context.coordinator.update(
+            url: url,
+            estimatedProgress: $estimatedProgress,
+            isLoading: $isLoading,
+            loadError: $loadError,
+            onOpenExternalURL: onOpenExternalURL
+        )
         context.coordinator.loadIfNeeded(url: url, reloadNonce: reloadNonce, in: webView)
     }
 
-    static func dismantleNSView(_ webView: WKWebView, coordinator: Coordinator) {
+    static func dismantleNSView(_ webView: WKWebView, coordinator: HermesNextMagpieWebViewCoordinator) {
         coordinator.teardown(webView)
-    }
-
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
-        var parent: HermesNextMagpieWebView
-        private var lastLoadedURL: URL?
-        private var lastReloadNonce: Int = -1
-        private var progressObservation: NSKeyValueObservation?
-        private var loadingObservation: NSKeyValueObservation?
-
-        init(parent: HermesNextMagpieWebView) {
-            self.parent = parent
-        }
-
-        func observe(_ webView: WKWebView) {
-            progressObservation = webView.observe(\.estimatedProgress, options: [.new]) { [weak self] view, _ in
-                let progress = view.estimatedProgress
-                Task { @MainActor in
-                    self?.parent.estimatedProgress = progress
-                }
-            }
-            loadingObservation = webView.observe(\.isLoading, options: [.new]) { [weak self] view, _ in
-                let loading = view.isLoading
-                Task { @MainActor in
-                    self?.parent.isLoading = loading
-                }
-            }
-        }
-
-        func teardown(_ webView: WKWebView) {
-            progressObservation?.invalidate()
-            loadingObservation?.invalidate()
-            progressObservation = nil
-            loadingObservation = nil
-            webView.navigationDelegate = nil
-            webView.uiDelegate = nil
-            webView.stopLoading()
-        }
-
-        func loadIfNeeded(url: URL, reloadNonce: Int, in webView: WKWebView) {
-            guard lastLoadedURL != url || lastReloadNonce != reloadNonce else { return }
-            lastLoadedURL = url
-            lastReloadNonce = reloadNonce
-            let request = URLRequest(url: url, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 10)
-            webView.load(request)
-        }
-
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            Task { @MainActor in
-                self.parent.loadError = nil
-            }
-        }
-
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-            handleError(error)
-        }
-
-        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            handleError(error)
-        }
-
-        private func handleError(_ error: Error) {
-            let nsError = error as NSError
-            if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
-                return
-            }
-            let message = error.localizedDescription
-            Task { @MainActor in
-                self.parent.isLoading = false
-                self.parent.loadError = message
-            }
-        }
-
-        func webView(
-            _ webView: WKWebView,
-            createWebViewWith configuration: WKWebViewConfiguration,
-            for navigationAction: WKNavigationAction,
-            windowFeatures: WKWindowFeatures
-        ) -> WKWebView? {
-            if let target = navigationAction.request.url {
-                let openExternal = parent.onOpenExternalURL
-                Task { @MainActor in openExternal(target) }
-            }
-            return nil
-        }
     }
 }
 #endif

@@ -18,6 +18,8 @@ COMPONENT_FILES = [
     "HermesNextContextUsage.swift",
     "HermesNextQuestionsOutline.swift",
     "HermesNextMessageExport.swift",
+]
+SHARED_COMPONENT_FILES = [
     "HermesNextMagpieConsole.swift",
 ]
 
@@ -598,12 +600,13 @@ def apply_chat_screen_shell(
 def _copy_components(root: pathlib.Path) -> bool:
     src_dir = root / "Customizations/Components"
     dst_dir = root / "App/HermesNext"
-    for name in COMPONENT_FILES:
+    all_files = COMPONENT_FILES + SHARED_COMPONENT_FILES
+    for name in all_files:
         if not (src_dir / name).is_file():
             _warn("chat_tools_components", f"Missing component file: {name}")
             return False
     dst_dir.mkdir(parents=True, exist_ok=True)
-    for name in COMPONENT_FILES:
+    for name in all_files:
         shutil.copyfile(src_dir / name, dst_dir / name)
     return True
 
