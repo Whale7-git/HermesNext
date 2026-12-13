@@ -50,6 +50,24 @@ def apply_local_live_activity(root):
             "    }",
         ),
         (
+            "    func turnStarted(in conversation: ConversationModel, gatewayID: UUID, at date: Date) {\n"
+            "        running[ObjectIdentifier(conversation)] = Running(conversation: conversation, gatewayID: gatewayID, startedAt: date)\n"
+            "        scheduleStart()\n"
+            "    }",
+            "    func turnStarted(in conversation: ConversationModel, gatewayID: UUID, at date: Date) {\n"
+            "        running[ObjectIdentifier(conversation)] = Running(conversation: conversation, gatewayID: gatewayID, startedAt: date)\n"
+            "        if isBackground {\n"
+            "            if usesLocalKeepAlive {\n"
+            "                HermesNextLocationKeepAlive.shared.beginKeepAlive()\n"
+            "            }\n"
+            "            if usesLocalBackgroundAlerts, localNeedsYouTask == nil {\n"
+            "                startLocalNeedsYouMonitor()\n"
+            "            }\n"
+            "        }\n"
+            "        scheduleStart()\n"
+            "    }",
+        ),
+        (
             "    func turnFinished(in conversation: ConversationModel, ok: Bool, result: String?) {\n"
             "        guard running.removeValue(forKey: ObjectIdentifier(conversation)) != nil, let session = conversation.sessionID else { return }\n"
             "        for activity in Activity<TurnActivityAttributes>.activities where !activity.attributes.isBoard && activity.attributes.sessionID == session {\n"

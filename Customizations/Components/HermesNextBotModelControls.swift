@@ -154,9 +154,17 @@ struct HermesNextBotModelPickerSheet: View {
                     Section {
                         Button {
                             Task {
+                                errorMessage = nil
                                 isApplying = true
-                                await conversation.hermesNextSwitchBotModel(profileModel, commandEntryID: nil, confirmExpensive: false)
-                                if let confirmation = conversation.modelConfirmation, confirmation.selection == profileModel {
+                                if let err = await conversation.hermesNextSwitchBotModel(
+                                    profileModel,
+                                    commandEntryID: nil,
+                                    confirmExpensive: false,
+                                    showBannerOnError: false
+                                ) {
+                                    errorMessage = err
+                                    isApplying = false
+                                } else if let confirmation = conversation.modelConfirmation, confirmation.selection == profileModel {
                                     conversation.modelConfirmation = nil
                                     pendingConfirmClearsOverride = true
                                     pendingConfirmation = (profileModel, confirmation.message)
@@ -340,8 +348,15 @@ struct HermesNextBotModelPickerSheet: View {
         case .session(let conversation):
             isApplying = true
             Task {
-                await conversation.hermesNextSwitchBotModel(selection, commandEntryID: nil, confirmExpensive: false)
-                if let confirmation = conversation.modelConfirmation, confirmation.selection == selection {
+                if let err = await conversation.hermesNextSwitchBotModel(
+                    selection,
+                    commandEntryID: nil,
+                    confirmExpensive: false,
+                    showBannerOnError: false
+                ) {
+                    errorMessage = err
+                    isApplying = false
+                } else if let confirmation = conversation.modelConfirmation, confirmation.selection == selection {
                     conversation.modelConfirmation = nil
                     pendingConfirmClearsOverride = false
                     pendingConfirmation = (selection, confirmation.message)
@@ -383,12 +398,21 @@ struct HermesNextBotModelPickerSheet: View {
             isApplying = true
             errorMessage = nil
             Task {
-                await conversation.hermesNextSwitchBotModel(selection, commandEntryID: nil, confirmExpensive: true)
-                if clearOverride, conversation.model == selection {
-                    conversation.hermesNextClearBotModelOverride()
+                if let err = await conversation.hermesNextSwitchBotModel(
+                    selection,
+                    commandEntryID: nil,
+                    confirmExpensive: true,
+                    showBannerOnError: false
+                ) {
+                    errorMessage = err
+                    isApplying = false
+                } else {
+                    if clearOverride, conversation.model == selection {
+                        conversation.hermesNextClearBotModelOverride()
+                    }
+                    isApplying = false
+                    onDone()
                 }
-                isApplying = false
-                onDone()
             }
         case .profileDefault(let roster, let botName):
             isApplying = true

@@ -331,6 +331,7 @@ class CustomizationsTests(unittest.TestCase):
         repo_root = pathlib.Path(__file__).resolve().parents[1]
         release = json.loads((repo_root / "Scripts/hermesnext-release.json").read_text())
         readme = (repo_root / "Customizations/README.md").read_text()
+        self.assertEqual(release.get("notes"), release.get("release_notes"), "notes and release_notes must stay in sync")
         self.assertIn(f"`{release['version']} (Build {release['build']})`", readme)
         self.assertIn(f"vburojevic/hermes@{release['upstream_sha']}", readme)
 
@@ -342,6 +343,10 @@ class CustomizationsTests(unittest.TestCase):
         readme_ids = re.findall(r"^\|\s*`([a-z0-9_]+)`\s*\|", readme, re.MULTILINE)
         self.assertEqual(len(patch_ids), 39)
         self.assertEqual(set(patch_ids), set(readme_ids), "Build manifest and Customizations/README.md must match bidirectionally")
+        patch_titles = re.findall(r'\("[a-z0-9_]+",\s*"([^"]+)"', manifest_body)
+        zh_next = json.loads((repo_root / "Customizations/Localization/zh-Hans-hermesnext.json").read_text(encoding="utf-8"))
+        missing_titles = [t for t in patch_titles if not zh_next.get(t)]
+        self.assertEqual(missing_titles, [], f"Missing zh-Hans translations for manifest titles: {missing_titles}")
 
     def test_local_alerts_decoupled_and_needs_you_preseeded(self):
         repo_root = pathlib.Path(__file__).resolve().parents[1]
@@ -361,6 +366,7 @@ class CustomizationsTests(unittest.TestCase):
         self.assertIn("requestID: String? = nil", lla_src)
         self.assertIn("requestID: requestID,", lla_src)
         self.assertIn("includeBarkURLInPrompt = false", about_src)
+        self.assertIn("if isBackground {", apply_src)
 
 
     def test_chinese_voice_end_call_overlay(self):
@@ -470,6 +476,8 @@ class CustomizationsTests(unittest.TestCase):
             self.assertIn("HermesNextBotModelHelpers.profileModel", sc)
             self.assertIn("HermesNextBotModelPickerSheet", cs)
             self.assertIn("HermesNextBotEditModelSection", bs)
+            am = (root / "App/Model/AppModel.swift").read_text(encoding="utf-8")
+            self.assertIn("hermesnext.queuePaused.bot-", am)
 
         # Atomic rollback when one file anchor fails
         with tempfile.TemporaryDirectory() as tmp:

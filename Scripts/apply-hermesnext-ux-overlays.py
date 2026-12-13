@@ -658,6 +658,10 @@ def apply_gateway_scoped_queue_key(root):
             "                    FollowUpQueueStore.save(queue, key: resent.key)\n"
             "                    FollowUpQueueStore.saveOutbox([], key: activeKey)\n"
             "                    FollowUpQueueStore.save([], key: activeKey)\n"
+            '                    if UserDefaults.standard.bool(forKey: "hermesnext.queuePaused.\\(activeKey)") {\n'
+            '                        UserDefaults.standard.set(true, forKey: "hermesnext.queuePaused.\\(resent.key)")\n'
+            '                        UserDefaults.standard.removeObject(forKey: "hermesnext.queuePaused.\\(activeKey)")\n'
+            "                    }\n"
             "                }",
         ),
         (
@@ -736,6 +740,17 @@ def apply_persist_queue_paused(root):
             "        }\n"
             "        // The chat's own model, not the one this device last picked for new chats.\n"
             "        sessionRowReported(model: session?.model)",
+        ),
+        (
+            "        self.waitingChat = waiting\n"
+            "        self.queue = queue\n"
+            "        self.keptFromRelaunch = true",
+            "        self.waitingChat = waiting\n"
+            "        self.queue = queue\n"
+            "        self.keptFromRelaunch = true\n"
+            "        if !queue.isEmpty, let queueKey {\n"
+            "            self.queuePaused = Self.loadQueuePaused(key: queueKey)\n"
+            "        }",
         ),
         (
             '        self.queue = FollowUpQueueStore.load(key: "bot-\\(roster.botID.uuidString)-\\(botName)")\n'

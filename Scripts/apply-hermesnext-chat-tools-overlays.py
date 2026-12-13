@@ -484,15 +484,10 @@ def apply_chat_screen_shell(
         if outline_ok
         else "nil"
     )
-    alert_block = (
-        '\n        .alert(\n'
-        '            conversation.hermesNextJumpNoticeIsReply ? String(localized: "Reply Outline") : String(localized: "My Questions"),\n'
-        '            isPresented: Binding(get: { conversation.hermesNextJumpNotice != nil }, set: { if !$0 { conversation.hermesNextJumpNotice = nil } })\n'
-        '        ) {\n'
-        '            Button(String(localized: "OK"), role: .cancel) {}\n'
-        '        } message: {\n'
-        '            Text(conversation.hermesNextJumpNotice ?? "")\n'
-        '        }'
+    jump_notice_args = (
+        ",\n"
+        "                jumpNotice: Binding(get: { conversation.hermesNextJumpNotice }, set: { conversation.hermesNextJumpNotice = $0 }),\n"
+        "                jumpNoticeIsReply: conversation.hermesNextJumpNoticeIsReply"
         if outline_ok
         else ""
     )
@@ -507,10 +502,9 @@ def apply_chat_screen_shell(
         f"                canCompact: {can_compact_expr},\n"
         f"                compactUnavailableReason: {compact_reason_expr},\n"
         f"                onCompact: {on_compact_expr},\n"
-        f"                onJumpToRow: {on_jump_expr}\n"
+        f"                onJumpToRow: {on_jump_expr}{jump_notice_args}\n"
         "            )\n"
         "        )"
-        + alert_block
     )
     step2, ok2 = _replace_once(
         step1,

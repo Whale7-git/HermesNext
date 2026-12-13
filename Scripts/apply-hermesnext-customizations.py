@@ -202,6 +202,7 @@ def apply_bot_model_controls(root):
         root / "App/Model/SlashCatalog.swift",
         root / "App/Views/Chat/ChatScreen.swift",
         root / "App/Views/Bots/BotSheet.swift",
+        root / "App/Model/AppModel.swift",
     ]
     if not source.is_file() or destination.exists() or not all(f.is_file() for f in files):
         warning("bot model controls: component or target file unavailable; keeping upstream")
@@ -393,15 +394,17 @@ def apply_bot_model_controls(root):
         "    }\n"
         "\n"
         "    /// Immediately applies a session-level model switch for a Bot Chat via `config.set`.\n"
-        "    func hermesNextSwitchBotModel(_ selection: ModelSelection, commandEntryID: String? = nil, confirmExpensive: Bool = false) async {\n"
+        "    /// Returns an error description if the switch failed, or `nil` on success / confirmation-required.\n"
+        "    @discardableResult\n"
+        "    func hermesNextSwitchBotModel(_ selection: ModelSelection, commandEntryID: String? = nil, confirmExpensive: Bool = false, showBannerOnError: Bool = true) async -> String? {\n"
         "        guard let roster = gatewayRoster else {\n"
         "            let err = Problem.runSettingNotApplied(selection.shortName, cause: problem(GatewaySocket.Failure.notConnected, .backend))\n"
         "            if let id = commandEntryID {\n"
         "                updateCommand(id) { $0.outcome = .failed(err) }\n"
-        "            } else {\n"
+        "            } else if showBannerOnError {\n"
         "                showBanner(err.withoutButtons)\n"
         "            }\n"
-        "            return\n"
+        "            return err.message\n"
         "        }\n"
         "        let modelValue = selection.provider.isEmpty ? selection.model : \"\\(selection.model) --provider \\(selection.provider)\"\n"
         "        do {\n"
@@ -420,7 +423,7 @@ def apply_bot_model_controls(root):
         "                if let id = commandEntryID {\n"
         "                    updateCommand(id) { $0.outcome = .note(String(localized: \"Confirmation required for \\(ModelNames.display(selection.model))\")) }\n"
         "                }\n"
-        "                return\n"
+        "                return nil\n"
         "            }\n"
         "            pickModel(selection)\n"
         "            appliedRunSettings = RunSettings(model: selection, effort: appliedRunSettings?.effort)\n"
@@ -431,13 +434,15 @@ def apply_bot_model_controls(root):
         "            } else {\n"
         "                appendLocal(.command(CommandEntry(name: \"model\", argument: modelValue, outcome: .note(note))))\n"
         "            }\n"
+        "            return nil\n"
         "        } catch {\n"
         "            let err = Problem.runSettingNotApplied(selection.shortName, cause: problem(error, .backend))\n"
         "            if let id = commandEntryID {\n"
         "                updateCommand(id) { $0.outcome = .failed(err) }\n"
-        "            } else {\n"
+        "            } else if showBannerOnError {\n"
         "                showBanner(err.withoutButtons)\n"
         "            }\n"
+        "            return err.message\n"
         "        }\n"
         "    }\n"
         "\n"
@@ -569,7 +574,7 @@ def apply_bot_model_controls(root):
             [
                 (
                     '        let inspectorKeys = ["inspector.pins.\\(botID.uuidString)", "inspector.tabs.\\(botID.uuidString)."]',
-                    '        let inspectorKeys = ["inspector.pins.\\(botID.uuidString)", "inspector.tabs.\\(botID.uuidString).", "hermesnext.bot.effort.\\(botID.uuidString).", "hermesnext.queuePaused.gw-\\(botID.uuidString)-"]',
+                    '        let inspectorKeys = ["inspector.pins.\\(botID.uuidString)", "inspector.tabs.\\(botID.uuidString).", "hermesnext.bot.effort.\\(botID.uuidString).", "hermesnext.queuePaused.gw-\\(botID.uuidString)-", "hermesnext.queuePaused.bot-\\(botID.uuidString)-"]',
                 ),
             ],
         ),
