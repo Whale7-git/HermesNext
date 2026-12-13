@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.42",
-          "buildVersion": "42",
-          "date": "2026-12-13T09:06:13Z",
-          "localizedDescription": "HermesNext 1.0.42/ build42. Release 1.0.42 (Build 42):在会话开通后/会话完成后,自动预览工具环的上下文使用RPC(当历史信件省略上下文时去掉灰度表回落后使用),在\"聊天大纲\"表内增加一个回覆大纲(Markdown标题分级)分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级分级\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build42)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build42/HermesNext-build42-unsigned.ipa",
-          "size": 33230800,
+          "version": "1.0.43",
+          "buildVersion": "43",
+          "date": "2026-12-13T10:20:18Z",
+          "localizedDescription": "HermesNext 1.0.43 / build43. 聊天可靠性修复：保护新会话换键时的队列、待发消息和附件，写入失败时保留旧记录；修复粘贴文件后立即发送可能漏带附件；手动压缩防重复点击，Bot 明确显示结果，压缩后刷新用量；恢复「工具」「网关」的通用中文译文。\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build43)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build43/HermesNext-build43-unsigned.ipa",
+          "size": 33243804,
           "minOSVersion": "26.0",
-          "sha256": "89c768138613339e20e2441efd1bb2e66110c51c392dbe92570843478309cc14"
+          "sha256": "c339b526acbffe49977234745dc804df65dc4640e8b37623d24782ddb92f8086"
         }
       ]
     }
