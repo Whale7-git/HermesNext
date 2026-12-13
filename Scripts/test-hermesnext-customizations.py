@@ -162,12 +162,18 @@ class CustomizationsTests(unittest.TestCase):
                 "Push/App/TurnActivityController.swift",
                 "Push/Widgets/HermesWidgets.swift",
                 "Packages/HermesKit/Sources/HermesPush/TurnActivity.swift",
+                "App/Model/BotRoster.swift",
             ):
                 dst = root / rel
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / rel, dst)
 
             self.assertTrue(overlay.apply_local_live_activity(root))
+            roster = (root / "App/Model/BotRoster.swift").read_text()
+            self.assertIn("isInBackground && !HermesNextLocationKeepAlive.shared.isKeepingAlive", roster)
+            self.assertIn("hermesNextKeepAliveObserver: (any NSObjectProtocol)?", roster)
+            self.assertIn("func hermesNextKeepAliveEnded()", roster)
+            self.assertIn("!HermesNextLocationKeepAlive.shared.isKeepingAlive, state.isOnline", roster)
             (root / "Push/NotificationContent").mkdir(parents=True, exist_ok=True)
             widgets_cat = overlay.apply_widgets_catalog(root)
             notif_cat = overlay.apply_notification_content_catalog(root)
@@ -341,7 +347,7 @@ class CustomizationsTests(unittest.TestCase):
         import re
         patch_ids = re.findall(r'\("([a-z0-9_]+)",\s*"', manifest_body)
         readme_ids = re.findall(r"^\|\s*`([a-z0-9_]+)`\s*\|", readme, re.MULTILINE)
-        self.assertEqual(len(patch_ids), 41)
+        self.assertEqual(len(patch_ids), 42)
         self.assertEqual(set(patch_ids), set(readme_ids), "Build manifest and Customizations/README.md must match bidirectionally")
         patch_titles = re.findall(r'\("[a-z0-9_]+",\s*"([^"]+)"', manifest_body)
         zh_next = json.loads((repo_root / "Customizations/Localization/zh-Hans-hermesnext.json").read_text(encoding="utf-8"))

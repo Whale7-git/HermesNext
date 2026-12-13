@@ -14,10 +14,11 @@ def apply_local_live_activity(root):
     widget_path = root / "Push/Widgets/HermesWidgets.swift"
     activity_model_path = root / "Packages/HermesKit/Sources/HermesPush/TurnActivity.swift"
     push_center_path = root / "Push/App/PushCenter.swift"
+    roster_path = root / "App/Model/BotRoster.swift"
     if not source.is_file() or destination.exists():
         warning("local live activity component unavailable; keeping upstream")
         return False
-    if not plist_path.is_file() or not controller_path.is_file() or not widget_path.is_file() or not activity_model_path.is_file() or not push_center_path.is_file():
+    if not plist_path.is_file() or not controller_path.is_file() or not widget_path.is_file() or not activity_model_path.is_file() or not push_center_path.is_file() or not roster_path.is_file():
         warning("local live activity: source missing; keeping upstream")
         return False
 
@@ -453,13 +454,100 @@ def apply_local_live_activity(root):
     push_center_expected = "        let appID = shared.gateway(notice.gateway?.id)?.appID ?? model.selectedBotID"
     push_center_replacement = "        let appID = shared.gateway(notice.gateway?.id)?.appID ?? notice.gateway.flatMap({ UUID(uuidString: $0.id) }) ?? model.selectedBotID"
 
+    roster_patches = [
+        (
+            "    private var isAwayOnPhone: Bool {\n"
+            "        #if os(iOS)\n"
+            "        isInBackground\n"
+            "        #else\n"
+            "        false\n"
+            "        #endif\n"
+            "    }",
+            "    private var isAwayOnPhone: Bool {\n"
+            "        #if os(iOS)\n"
+            "        isInBackground && !HermesNextLocationKeepAlive.shared.isKeepingAlive\n"
+            "        #else\n"
+            "        false\n"
+            "        #endif\n"
+            "    }",
+        ),
+        (
+            "    #if os(iOS)\n"
+            "    /// The app's time in the background, spent keeping the socket open (`didEnterBackground`).\n"
+            "    @ObservationIgnored private let backgroundHold = BackgroundActivity()\n"
+            "    #endif",
+            "    #if os(iOS)\n"
+            "    /// The app's time in the background, spent keeping the socket open (`didEnterBackground`).\n"
+            "    @ObservationIgnored private let backgroundHold = BackgroundActivity()\n"
+            "    @ObservationIgnored private var hermesNextKeepAliveObserver: (any NSObjectProtocol)?\n"
+            "    #endif",
+        ),
+        (
+            "        #endif\n"
+            "        // A photo memory pressure dropped is fetched again when a face next asks for it.",
+            "        #endif\n"
+            "        #if os(iOS)\n"
+            "        hermesNextKeepAliveObserver = NotificationCenter.default.addObserver(\n"
+            "            forName: .hermesNextLocationKeepAliveDidEnd, object: nil, queue: .main\n"
+            "        ) { [weak self] _ in\n"
+            "            MainActor.assumeIsolated {\n"
+            "                self?.hermesNextKeepAliveEnded()\n"
+            "            }\n"
+            "        }\n"
+            "        #endif\n"
+            "        // A photo memory pressure dropped is fetched again when a face next asks for it.",
+        ),
+        (
+            "        #if os(macOS)\n"
+            "        if let activationObserver { NotificationCenter.default.removeObserver(activationObserver) }\n"
+            "        activationObserver = nil\n"
+            "        #endif",
+            "        #if os(macOS)\n"
+            "        if let activationObserver { NotificationCenter.default.removeObserver(activationObserver) }\n"
+            "        activationObserver = nil\n"
+            "        #endif\n"
+            "        #if os(iOS)\n"
+            "        if let hermesNextKeepAliveObserver { NotificationCenter.default.removeObserver(hermesNextKeepAliveObserver) }\n"
+            "        hermesNextKeepAliveObserver = nil\n"
+            "        #endif",
+        ),
+        (
+            "    private func backgroundTimeRanOut() {\n"
+            "        guard isInBackground, !isTornDown, socket != nil else { return }\n"
+            '        ConnectionLog.logger.notice("bots: background time is up")\n'
+            "        pause()\n"
+            "    }",
+            "    private func backgroundTimeRanOut() {\n"
+            "        guard isInBackground, !isTornDown, socket != nil else { return }\n"
+            "        if HermesNextLocationKeepAlive.shared.isKeepingAlive {\n"
+            '            ConnectionLog.logger.notice("bots: background time is up, keeping socket alive via location keep-alive")\n'
+            "            return\n"
+            "        }\n"
+            '        ConnectionLog.logger.notice("bots: background time is up")\n'
+            "        pause()\n"
+            "    }\n\n"
+            "    private func hermesNextKeepAliveEnded() {\n"
+            "        guard isInBackground, !isTornDown, socket != nil else { return }\n"
+            '        ConnectionLog.logger.notice("bots: location keep-alive ended in background; pausing socket")\n'
+            "        pause()\n"
+            "        backgroundHold.end()\n"
+            "    }",
+        ),
+        (
+            "        if isInBackground, state.isOnline, !isTornDown, !Self.needsThePerson(error ?? GatewaySocket.Failure.notConnected, link: link) {",
+            "        if isInBackground, !HermesNextLocationKeepAlive.shared.isKeepingAlive, state.isOnline, !isTornDown, !Self.needsThePerson(error ?? GatewaySocket.Failure.notConnected, link: link) {",
+        ),
+    ]
+
     c_text = controller_path.read_text()
     w_text = widget_path.read_text()
     m_text = activity_model_path.read_text()
     p_text = push_center_path.read_text()
+    r_text = roster_path.read_text()
     if (
         any(c_text.count(e) != 1 for e, _ in controller_patches)
         or any(w_text.count(e) != 1 for e, _ in widget_patches)
+        or any(r_text.count(e) != 1 for e, _ in roster_patches)
         or m_text.count(activity_model_expected) != 1
         or p_text.count(push_center_expected) != 1
     ):
@@ -476,6 +564,9 @@ def apply_local_live_activity(root):
     widget_path.write_text(w_text)
     activity_model_path.write_text(m_text.replace(activity_model_expected, activity_model_replacement, 1))
     push_center_path.write_text(p_text.replace(push_center_expected, push_center_replacement, 1))
+    for e, r in roster_patches:
+        r_text = r_text.replace(e, r, 1)
+    roster_path.write_text(r_text)
 
     with plist_path.open("rb") as f:
         plist = plistlib.load(f)
