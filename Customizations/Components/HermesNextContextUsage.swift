@@ -146,18 +146,134 @@ enum HermesNextContextFormatters {
         if percent >= 80 { return .orange }
         return .accentColor
     }
+
+    static func localizedCategoryLabel(_ category: HermesNextContextCategory) -> String {
+        let key = category.id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let labelKey = category.label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        switch key {
+        case "system", "system_prompt", "instructions":
+            return String(localized: "System Prompt")
+        case "tools", "tool_definitions", "tool_schemas":
+            return String(localized: "Tools")
+        case "tool_results", "tool_outputs":
+            return String(localized: "Tool Results")
+        case "memory", "memories":
+            return String(localized: "Memory")
+        case "skills":
+            return String(localized: "Skills")
+        case "messages", "history", "conversation", "chat_history":
+            return String(localized: "Conversation")
+        case "user", "user_messages":
+            return String(localized: "User Messages")
+        case "assistant", "assistant_messages":
+            return String(localized: "Assistant Messages")
+        case "files", "attachments", "media":
+            return String(localized: "Attachments")
+        case "summary", "compaction", "compaction_summary":
+            return String(localized: "Compaction Summary")
+        case "other", "misc":
+            return String(localized: "Other")
+        default:
+            switch labelKey {
+            case "system", "system prompt", "instructions":
+                return String(localized: "System Prompt")
+            case "tools", "tool definitions":
+                return String(localized: "Tools")
+            case "tool results", "tool outputs":
+                return String(localized: "Tool Results")
+            case "memory", "memories":
+                return String(localized: "Memory")
+            case "skills":
+                return String(localized: "Skills")
+            case "messages", "history", "conversation", "chat history":
+                return String(localized: "Conversation")
+            case "user", "user messages":
+                return String(localized: "User Messages")
+            case "assistant", "assistant messages":
+                return String(localized: "Assistant Messages")
+            case "files", "attachments", "media":
+                return String(localized: "Attachments")
+            case "summary", "compaction", "compaction summary":
+                return String(localized: "Compaction Summary")
+            case "other", "misc":
+                return String(localized: "Other")
+            default:
+                return category.label
+            }
+        }
+    }
+
+    static func localizedContextSource(_ source: String) -> String {
+        switch source.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "api", "provider", "usage", "provider_usage":
+            return String(localized: "Provider Usage")
+        case "tokenizer", "tiktoken", "exact":
+            return String(localized: "Tokenizer")
+        case "estimate", "estimated", "heuristic":
+            return String(localized: "Estimated")
+        case "gateway", "runtime", "session":
+            return String(localized: "Gateway")
+        default:
+            return source
+        }
+    }
+}
+
+@MainActor
+@Observable
+final class HermesNextContextUsageStore {
+    static let shared = HermesNextContextUsageStore()
+
+    struct Snapshot {
+        let percent: Double
+        let assistantTurnCount: Int
+    }
+
+    private var snapshots: [String: Snapshot] = [:]
+
+    private init() {}
+
+    func record(_ breakdown: HermesNextContextBreakdown, for conversation: ConversationModel) {
+        guard let percent = breakdown.effectivePercent, let key = cacheKey(for: conversation) else { return }
+        snapshots[key] = Snapshot(
+            percent: percent,
+            assistantTurnCount: assistantTurnCount(in: conversation)
+        )
+    }
+
+    func syncedPercent(for conversation: ConversationModel) -> Double? {
+        guard let key = cacheKey(for: conversation), let snapshot = snapshots[key] else { return nil }
+        guard snapshot.assistantTurnCount >= assistantTurnCount(in: conversation) else { return nil }
+        return snapshot.percent
+    }
+
+    private func cacheKey(for conversation: ConversationModel) -> String? {
+        guard let sid = conversation.runtimeSessionID ?? conversation.sessionID, !sid.isEmpty else { return nil }
+        let gw = conversation.workspace?.bot.id.uuidString ?? "none"
+        let model = conversation.model?.model ?? "default"
+        return "\(gw)|\(sid)|\(model)"
+    }
+
+    private func assistantTurnCount(in conversation: ConversationModel) -> Int {
+        var count = 0
+        for row in conversation.rows {
+            if case .assistant = row { count += 1 }
+        }
+        return count
+    }
 }
 
 struct HermesNextContextUsageRingButton: View {
     @Bindable var conversation: ConversationModel
     let action: () -> Void
+    private let usageStore = HermesNextContextUsageStore.shared
 
     private var usage: TokenUsage? {
         HermesNextContextFormatters.latestContextUsage(in: conversation)
     }
 
     private var percent: Double? {
-        HermesNextContextFormatters.ringPercent(for: usage)
+        usageStore.syncedPercent(for: conversation) ?? HermesNextContextFormatters.ringPercent(for: usage)
     }
 
     var body: some View {
@@ -399,7 +515,8 @@ struct HermesNextContextUsageSheet: View {
                     }
                     Spacer()
                     if let source, !source.isEmpty {
-                        Text(estimated ? "\(String(localized: "Estimated")) · \(source)" : source)
+                        let sourceText = HermesNextContextFormatters.localizedContextSource(source)
+                        Text(estimated && sourceText != String(localized: "Estimated") ? "\(String(localized: "Estimated")) · \(sourceText)" : sourceText)
                             .font(.caption)
                             .foregroundStyle(Theme.secondaryText)
                             .padding(.horizontal, 8)
@@ -428,7 +545,7 @@ struct HermesNextContextUsageSheet: View {
                     let ratio = Swift.min(Swift.max(Double(category.tokens) / Double(denominator), 0), 1)
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            Text(category.label)
+                            Text(HermesNextContextFormatters.localizedCategoryLabel(category))
                                 .font(.subheadline)
                             Spacer()
                             Text(HermesNextContextFormatters.tokens(category.tokens))
@@ -488,6 +605,7 @@ struct HermesNextContextUsageSheet: View {
             let result = try await Self.requestWithBoundedTimeout(roster: roster, params: params, seconds: 10)
             guard !Task.isCancelled, isCurrentToken(token) else { return }
             let breakdown = HermesNextContextBreakdown.parse(result)
+            HermesNextContextUsageStore.shared.record(breakdown, for: conversation)
             loadState = .loaded(breakdown)
         } catch is CancellationError {
             return

@@ -52,7 +52,7 @@ def apply_local_live_activity(root):
         (
             "    func turnFinished(in conversation: ConversationModel, ok: Bool, result: String?) {\n"
             "        guard running.removeValue(forKey: ObjectIdentifier(conversation)) != nil, let session = conversation.sessionID else { return }\n"
-            "        for activity in Activity<TurnActivityAttributes>.activities where activity.attributes.sessionID == session {\n"
+            "        for activity in Activity<TurnActivityAttributes>.activities where !activity.attributes.isBoard && activity.attributes.sessionID == session {\n"
             "            let current = activity.content.state.state(keys: center.shared.keys(for: activity.attributes.gatewayID), token: center.shared.activityToken(creating: false))\n"
             "            var state = TurnActivityState(phase: .done, startedAt: current.startedAt, title: current.title, result: result, ok: ok)\n"
             "            state.endedAt = .now\n"
@@ -77,7 +77,7 @@ def apply_local_live_activity(root):
             "            HermesNextLocalNotification.postTurnFinished(title: chatTitle, body: result, ok: ok, sessionID: session, gatewayID: finished.gatewayID, gatewayName: gatewayName, isMuted: isMuted)\n"
             "        }\n"
             "        let dismissSeconds: TimeInterval = localMode ? TimeInterval(HermesNextLocalLiveActivitySettings.shared.doneDismissDuration.rawValue) : 240\n"
-            "        for activity in Activity<TurnActivityAttributes>.activities where activity.attributes.sessionID == session && activity.attributes.gatewayID == finished.gatewayID {\n"
+            "        for activity in Activity<TurnActivityAttributes>.activities where !activity.attributes.isBoard && activity.attributes.sessionID == session && activity.attributes.gatewayID == finished.gatewayID {\n"
             "            let current = activity.content.state.state(keys: center.shared.keys(for: activity.attributes.gatewayID), token: center.shared.activityToken(creating: false))\n"
             "            var state = TurnActivityState(phase: .done, startedAt: current.startedAt, title: current.title, result: result, ok: ok)\n"
             "            state.endedAt = .now\n"
@@ -401,22 +401,8 @@ def apply_local_live_activity(root):
             "        #endif",
         ),
         (
-            "                    Text(state.gateway.map { _ in attributes.gatewayName } ?? attributes.gatewayName)",
-            "                    Text(state.gateway ?? attributes.gatewayName)",
-        ),
-        (
-            "            case .working:\n"
-            "                if let step = state.step {\n"
-            '                    Label(step, systemImage: "apple.terminal")\n'
-            "                        .font(.subheadline)\n"
-            "                        .lineLimit(1)\n"
-            "                }",
-            "            case .working:\n"
-            "                if let step = state.step {\n"
-            '                    Label(step, systemImage: "apple.terminal")\n'
-            "                        .font(.subheadline)\n"
-            "                        .lineLimit(2)\n"
-            "                }",
+            "            let gateway = attributes.gatewayName.isEmpty ? state.gateway : attributes.gatewayName",
+            "            let gateway = state.gateway ?? (attributes.gatewayName.isEmpty ? nil : attributes.gatewayName)",
         ),
         (
             "        case .working:\n"
@@ -424,6 +410,7 @@ def apply_local_live_activity(root):
             "                Text(timerInterval: started...Date.distantFuture, countsDown: false)\n"
             "                    .font(.subheadline.monospacedDigit().weight(.semibold))\n"
             "                    .foregroundStyle(.white)\n"
+            "                    .multilineTextAlignment(.trailing)\n"
             "                    .frame(maxWidth: 52, alignment: .trailing)\n"
             "            }",
             "        case .working:\n"
@@ -431,11 +418,13 @@ def apply_local_live_activity(root):
             '                Text("\\(progress.done)/\\(progress.total)")\n'
             "                    .font(.subheadline.monospacedDigit().weight(.semibold))\n"
             "                    .foregroundStyle(.white)\n"
+            "                    .multilineTextAlignment(.trailing)\n"
             "                    .frame(maxWidth: 52, alignment: .trailing)\n"
             "            } else if let started = state.startedAt {\n"
             "                Text(timerInterval: started...Date.distantFuture, countsDown: false)\n"
             "                    .font(.subheadline.monospacedDigit().weight(.semibold))\n"
             "                    .foregroundStyle(.white)\n"
+            "                    .multilineTextAlignment(.trailing)\n"
             "                    .frame(maxWidth: 52, alignment: .trailing)\n"
             "            }",
         ),

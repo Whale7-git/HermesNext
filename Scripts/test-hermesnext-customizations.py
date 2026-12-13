@@ -183,7 +183,7 @@ class CustomizationsTests(unittest.TestCase):
             self.assertIn("HermesNextLocalNotification.postTurnFinished", controller)
             self.assertIn('let scheme = "hermesnext"', widget)
             self.assertIn('Text("\\(progress.done)/\\(progress.total)")', widget)
-            self.assertIn("Text(state.gateway ?? attributes.gatewayName)", widget)
+            self.assertIn("let gateway = state.gateway ?? (attributes.gatewayName.isEmpty ? nil : attributes.gatewayName)", widget)
             self.assertIn(".lineLimit(2)", widget)
             self.assertIn("(sealed == nil && token == nil)", activity_model)
             with (root / "App/Resources/Info.plist").open("rb") as f:
