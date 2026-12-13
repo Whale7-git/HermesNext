@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.37",
-          "buildVersion": "37",
-          "date": "2026-12-13T05:24:51Z",
-          "localizedDescription": "HermesNext 1.0.37/ build37. 等待飞行中的照片/文件负载,再发送防止被分割的文本/图像消息(#57),编辑队列消息时保存附件草稿和技能(#58),范围本地活活动通过网关ID(#59)完成匹配,在本地完成通知中尊重聊天哑声状态(#60),在应用程序重启(#61)中坚持队列Paused,由网关UUID隔离普通聊天队列/出道箱存储.\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build37)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build37/HermesNext-build37-unsigned.ipa",
-          "size": 33192205,
+          "version": "1.0.38",
+          "buildVersion": "38",
+          "date": "2026-12-13T06:14:26Z",
+          "localizedDescription": "HermesNext 1.0.38 / build38. 为网关扫描的队列/出栏添加安全遗存迁移(#63),使附件延迟发送受约束并带有草稿(#64),防止后续QueeStore在写入失败时对旧的blobs进行搜索(#65),用生成计数器保护本地需求-您监视清理(#66),通过网关ID+sessionID(#67)范围本地通知解开/识别器,将Bark端点存储迁移到设备专用的Keychain(#68),当网关默认选项尚未装入时保持先前的模型状态(#69).\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build38)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build38/HermesNext-build38-unsigned.ipa",
+          "size": 33199591,
           "minOSVersion": "26.0",
-          "sha256": "0136c8df6e02afdaadf5140b049174da81345fb05212a620822d6e2bb8eada98"
+          "sha256": "8e21e628345f62cfd9562f711f33a68230c3d3c1a38d6a94818382117558efb7"
         }
       ]
     }
