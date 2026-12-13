@@ -727,6 +727,10 @@ def apply_bot_compact_single_flight(root: pathlib.Path) -> tuple[bool, dict[path
         "            defer {\n"
         "                self.hermesNextIsCompacting = false\n"
         "                usage.compactionEnded(scope, for: self)\n"
+        "            }\n"
+        "            guard bot else {\n"
+        "                await self.executeOnGateway(entry, roster: gateway)\n"
+        "                return\n"
         "            }\n",
         "        let usage = HermesNextContextUsageStore.shared\n"
         "        let scope = usage.compactionStarted(for: self)\n"
@@ -737,6 +741,12 @@ def apply_bot_compact_single_flight(root: pathlib.Path) -> tuple[bool, dict[path
         "            // whichever entry asked for it, and the others say so instead of asking again.\n"
         "            defer {\n"
         "                usage.compactionEnded(scope, for: self)\n"
+        "            }\n"
+        "            guard bot else {\n"
+        "                self.hermesNextIsCompacting = true\n"
+        "                defer { self.hermesNextIsCompacting = false }\n"
+        "                await self.executeOnGateway(entry, roster: gateway)\n"
+        "                return\n"
         "            }\n",
     )
     if not ok:
@@ -828,7 +838,7 @@ def apply_bot_compact_single_flight(root: pathlib.Path) -> tuple[bool, dict[path
         "    /// What a Bot compaction that didn't answer says (#98): a compaction already running, a chat\n"
         "    /// busy with a reply, or a result that can't be confirmed — never a retry of something that\n"
         "    /// may have compacted the chat already.\n"
-        "    func hermesNextReportCompactFailure(_ error: Error) async {\n"
+        "    func hermesNextReportCompactFailure(_ error: any Error) async {\n"
         "        if error is HermesNextCompactBusy {\n"
         "            addReceipt(String(localized: \"Compacting context…\"), symbol: \"info.circle\")\n"
         "            return\n"
