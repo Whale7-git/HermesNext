@@ -18,6 +18,7 @@ COMPONENT_FILES = [
     "HermesNextContextUsage.swift",
     "HermesNextQuestionsOutline.swift",
     "HermesNextMessageExport.swift",
+    "HermesNextMagpieConsole.swift",
 ]
 
 
@@ -560,7 +561,9 @@ def apply_chat_screen_shell(
         f"                    availability: HermesNextChatToolsAvailability(contextUsage: {'true' if ctx_ok else 'false'}, questionsOutline: {'true' if outline_ok else 'false'}, messageExport: {'true' if export_ok else 'false'}),\n"
         "                    onOpenContextUsage: { hermesNextChatSheet = .contextUsage },\n"
         "                    onOpenQuestionsOutline: { hermesNextChatSheet = .questionsOutline },\n"
-        "                    onOpenMessageExport: { hermesNextChatSheet = .messageExport(preselectID: nil) }\n"
+        "                    onOpenMessageExport: { hermesNextChatSheet = .messageExport(preselectID: nil) },\n"
+        "                    onOpenMagpie: { hermesNextChatSheet = .magpie(tab: $0) },\n"
+        "                    onOpenMagpieSettings: { hermesNextChatSheet = .magpieSettings }\n"
         "                )\n"
         "            }"
     )
@@ -576,7 +579,9 @@ def apply_chat_screen_shell(
         f"            availability: HermesNextChatToolsAvailability(contextUsage: {'true' if ctx_ok else 'false'}, questionsOutline: {'true' if outline_ok else 'false'}, messageExport: {'true' if export_ok else 'false'}),\n"
         "            onOpenContextUsage: { hermesNextChatSheet = .contextUsage },\n"
         "            onOpenQuestionsOutline: { hermesNextChatSheet = .questionsOutline },\n"
-        "            onOpenMessageExport: { hermesNextChatSheet = .messageExport(preselectID: nil) }\n"
+        "            onOpenMessageExport: { hermesNextChatSheet = .messageExport(preselectID: nil) },\n"
+        "            onOpenMagpie: { hermesNextChatSheet = .magpie(tab: $0) },\n"
+        "            onOpenMagpieSettings: { hermesNextChatSheet = .magpieSettings }\n"
         "        )\n"
         "    }\n\n"
         + helper_anchor

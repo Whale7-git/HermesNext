@@ -8,6 +8,7 @@ import argparse
 import json
 import pathlib
 import plistlib
+import shutil
 import sys
 
 SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
@@ -47,6 +48,28 @@ from hermesnext_customizations.ui_overlays import (
 )
 
 
+def apply_magpie_console(root):
+    """Install Magpie WebView console component and allow plain HTTP inside WKWebView."""
+    source = root / "Customizations/Components/HermesNextMagpieConsole.swift"
+    plist_path = root / "App/Resources/Info.plist"
+    if not source.is_file() or not plist_path.is_file():
+        warning("magpie console component or Info.plist unavailable; keeping upstream")
+        return False
+    destination = root / "App/HermesNext/HermesNextMagpieConsole.swift"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, destination)
+    with plist_path.open("rb") as f:
+        plist = plistlib.load(f)
+    ats = plist.get("NSAppTransportSecurity")
+    if not isinstance(ats, dict):
+        ats = {}
+    ats["NSAllowsArbitraryLoadsInWebContent"] = True
+    plist["NSAppTransportSecurity"] = ats
+    with plist_path.open("wb") as f:
+        plistlib.dump(plist, f, sort_keys=False)
+    return True
+
+
 def apply(root):
     catalog = apply_catalog(root)
     hermespush_catalog = apply_hermespush_catalog(root)
@@ -77,6 +100,7 @@ def apply(root):
         "local_live_activity": apply_local_live_activity(root),
         "tool_descriptor_localization": apply_tool_descriptor_localization(root),
         "chinese_voice_end_call": apply_chinese_voice_end_call(root),
+        "magpie_console": apply_magpie_console(root),
         "about_customizations": apply_about_customizations(root),
     }
     if result["about_customizations"]:
