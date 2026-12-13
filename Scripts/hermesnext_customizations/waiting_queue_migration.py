@@ -79,6 +79,11 @@ def transform_conversation(text):
         waitingChat = chat
         FollowUpQueueStore.save([], key: before)
         FollowUpQueueStore.saveOutbox([], key: before)
+        let oldPausedKey = "hermesnext.queuePaused.\(before)"
+        if UserDefaults.standard.bool(forKey: oldPausedKey) {
+            UserDefaults.standard.set(true, forKey: "hermesnext.queuePaused.\(destination)")
+        }
+        UserDefaults.standard.removeObject(forKey: oldPausedKey)
     }
 
 ''' + text[stop:]
@@ -253,4 +258,3 @@ def transform_store(text):
 
 '''
     return replace(text,old,func+old)
-

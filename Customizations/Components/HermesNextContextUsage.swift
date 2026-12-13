@@ -468,6 +468,7 @@ struct HermesNextContextUsageSheet: View {
     private enum LoadState {
         case idle
         case loading
+        case compacting
         case loaded(HermesNextContextBreakdown)
         case fallback(TokenUsage?, FallbackReason)
     }
@@ -491,6 +492,15 @@ struct HermesNextContextUsageSheet: View {
                         HStack(spacing: 12) {
                             ProgressView()
                             Text(String(localized: "Loading context breakdown…"))
+                                .foregroundStyle(Theme.secondaryText)
+                        }
+                        .padding(.vertical, 6)
+                    }
+                case .compacting:
+                    Section {
+                        HStack(spacing: 12) {
+                            ProgressView()
+                            Text(String(localized: "Compacting context…"))
                                 .foregroundStyle(Theme.secondaryText)
                         }
                         .padding(.vertical, 6)
@@ -576,15 +586,18 @@ struct HermesNextContextUsageSheet: View {
     }
 
     private var isLoading: Bool {
-        if case .loading = loadState { return true }
-        return false
+        switch loadState {
+        case .loading, .compacting: return true
+        default: return false
+        }
     }
 
     private var taskTriggerKey: String {
         let gw = conversation.workspace?.bot.id.uuidString ?? "none"
         let sid = conversation.runtimeSessionID ?? conversation.sessionID ?? "none"
         let model = HermesNextContextFormatters.effectiveModelName(for: conversation) ?? "default"
-        return "\(gw)|\(sid)|\(model)|\(refreshNonce.uuidString)" + "|" + String(HermesNextContextUsageStore.shared.freshness(for: conversation))
+        let compacting = HermesNextContextUsageStore.shared.isCompacting(conversation) ? "1" : "0"
+        return "\(gw)|\(sid)|\(model)|\(refreshNonce.uuidString)|\(compacting)|" + String(HermesNextContextUsageStore.shared.freshness(for: conversation))
     }
 
     @ViewBuilder
@@ -695,7 +708,7 @@ struct HermesNextContextUsageSheet: View {
     private func loadBreakdown() async {
         let store = HermesNextContextUsageStore.shared
         guard !store.isCompacting(conversation) else {
-            loadState = .idle
+            loadState = .compacting
             return
         }
         let fallbackUsage = store.freshness(for: conversation) == 0

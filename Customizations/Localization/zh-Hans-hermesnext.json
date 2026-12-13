@@ -225,5 +225,17 @@
   "https://api.day.app/YourKey or self-hosted URL": "https://api.day.app/你的Key 或自建地址",
   "iOS Keyboard Return-to-Send": "iOS 软键盘回车发送",
   "iOS Settings Language Entry": "系统设置语言入口",
-  "iPhone Compact Card Chat List": "iPhone 紧凑卡片列表"
+  "iPhone Compact Card Chat List": "iPhone 紧凑卡片列表",
+  "Composer Attachment Load & Send Sync": "输入框附件加载与发送同步",
+  "Edit Queued Draft Attachment & Skill Restore": "编辑排队草稿时还原附件与技能",
+  "Gateway-Scoped Queue & Outbox Isolation": "按网关隔离发送队列与发件箱",
+  "Persist Queue Paused State Across Relaunch": "重启后保留队列暂停状态",
+  "Safe Transactional Queue Store Write": "队列存储事务安全写入",
+  "Context Usage Breakdown & Safe Compact": "上下文占用明细与安全压缩",
+  "My Questions Outline & Row Jump": "我的提问大纲与消息跳转",
+  "Multi-Select Message Markdown/TXT Export": "多选消息导出（Markdown / TXT）",
+  "Loading image": "正在加载图片",
+  "On · Location keep-alive off": "已开启 · 定位保活已关闭",
+  "Alerts only · Location keep-alive off": "仅通知 · 定位保活已关闭",
+  "That reply is outside the currently loaded range.": "该回复不在当前已加载的聊天范围内。"
 }
