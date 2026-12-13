@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.33",
-          "buildVersion": "33",
-          "date": "2026-12-12T19:17:02Z",
-          "localizedDescription": "HermesNext 1.0.33 / build33. 种子前背景需要您监视器,以避免前瞻提示的重复提醒,解开背景本地通知,以及本地直播活动切换时的点播状态,在自然退出时清理本地同步任务,添加请求通知许可按钮,并在单位测试中执行自定义/README.md同步.\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build33)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build33/HermesNext-build33-unsigned.ipa",
-          "size": 33005367,
+          "version": "1.0.34",
+          "buildVersion": "34",
+          "date": "2026-12-13T02:37:27Z",
+          "localizedDescription": "HermesNext 1.0.34 / build34通过44533cf(赫尔梅斯)同步上游 vburojevic/hermes(赫尔梅斯) 1.0 GUI聊天分类, Bot Chat会话. mutate compaction, 语音工作声音和由语音进行终端调用, 技能上下切换), 添加中文语音终端调用短语支持, 翻译所有 26个新添加/ 保存在上游 UI 字符串入简化中文,并记录已禁用的上游 CI 工作流程常规。\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build34)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build34/HermesNext-build34-unsigned.ipa",
+          "size": 33104043,
           "minOSVersion": "26.0",
-          "sha256": "e3c1f96a53806fef6956c73faaf0571982495cca5a180621077a77daa5b80d3a"
+          "sha256": "bcf2948c5e9007553c41037a2f64498306771aa82a0302931c893f989ce80cae"
         }
       ]
     }
