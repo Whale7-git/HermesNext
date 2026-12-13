@@ -185,6 +185,33 @@ struct HermesNextCustomizationsView: View {
                         && HermesNextBuildManifest.isApplied("helper_team_completeness_fix")
                         && HermesNextBuildManifest.isApplied("model_settings_fix")
                 )
+                builtInRow(
+                    title: String(localized: "Chat Tools & Context Usage"),
+                    detail: String(localized: "Context usage ring, My Questions, reply outline & message export"),
+                    applied: HermesNextBuildManifest.isApplied("chat_context_usage")
+                        && HermesNextBuildManifest.isApplied("chat_questions_outline")
+                        && HermesNextBuildManifest.isApplied("chat_message_export")
+                )
+                builtInRow(
+                    title: String(localized: "Bot Model & Reasoning Controls"),
+                    detail: String(localized: "Real Bot /model & /reasoning, Switch Model menu & Edit Bot defaults"),
+                    applied: HermesNextBuildManifest.isApplied("bot_model_controls")
+                )
+                builtInRow(
+                    title: String(localized: "Badge Quick Actions & Voice"),
+                    detail: String(localized: "Home Screen Needs-You/Unread shortcuts, Chinese voice barge-in & hang-up"),
+                    applied: HermesNextBuildManifest.isApplied("badge_quick_actions")
+                        && HermesNextBuildManifest.isApplied("chinese_voice_barge_in")
+                        && HermesNextBuildManifest.isApplied("chinese_voice_end_call")
+                )
+                builtInRow(
+                    title: String(localized: "Queue & Draft Reliability"),
+                    detail: String(localized: "Safe waiting-queue migration, paste race guard & draft restore"),
+                    applied: HermesNextBuildManifest.isApplied("waiting_queue_migration")
+                        && HermesNextBuildManifest.isApplied("queue_store_safe_write")
+                        && HermesNextBuildManifest.isApplied("composer_attachment_send_race")
+                        && HermesNextBuildManifest.isApplied("edit_queued_draft_restore")
+                )
                 NavigationLink {
                     HermesNextPatchReportView()
                 } label: {

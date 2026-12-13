@@ -118,9 +118,22 @@ enum HermesNextContextFormatters {
         return String(format: "%.0f%%", clamped.rounded())
     }
 
+    /// Resolves the effective model name for a chat (explicit session override first, else BotProfile default).
+    static func effectiveModelName(for conversation: ConversationModel) -> String? {
+        if let explicit = conversation.model?.model, !explicit.isEmpty {
+            return explicit
+        }
+        if let botName = conversation.botName,
+           let profileModel = conversation.workspace?.roster?.bot(named: botName)?.model,
+           !profileModel.isEmpty {
+            return profileModel
+        }
+        return nil
+    }
+
     /// Returns only context window usage matching the current model (if reported); never substitutes cumulative totalTokens.
     static func latestContextUsage(in conversation: ConversationModel) -> TokenUsage? {
-        let currentModel = conversation.model?.model
+        let currentModel = effectiveModelName(for: conversation)
         for item in conversation.rows.reversed() {
             guard case .assistant(let turn) = item, let usage = turn.usage else { continue }
             guard usage.contextUsed != nil || usage.contextPercent != nil else { continue }
@@ -347,7 +360,7 @@ final class HermesNextContextUsageStore {
     private func cacheKey(for conversation: ConversationModel) -> String? {
         guard let sid = conversation.runtimeSessionID ?? conversation.sessionID, !sid.isEmpty else { return nil }
         let gw = conversation.workspace?.bot.id.uuidString ?? "none"
-        let model = conversation.model?.model ?? "default"
+        let model = HermesNextContextFormatters.effectiveModelName(for: conversation) ?? "default"
         return "\(gw)|\(sid)|\(model)"
     }
 }
@@ -370,7 +383,7 @@ struct HermesNextContextUsageRingButton: View {
     private var prefetchTriggerKey: String {
         let gw = conversation.workspace?.bot.id.uuidString ?? "none"
         let sid = conversation.runtimeSessionID ?? conversation.sessionID ?? "none"
-        let model = conversation.model?.model ?? "default"
+        let model = HermesNextContextFormatters.effectiveModelName(for: conversation) ?? "default"
         let online = conversation.gatewayRosterForCheckpoints?.state.isOnline == true ? "1" : "0"
         let working = conversation.isWorking ? "1" : "0"
         let turns = usageStore.assistantTurnCount(in: conversation)
@@ -570,7 +583,7 @@ struct HermesNextContextUsageSheet: View {
     private var taskTriggerKey: String {
         let gw = conversation.workspace?.bot.id.uuidString ?? "none"
         let sid = conversation.runtimeSessionID ?? conversation.sessionID ?? "none"
-        let model = conversation.model?.model ?? "default"
+        let model = HermesNextContextFormatters.effectiveModelName(for: conversation) ?? "default"
         return "\(gw)|\(sid)|\(model)|\(refreshNonce.uuidString)" + "|" + String(HermesNextContextUsageStore.shared.freshness(for: conversation))
     }
 
@@ -705,7 +718,7 @@ struct HermesNextContextUsageSheet: View {
             compactionGeneration: store.freshness(for: conversation),
             gatewayID: conversation.workspace?.bot.id,
             sessionID: sessionID,
-            model: conversation.model?.model
+            model: HermesNextContextFormatters.effectiveModelName(for: conversation)
         )
         loadState = .loading
 
@@ -742,7 +755,7 @@ struct HermesNextContextUsageSheet: View {
     private func isCurrentToken(_ token: RequestToken) -> Bool {
         let currentGW = conversation.workspace?.bot.id
         let currentSID = conversation.runtimeSessionID ?? conversation.sessionID
-        let currentModel = conversation.model?.model
+        let currentModel = HermesNextContextFormatters.effectiveModelName(for: conversation)
         let store = HermesNextContextUsageStore.shared
         return currentGW == token.gatewayID && currentSID == token.sessionID && currentModel == token.model
             && store.freshness(for: conversation) == token.compactionGeneration && !store.isCompacting(conversation)

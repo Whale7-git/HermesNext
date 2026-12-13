@@ -82,6 +82,7 @@ enum HermesNextBotModelHelpers {
         let result = try await roster.request("profiles.configure", params, timeout: .seconds(60))
         if result["confirm_required"]?.boolValue != true {
             await roster.refresh()
+            roster.conversation(for: botName).hermesNextClearBotModelOverride()
         }
         return result
     }
@@ -143,6 +144,41 @@ struct HermesNextBotModelPickerSheet: View {
                         Label(errorMessage, systemImage: "xmark.octagon.fill")
                             .foregroundStyle(Theme.danger)
                             .font(.footnote)
+                    }
+                }
+
+                if case .session(let conversation) = mode,
+                   conversation.model != nil,
+                   let profileModel = HermesNextBotModelHelpers.profileModel(roster: workspace.roster, botName: conversation.botName) {
+                    Section {
+                        Button {
+                            Task {
+                                isApplying = true
+                                await conversation.hermesNextSwitchBotModel(profileModel, commandEntryID: nil)
+                                if conversation.modelConfirmation == nil, conversation.model == profileModel {
+                                    conversation.hermesNextClearBotModelOverride()
+                                }
+                                isApplying = false
+                                onDone()
+                            }
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "arrow.uturn.backward.circle")
+                                    .foregroundStyle(Color.accentColor)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(String(localized: "Reset to Bot Default"))
+                                        .foregroundStyle(Theme.primaryText)
+                                    Text(ModelNames.display(profileModel.model))
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.secondaryText)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isApplying)
                     }
                 }
 

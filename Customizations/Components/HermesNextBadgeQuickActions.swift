@@ -236,6 +236,7 @@ enum HermesNextBadgeQuickActions {
         workspace.roster?.connectIfNeeded(quietly: true)
 
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        var refreshedSessionsOnce = false
         while !Task.isCancelled {
             switch request.kind {
             case .session:
@@ -244,7 +245,16 @@ enum HermesNextBadgeQuickActions {
                     workspace.selection = .session(request.targetID)
                     return
                 }
-                if workspace.hasFetchedSessions || ContinuousClock.now >= deadline {
+                if workspace.hasFetchedSessions {
+                    if !refreshedSessionsOnce {
+                        refreshedSessionsOnce = true
+                        await workspace.refreshSessions()
+                        continue
+                    }
+                    workspace.showChatList()
+                    return
+                }
+                if ContinuousClock.now >= deadline {
                     workspace.showChatList()
                     return
                 }
