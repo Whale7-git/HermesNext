@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.46",
-          "buildVersion": "46",
-          "date": "2026-12-13T13:46:12Z",
-          "localizedDescription": "HermesNext 1.0.46 / build46. 修复 Bot 会话中 /model 与 /reasoning 假成功（真正通过 config.set 下发并按网关回包更新/报错，修正「当前」模型标记），并在 Bot 右上角 ··· 菜单新增「切换模型…」、在「编辑 Bot」页新增「默认模型」（profiles.configure 持久保存）与 per-Bot「思考深度」。\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build46)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build46/HermesNext-build46-unsigned.ipa",
-          "size": 33434471,
+          "version": "1.0.47",
+          "buildVersion": "47",
+          "date": "2026-12-13T14:11:46Z",
+          "localizedDescription": "HermesNext 1.0.47 / build47. 修复 Bot 思考深度切回自动未同步网关、Bot 菜单压缩绕过防重入且清空草稿、编辑 Bot 默认模型未联动会话覆盖与上下文圆环缓存、桌面长按角标直达普通会话过早回退，并补齐关于页内置增强摘要卡片。\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build47)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build47/HermesNext-build47-unsigned.ipa",
+          "size": 33445350,
           "minOSVersion": "26.0",
-          "sha256": "33eef0dafb2e38572c32d73fb34a7682c3a52336d7af91b30bee7aa705444321"
+          "sha256": "ca3b34c35fdad5350cdd2171b97d1dc8a09c29b7666d0c3db6da31edbcb857ad"
         }
       ]
     }
