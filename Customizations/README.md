@@ -3,9 +3,9 @@
 HermesNext 坚持**上游源码零差异**原则：Git 仓库中所有上游受保护路径（`App/`、`Packages/`、`Push/`、`UITests/`、`project.yml`、`Hermes.xcodeproj`）均与上游 [`vburojevic/hermes`](https://github.com/vburojevic/hermes) 保持完全一致。所有定制修改仅在构建阶段由 `Scripts/prepare-hermesnext.py`、`Scripts/apply-hermesnext-stability-overlays.py`、`Scripts/apply-hermesnext-voice-overlays.py`、`Scripts/apply-hermesnext-ux-overlays.py` 与 `Scripts/apply-hermesnext-customizations.py` 注入到临时工作区。
 
 - **当前已验证上游基线**：`vburojevic/hermes@555a389`
-- **当前对应发布版本**：`1.0.51 (Build 51)`
+- **当前对应发布版本**：`1.0.52 (Build 52)`
 
-## 定制功能总表（39 项，与 `HermesNextBuildManifest` 一一对应）
+## 定制功能总表（41 项，与 `HermesNextBuildManifest` 一一对应）
 
 | 功能 ID | 注入脚本 / 函数 | 功能说明 | 接入位置（上游文件） | 外部依赖 | 兼容状态 | 失效 / 降级行为 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -48,6 +48,8 @@ HermesNext 坚持**上游源码零差异**原则：Git 仓库中所有上游受�
 | `chat_context_usage` | `apply-hermesnext-chat-tools-overlays.py` (`apply_chat_context_usage`) | 顶部轻量上下文圆环（未知不显 `0%`、窄屏折叠进菜单）与详情 Sheet，按需复用 `BotRoster.request("session.context_breakdown")`（10s 有界超时、令牌防串会话、HTTP/旧网关优雅降级）及草稿安全的普通/Bot 各自压缩路径（普通会话 `compress`/`compact` 对齐 300s 超时与友好超时提示） | `App/Model/ConversationModel.swift`<br>`App/Views/Chat/ChatScreen.swift` | `Customizations/Components/HermesNextChatTools.swift`<br>`Customizations/Components/HermesNextContextUsage.swift` | ✅ `555a389` 已验证 | **编译级解耦原子回退**：锚点失配时仅禁用该项、不引用缺失符号，其余两项正常编译 |
 | `chat_questions_outline` | `apply-hermesnext-chat-tools-overlays.py` (`apply_chat_questions_outline`) | 聊天菜单「我的提问 / 回复大纲」双页签目录，支持过滤人类提问及按 Markdown 标题（`#`–`####`）浏览助手长回复目录（含中途引导标签、附件占位与中英文搜索）、可选分页加载更早提问，Sheet 收起后按实时 `rowID`/`displayID` 复用 `TranscriptView.land(on:)` 精准居中高亮 | `App/Model/ConversationModel.swift`<br>`App/Views/Chat/TranscriptView.swift`<br>`App/Views/Chat/ChatScreen.swift` | `Customizations/Components/HermesNextChatTools.swift`<br>`Customizations/Components/HermesNextQuestionsOutline.swift` | ✅ `555a389` 已验证 | **编译级解耦原子回退**：锚点失配时回滚双文件并仅禁用该项，不阻断其余功能 |
 | `chat_message_export` | `apply-hermesnext-chat-tools-overlays.py` (`apply_chat_message_export`) | 文本/纯图/语音/助手气泡全覆盖长按「多选消息」与聊天菜单「导出消息」，快照隔离流式轮次、支持 `Markdown (.md)` / `纯文本 (.txt)` 双格式联动、无损「仅导出助手最终回答」开关、代码块外安全剥离 `MEDIA:` 与基于 `Transferable` 零竞态分享 | `App/Views/Chat/UserBubble.swift`<br>`App/Views/Chat/VoiceMessageViews.swift`<br>`App/Views/Chat/AssistantTurnView.swift`<br>`App/Views/Chat/ChatScreen.swift` | `Customizations/Components/HermesNextChatTools.swift`<br>`Customizations/Components/HermesNextMessageExport.swift` | ✅ `555a389` 已验证 | **编译级解耦原子回退**：任一气泡锚点失配时整项回退，其余两项不受影响 |
+| `bot_image_ownership` | `apply-hermesnext-ux-overlays.py` (`apply_bot_image_ownership`) | 修复 Bot 会话纯图片消息预览串图（#97）：`SentImageStore` 改为按消息自身提交 id 记住每组图片，并在回执给出 `user_row_id` 时把该组绑定到真实行；`HermesNextImageOwnership` 只在「行号绑定命中」或「该行只可能对应唯一一组图」时才显示，否则保留占位，不再按空正文/出现顺序/张数猜图；覆盖分页窗口、冷启动、压缩重写行号（行号回落时丢弃旧绑定）与同张数不同图；「再次发送」在无法确认归属时拒发并中文提示，避免误发或不带图静默少发 | `App/Model/ImageAttachment.swift`<br>`App/Model/ConversationModel.swift` | `Customizations/Components/HermesNextImageOwnership.swift` | ✅ 本版新增（`555a389`） | 单锚点失配即整项回退：`image_ownership.transform` 先在内存校验全部锚点，任一改动时两份上游文件与组件均不落盘，并打 `::warning::`，保留上游按出现顺序的旧预览逻辑 |
+| `bot_compact_single_flight` | `apply-hermesnext-chat-tools-overlays.py` (`apply_bot_compact_single_flight`) | 修复 Bot `/new` 压缩与 4009 弹窗重叠（#98）：`compactBotChat` 独占 `hermesNextIsCompacting` 单飞标志，斜杠命令、用量面板与重试共用同一在途状态；`/compress`（`/compact` 的规范名）改走同一守卫入口；压缩失败就地反馈，**不再回到 `sending:` 重发循环二次压缩**；4009 只给「正在压缩/仍在回复」回执不给重试；回执可能丢失时提示暂时无法确认，不自动重放；保留普通会话 `/new` 与普通消息重发逻辑 | `App/Model/ConversationModel.swift` | `Customizations/Components/HermesNextContextUsage.swift`（复用 #70 状态） | ✅ 本版新增（`555a389`） | 依赖 `chat_context_usage`：该项未落地时本项报告 `false` 并整体不注入；任一锚点失配时回滚全文并打 `::warning::`，保留上游行为 |
 
 ## 维护与上游同步核对约定
 

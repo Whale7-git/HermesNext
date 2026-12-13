@@ -48,6 +48,7 @@ def test_full_apply_and_idempotency() -> None:
         r1 = mod.apply_all(tmp)
         assert r1 == {
             "chat_context_usage": True,
+            "bot_compact_single_flight": True,
             "chat_questions_outline": True,
             "chat_message_export": True,
         }, f"Expected all True, got {r1}"
@@ -66,10 +67,35 @@ def test_full_apply_and_idempotency() -> None:
         assert "Compaction confirmation timed out." in cm
         assert cm.count("guard !hermesNextIsCompacting else {") == 2
         manual = cm.split("func hermesNextCompactSafely()", 1)[1].split("private func executeOnGateway", 1)[0]
-        assert manual.index("hermesNextIsCompacting = true") < manual.index("Task {")
         assert "defer {" in manual and "usage.compactionEnded(scope, for: self)" in manual
         assert "try? await self.compactBotChat" not in manual
         assert "surfaceRefusal: false" in manual and "Compaction could not be confirmed." in manual
+
+        # #98: one Bot compaction at a time, and no retry of one whose result isn't known.
+        assert "struct HermesNextCompactBusy: Error {}" in cm
+        # `compactBotChat` owns the flag, so the panel's entry no longer sets it itself.
+        assert "hermesNextIsCompacting = true" not in manual
+        assert "error is HermesNextCompactBusy" in manual
+        assert "hermesNextCompactUnavailableReason" in manual
+        assert "if hermesNextIsCompacting { throw HermesNextCompactBusy() }" in cm
+        assert "defer { hermesNextIsCompacting = false }" in cm
+        assert 'case "compress", "compact" where isBotChat:' in cm
+        assert "hermesNextCompactSafely()\n            return\n" in cm
+        assert "func hermesNextReportCompactFailure(_ error: Error) {" in cm
+        assert ("                    } catch {\n"
+                "                        hermesNextReportCompactFailure(error)\n"
+                "                    }\n") in cm
+        assert cm.count("This Bot is busy with a reply or a compaction") == 2
+        assert "Compaction could not be confirmed yet. Check Context Usage before trying again." in cm
+        # The compaction never goes back around the send loop.
+        compaction = cm.split('if isBotChat, ["/new", "/reset", "/compact", "/compress"].contains(command) {', 1)[1]
+        compaction = compaction.split("if !isBotChat {", 1)[0]
+        assert "continue sending" not in compaction
+        assert "hermesNextReportCompactFailure(error)" in compaction
+        # A second compaction command is answered instead of asking Hermes.
+        gateway = cm.split("private func executeOnGateway(_ entry: CommandEntry, roster: BotRoster) async {", 1)[1]
+        gateway = gateway.split("let requestTimeout", 1)[0]
+        assert "isCompactCommand, isBotChat, hermesNextIsCompacting" in gateway
         model = (tmp / "App/HermesNext/HermesNextContextUsage.swift").read_text()
         assert "freshness(for: conversation) == generation" in model
         assert "snapshot.completedCommandCount == completedCommandCount(in: conversation)" in model
@@ -111,6 +137,7 @@ def test_partial_rollback_context_usage_compile_decoupling() -> None:
         r = mod.apply_all(tmp)
         assert r == {
             "chat_context_usage": False,
+            "bot_compact_single_flight": False,
             "chat_questions_outline": True,
             "chat_message_export": True,
         }, f"Unexpected partial report: {r}"
@@ -140,6 +167,7 @@ def test_partial_rollback_questions_outline_compile_decoupling() -> None:
         r = mod.apply_all(tmp)
         assert r == {
             "chat_context_usage": True,
+            "bot_compact_single_flight": True,
             "chat_questions_outline": False,
             "chat_message_export": True,
         }, f"Unexpected partial report: {r}"
@@ -170,6 +198,7 @@ def test_partial_rollback_message_export() -> None:
         r = mod.apply_all(tmp)
         assert r == {
             "chat_context_usage": True,
+            "bot_compact_single_flight": True,
             "chat_questions_outline": True,
             "chat_message_export": False,
         }, f"Unexpected partial report: {r}"
@@ -197,6 +226,7 @@ def test_shell_failure_rolls_back_all() -> None:
         r = mod.apply_all(tmp)
         assert r == {
             "chat_context_usage": False,
+            "bot_compact_single_flight": False,
             "chat_questions_outline": False,
             "chat_message_export": False,
         }, f"Expected all False on shell failure, got {r}"
@@ -205,6 +235,51 @@ def test_shell_failure_rolls_back_all() -> None:
         cm = (tmp / "App/Model/ConversationModel.swift").read_text(encoding="utf-8")
         assert "hermesNextCompactSafely" not in cm
         assert "hermesNextJumpTarget" not in cm
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_bot_compact_single_flight_rollback() -> None:
+    """When a #98 anchor fails, the whole patch rolls back and the rest keeps applying."""
+    tmp = _make_sandbox()
+    try:
+        cm = tmp / "App/Model/ConversationModel.swift"
+        r = mod.apply_all(tmp)
+        assert r == {
+            "chat_context_usage": True,
+            "bot_compact_single_flight": True,
+            "chat_questions_outline": True,
+            "chat_message_export": True,
+        }, f"Unexpected report before rollback: {r}"
+        # A second pass is a no-op.
+        assert mod.apply_all(tmp) == r
+
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    tmp = _make_sandbox()
+    try:
+        cm = tmp / "App/Model/ConversationModel.swift"
+        original = cm.read_text(encoding="utf-8")
+        # The upstream anchor the single-flight guard inserts into is gone: #98 stays off, the rest
+        # still lands, and nothing of the failed patch is left behind.
+        cm.write_text(original.replace(
+            "        pendingUser = nil\n        apply(.status(String(localized: \"Compacting context…\")))",
+            "        pendingUser = nil\n        apply(.statusRenamed(String(localized: \"Compacting context…\")))",
+            1,
+        ), encoding="utf-8")
+        r = mod.apply_all(tmp)
+        assert r == {
+            "chat_context_usage": True,
+            "bot_compact_single_flight": False,
+            "chat_questions_outline": True,
+            "chat_message_export": True,
+        }, f"Unexpected partial report: {r}"
+        text = cm.read_text(encoding="utf-8")
+        assert "HermesNextCompactBusy" not in text, "a failed #98 patch must not leave any of it"
+        assert "hermesNextReportCompactFailure" not in text
+        assert 'case "compress", "compact" where isBotChat:' not in text
+        assert 'case "compress" where isBotChat:' in text
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -238,5 +313,6 @@ if __name__ == "__main__":
     test_partial_rollback_questions_outline_compile_decoupling()
     test_partial_rollback_message_export()
     test_shell_failure_rolls_back_all()
+    test_bot_compact_single_flight_rollback()
     test_component_invariants()
     print("All chat tools overlay tests passed.")

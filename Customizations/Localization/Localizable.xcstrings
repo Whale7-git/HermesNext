@@ -45175,6 +45175,50 @@
           }
         }
       }
+    },
+    "Not sent · this message's photos can't be confirmed on this device. Add them again in the composer.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未发送 · 无法在本机确认这条消息的图片，请在输入框重新添加图片后再发送。"
+          }
+        }
+      }
+    },
+    "This Bot is busy with a reply or a compaction. Wait for it to finish, then check Context Usage — nothing was sent again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个 Bot 正在回复或正在压缩上下文。请等它结束，再看一眼上下文用量——应用没有再次发送。"
+          }
+        }
+      }
+    },
+    "Hermes could not compact this conversation.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hermes 没能压缩这个对话。"
+          }
+        }
+      }
+    },
+    "Compaction could not be confirmed yet. Check Context Usage before trying again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂时无法确认压缩结果。重试前请先查看上下文用量。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
