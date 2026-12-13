@@ -58,7 +58,7 @@ nonisolated struct HermesNextExportDocument: Transferable, Sendable {
 
 enum HermesNextExportFormatter {
     static func snapshot(from conversation: ConversationModel) -> (title: String, items: [HermesNextExportMessageItem]) {
-        let assistantLabel = conversation.botName ?? String(localized: "Assistant")
+        let assistantLabel = resolveAssistantLabel(for: conversation)
         let chatTitle = resolveChatTitle(for: conversation)
         var items: [HermesNextExportMessageItem] = []
 
@@ -251,6 +251,16 @@ enum HermesNextExportFormatter {
             output.append(plain)
         }
         return output.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func resolveAssistantLabel(for conversation: ConversationModel) -> String {
+        if let botName = conversation.botName, !botName.isEmpty {
+            if let title = conversation.workspace?.roster?.bot(named: botName)?.title, !title.isEmpty {
+                return title
+            }
+            return botName
+        }
+        return String(localized: "Assistant")
     }
 
     private static func resolveChatTitle(for conversation: ConversationModel) -> String {

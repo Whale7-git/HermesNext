@@ -198,7 +198,7 @@ enum HermesNextReplyOutlineBuilder {
 
 struct HermesNextQuestionsOutlineSheet: View {
     @Bindable var conversation: ConversationModel
-    let onSelectQuestion: (String, String) -> Void
+    let onSelectQuestion: (String, String, Bool) -> Void
 
     private enum OutlineTab: String, CaseIterable, Identifiable {
         case questions
@@ -321,7 +321,7 @@ struct HermesNextQuestionsOutlineSheet: View {
             } else {
                 ForEach(filteredItems.reversed()) { item in
                     Button {
-                        onSelectQuestion(item.rowID, item.displayID)
+                        onSelectQuestion(item.rowID, item.displayID, false)
                         dismiss()
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
@@ -402,7 +402,7 @@ struct HermesNextQuestionsOutlineSheet: View {
                 Section {
                     ForEach(group.headings) { heading in
                         Button {
-                            onSelectQuestion(heading.rowID, heading.displayID)
+                            onSelectQuestion(heading.rowID, heading.displayID, true)
                             dismiss()
                         } label: {
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
