@@ -28,6 +28,7 @@ FILES_TO_COPY = [
     "Customizations/Components/HermesNextContextUsage.swift",
     "Customizations/Components/HermesNextQuestionsOutline.swift",
     "Customizations/Components/HermesNextMessageExport.swift",
+    "Customizations/Components/HermesNextMagpieConsole.swift",
 ]
 
 
@@ -51,7 +52,7 @@ def test_full_apply_and_idempotency() -> None:
             "chat_message_export": True,
         }, f"Expected all True, got {r1}"
 
-        # All 4 components copied
+        # All 5 components copied
         for name in mod.COMPONENT_FILES:
             assert (tmp / "App/HermesNext" / name).is_file(), f"Missing copied {name}"
 
@@ -78,6 +79,8 @@ def test_full_apply_and_idempotency() -> None:
         assert "HermesNextChatToolsPresenter(" in cs
         assert "hermesNextNormalChatToolsMenu" in cs
         assert "HermesNextContextUsageRingButton(" in cs
+        assert "onOpenMagpie: { hermesNextChatSheet = .magpie(tab: $0) }" in cs
+        assert "onOpenMagpieSettings: { hermesNextChatSheet = .magpieSettings }" in cs
 
         tv = (tmp / "App/Views/Chat/TranscriptView.swift").read_text(encoding="utf-8")
         assert "hermesNextLandOnJumpTarget()" in tv
@@ -207,7 +210,7 @@ def test_shell_failure_rolls_back_all() -> None:
 
 
 def test_component_invariants() -> None:
-    """Static checks on Swift component invariants from #75."""
+    """Static checks on Swift component invariants from #75 and Magpie console."""
     ctx = (REPO / "Customizations/Components/HermesNextContextUsage.swift").read_text(encoding="utf-8")
     assert 'roster.request("session.context_breakdown"' in ctx
     assert "withThrowingTaskGroup" in ctx
@@ -219,6 +222,14 @@ def test_component_invariants() -> None:
     assert "stripMediaLinesOutsideCodeFences" in exp
     assert "ReplySplitter.readableText(turn.answer)" in exp
     assert "HermesNextExportFormat.allCases" in exp
+
+    magpie = (REPO / "Customizations/Components/HermesNextMagpieConsole.swift").read_text(encoding="utf-8")
+    assert "enum HermesNextMagpieTab: String, CaseIterable" in magpie
+    assert "final class HermesNextMagpieSettings" in magpie
+    assert "timeoutInterval: 10" in magpie
+    assert "NSURLErrorCancelled" in magpie
+    assert "dismantleUIView" in magpie
+    assert "dismantleNSView" in magpie
 
 
 if __name__ == "__main__":

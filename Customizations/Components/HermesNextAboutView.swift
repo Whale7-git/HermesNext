@@ -40,6 +40,7 @@ struct HermesNextCustomizationsView: View {
     @Bindable private var prefs = HermesNextPreferences.shared
     @Bindable private var gatewayOrder = HermesNextGatewayOrder.shared
     @Bindable private var localLiveActivity = HermesNextLocalLiveActivitySettings.shared
+    @Bindable private var magpieSettings = HermesNextMagpieSettings.shared
 
     var body: some View {
         Form {
@@ -90,6 +91,22 @@ struct HermesNextCustomizationsView: View {
             }
 
             Section {
+                NavigationLink {
+                    HermesNextMagpieSettingsView()
+                } label: {
+                    HStack(spacing: 12) {
+                        HermesNextIconTile(symbol: "waveform.path.ecg")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Magpie Console")
+                                .foregroundStyle(Theme.primaryText)
+                            Text(magpieSettings.isConfigured
+                                ? magpieSettings.hostDisplayLabel
+                                : String(localized: "Not configured · Embedded Web UI"))
+                                .font(.caption)
+                                .foregroundStyle(Theme.secondaryText)
+                        }
+                    }
+                }
                 NavigationLink {
                     HermesNextBarkHelperView()
                 } label: {

@@ -67,6 +67,7 @@ def write_build_manifest(root, result):
         ("local_live_activity", "Local Live Activity & Location Keep-Alive", "TurnActivityController · HermesWidgets · PushCenter", _status_bool(result.get("local_live_activity"))),
         ("tool_descriptor_localization", "Tool Step Title Localization", "HermesKit/Transcript/ToolDescriptor.swift", _status_bool(result.get("tool_descriptor_localization"))),
         ("chinese_voice_end_call", "Chinese Voice End-Call Phrases", "HermesKit/Voice/EndCallIntent.swift", _status_bool(result.get("chinese_voice_end_call"))),
+        ("magpie_console", "Magpie Gateway Console (WKWebView)", "ChatScreen · SettingsView · Info.plist", _status_bool(result.get("magpie_console"))),
         ("about_customizations", "About Customizations Center & Bark Helper", "App/Views/Settings/SettingsView.swift", _status_bool(result.get("about_customizations"))),
     ]
 
