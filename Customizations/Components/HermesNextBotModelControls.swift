@@ -88,15 +88,12 @@ enum HermesNextBotModelHelpers {
     }
 }
 
-/// Model picker sheet shared by Bot Chat `···` ("Switch Model…") and Edit Bot ("Default Model").
-struct HermesNextBotModelPickerSheet: View {
-    enum Mode {
-        case session(conversation: ConversationModel)
-        case profileDefault(roster: BotRoster, botName: String)
-    }
-
-    let mode: Mode
+/// Shared model picker list content, usable either inside a sheet (`HermesNextBotModelPickerSheet`)
+/// or pushed onto `BotSheet`'s `NavigationStack` via `NavigationLink`.
+struct HermesNextBotModelPickerContent: View {
+    let mode: HermesNextBotModelPickerSheet.Mode
     let workspace: BotWorkspace
+    let showsCloseButton: Bool
     let onDone: () -> Void
 
     @State private var query = ""
@@ -138,173 +135,170 @@ struct HermesNextBotModelPickerSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                if let errorMessage {
-                    Section {
-                        Label(errorMessage, systemImage: "xmark.octagon.fill")
-                            .foregroundStyle(Theme.danger)
-                            .font(.footnote)
-                    }
-                }
-
-                if case .session(let conversation) = mode,
-                   conversation.model != nil,
-                   let profileModel = HermesNextBotModelHelpers.profileModel(roster: workspace.roster, botName: conversation.botName) {
-                    Section {
-                        Button {
-                            Task {
-                                errorMessage = nil
-                                isApplying = true
-                                if let err = await conversation.hermesNextSwitchBotModel(
-                                    profileModel,
-                                    commandEntryID: nil,
-                                    confirmExpensive: false,
-                                    showBannerOnError: false
-                                ) {
-                                    errorMessage = err
-                                    isApplying = false
-                                } else if let confirmation = conversation.modelConfirmation, confirmation.selection == profileModel {
-                                    conversation.modelConfirmation = nil
-                                    pendingConfirmClearsOverride = true
-                                    pendingConfirmation = (profileModel, confirmation.message)
-                                    isApplying = false
-                                } else {
-                                    if conversation.model == profileModel {
-                                        conversation.hermesNextClearBotModelOverride()
-                                    }
-                                    isApplying = false
-                                    onDone()
-                                }
-                            }
-                        } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: "arrow.uturn.backward.circle")
-                                    .foregroundStyle(Color.accentColor)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(String(localized: "Reset to Bot Default"))
-                                        .foregroundStyle(Theme.primaryText)
-                                    Text(ModelNames.display(profileModel.model))
-                                        .font(.caption)
-                                        .foregroundStyle(Theme.secondaryText)
-                                        .lineLimit(1)
-                                }
-                                Spacer()
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(isApplying)
-                    }
-                }
-
-                if providers.isEmpty {
-                    Section {
-                        Text(String(localized: "No available models reported by this gateway."))
-                            .foregroundStyle(Theme.secondaryText)
-                    }
-                } else {
-                    ForEach(providers) { provider in
-                        let models = filteredModels(for: provider)
-                        if !models.isEmpty {
-                            Section(provider.name) {
-                                ForEach(models, id: \.self) { model in
-                                    let isCurrent = isCurrentModel(model, provider: provider)
-                                    let unavailable = provider.isUnavailable(model)
-                                    Button {
-                                        select(ModelSelection(provider: provider.slug, model: model))
-                                    } label: {
-                                        HStack(spacing: 10) {
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                Text(ModelNames.display(model))
-                                                    .foregroundStyle(unavailable ? Theme.tertiaryText : Theme.primaryText)
-                                                Text(subtitle(for: model, provider: provider, isCurrent: isCurrent))
-                                                    .font(.caption)
-                                                    .foregroundStyle(Theme.secondaryText)
-                                                    .lineLimit(1)
-                                            }
-                                            Spacer()
-                                            if isCurrent {
-                                                Image(systemName: "checkmark")
-                                                    .font(.footnote.weight(.semibold))
-                                                    .foregroundStyle(Color.accentColor)
-                                            }
-                                        }
-                                        .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(.plain)
-                                    .disabled(unavailable || isApplying)
-                                }
-                            }
-                        }
-                    }
-                }
-
+        List {
+            if let errorMessage {
                 Section {
-                    EmptyView()
-                } footer: {
-                    Text(footerNote)
+                    Label(errorMessage, systemImage: "xmark.octagon.fill")
+                        .foregroundStyle(Theme.danger)
+                        .font(.footnote)
                 }
             }
-            #if os(iOS)
-            .listStyle(.insetGrouped)
-            #endif
-            .searchable(text: $query, prompt: Text(String(localized: "Search models")))
-            .navigationTitle(navigationTitleText)
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
+
+            if case .session(let conversation) = mode,
+               conversation.model != nil,
+               let profileModel = HermesNextBotModelHelpers.profileModel(roster: workspace.roster, botName: conversation.botName) {
+                Section {
+                    Button {
+                        Task {
+                            errorMessage = nil
+                            isApplying = true
+                            if let err = await conversation.hermesNextSwitchBotModel(
+                                profileModel,
+                                commandEntryID: nil,
+                                confirmExpensive: false,
+                                showBannerOnError: false
+                            ) {
+                                errorMessage = err
+                                isApplying = false
+                            } else if let confirmation = conversation.modelConfirmation, confirmation.selection == profileModel {
+                                conversation.modelConfirmation = nil
+                                pendingConfirmClearsOverride = true
+                                pendingConfirmation = (profileModel, confirmation.message)
+                                isApplying = false
+                            } else {
+                                if conversation.model == profileModel {
+                                    conversation.hermesNextClearBotModelOverride()
+                                }
+                                isApplying = false
+                                onDone()
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "arrow.uturn.backward.circle")
+                                .foregroundStyle(Color.accentColor)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(String(localized: "Reset to Bot Default"))
+                                    .foregroundStyle(Theme.primaryText)
+                                Text(ModelNames.display(profileModel.model))
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.secondaryText)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isApplying)
+                }
+            }
+
+            if providers.isEmpty {
+                Section {
+                    Text(String(localized: "No available models reported by this gateway."))
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            } else {
+                ForEach(providers) { provider in
+                    let models = filteredModels(for: provider)
+                    if !models.isEmpty {
+                        Section(provider.name) {
+                            ForEach(models, id: \.self) { model in
+                                let isCurrent = isCurrentModel(model, provider: provider)
+                                let unavailable = provider.isUnavailable(model)
+                                Button {
+                                    select(ModelSelection(provider: provider.slug, model: model))
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(ModelNames.display(model))
+                                                .foregroundStyle(unavailable ? Theme.tertiaryText : Theme.primaryText)
+                                            Text(subtitle(for: model, provider: provider, isCurrent: isCurrent))
+                                                .font(.caption)
+                                                .foregroundStyle(Theme.secondaryText)
+                                                .lineLimit(1)
+                                        }
+                                        Spacer()
+                                        if isCurrent {
+                                            Image(systemName: "checkmark")
+                                                .font(.footnote.weight(.semibold))
+                                                .foregroundStyle(Color.accentColor)
+                                        }
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(unavailable || isApplying)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Section {
+                EmptyView()
+            } footer: {
+                Text(footerNote)
+            }
+        }
+        #if os(iOS)
+        .listStyle(.insetGrouped)
+        #endif
+        .searchable(text: $query, prompt: Text(String(localized: "Search models")))
+        .navigationTitle(navigationTitleText)
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .navigationBarBackButtonHidden(!showsCloseButton && isApplying)
+        .toolbar {
+            if showsCloseButton {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(String(localized: "Close")) { onDone() }
                         .disabled(isApplying)
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    if isRefreshing || isApplying {
-                        ProgressView()
-                    } else {
-                        Button {
-                            Task {
-                                isRefreshing = true
-                                await workspace.loadModelOptions(refresh: true)
-                                isRefreshing = false
-                            }
-                        } label: {
-                            Image(systemName: "arrow.clockwise")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                if isRefreshing || isApplying {
+                    ProgressView()
+                } else {
+                    Button {
+                        Task {
+                            isRefreshing = true
+                            await workspace.loadModelOptions(refresh: true)
+                            isRefreshing = false
                         }
-                        .accessibilityLabel(String(localized: "Refresh models"))
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
                     }
+                    .accessibilityLabel(String(localized: "Refresh models"))
                 }
-            }
-            .task {
-                if workspace.modelOptions == nil {
-                    isRefreshing = true
-                    await workspace.loadModelOptions()
-                    isRefreshing = false
-                }
-            }
-            .alert(
-                String(localized: "Switch to \(ModelNames.display(pendingConfirmation?.selection.model ?? ""))?"),
-                isPresented: Binding(
-                    get: { pendingConfirmation != nil },
-                    set: { if !$0 { pendingConfirmation = nil } }
-                ),
-                presenting: pendingConfirmation
-            ) { pending in
-                Button(String(localized: "Switch")) {
-                    confirmExpensiveSelection(pending.selection)
-                }
-                Button(String(localized: "Keep Current Model"), role: .cancel) {
-                    pendingConfirmClearsOverride = false
-                }
-            } message: { pending in
-                Text(pending.message.isEmpty ? String(localized: "Hermes asks before switching to this model.") : pending.message)
             }
         }
-        #if os(iOS)
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        #endif
+        .task {
+            if workspace.modelOptions == nil {
+                isRefreshing = true
+                await workspace.loadModelOptions()
+                isRefreshing = false
+            }
+        }
+        .alert(
+            String(localized: "Switch to \(ModelNames.display(pendingConfirmation?.selection.model ?? ""))?"),
+            isPresented: Binding(
+                get: { pendingConfirmation != nil },
+                set: { if !$0 { pendingConfirmation = nil } }
+            ),
+            presenting: pendingConfirmation
+        ) { pending in
+            Button(String(localized: "Switch")) {
+                confirmExpensiveSelection(pending.selection)
+            }
+            Button(String(localized: "Keep Current Model"), role: .cancel) {
+                pendingConfirmClearsOverride = false
+            }
+        } message: { pending in
+            Text(pending.message.isEmpty ? String(localized: "Hermes asks before switching to this model.") : pending.message)
+        }
     }
 
     private func filteredModels(for provider: ModelProvider) -> [String] {
@@ -435,6 +429,51 @@ struct HermesNextBotModelPickerSheet: View {
     }
 }
 
+/// Model picker sheet for Bot Chat `···` ("Switch Model…").
+struct HermesNextBotModelPickerSheet: View {
+    enum Mode {
+        case session(conversation: ConversationModel)
+        case profileDefault(roster: BotRoster, botName: String)
+    }
+
+    let mode: Mode
+    let workspace: BotWorkspace
+    let onDone: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            HermesNextBotModelPickerContent(
+                mode: mode,
+                workspace: workspace,
+                showsCloseButton: true,
+                onDone: onDone
+            )
+        }
+        #if os(iOS)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        #endif
+    }
+}
+
+private struct HermesNextBotDefaultModelDestination: View {
+    let roster: BotRoster
+    let botName: String
+    let workspace: BotWorkspace
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        HermesNextBotModelPickerContent(
+            mode: .profileDefault(roster: roster, botName: botName),
+            workspace: workspace,
+            showsCloseButton: false
+        ) {
+            dismiss()
+        }
+    }
+}
+
 /// Edit Bot form section for configuring a Bot's persistent default model (`profiles.configure`)
 /// and per-Bot preferred reasoning effort (applied via `config.set` in its Bot Chat).
 struct HermesNextBotEditModelSection: View {
@@ -442,7 +481,6 @@ struct HermesNextBotEditModelSection: View {
     let botName: String
     let workspace: BotWorkspace
 
-    @State private var showsModelPicker = false
     @Bindable private var settings = HermesNextBotModelSettings.shared
 
     private var bot: BotProfile? {
@@ -483,8 +521,12 @@ struct HermesNextBotEditModelSection: View {
 
     var body: some View {
         Section {
-            Button {
-                showsModelPicker = true
+            NavigationLink {
+                HermesNextBotDefaultModelDestination(
+                    roster: roster,
+                    botName: botName,
+                    workspace: workspace
+                )
             } label: {
                 HStack {
                     Text(String(localized: "Default Model"))
@@ -501,13 +543,13 @@ struct HermesNextBotEditModelSection: View {
                                 .lineLimit(1)
                         }
                     }
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Theme.tertiaryText)
                 }
-                .contentShape(Rectangle())
+                .task {
+                    if workspace.modelOptions == nil {
+                        await workspace.loadModelOptions()
+                    }
+                }
             }
-            .buttonStyle(.plain)
             .disabled(!roster.isConnected)
 
             Picker(String(localized: "Reasoning Effort"), selection: effortBinding) {
@@ -520,19 +562,6 @@ struct HermesNextBotEditModelSection: View {
             Text(String(localized: "Model"))
         } footer: {
             Text(String(localized: "Default model is saved to this Bot's profile. Reasoning effort applies automatically in this Bot's chat."))
-        }
-        .sheet(isPresented: $showsModelPicker) {
-            HermesNextBotModelPickerSheet(
-                mode: .profileDefault(roster: roster, botName: botName),
-                workspace: workspace
-            ) {
-                showsModelPicker = false
-            }
-        }
-        .task {
-            if workspace.modelOptions == nil {
-                await workspace.loadModelOptions()
-            }
         }
     }
 }

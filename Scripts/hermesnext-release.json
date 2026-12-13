@@ -1,7 +1,7 @@
 {
-  "version": "1.0.50",
-  "build": "50",
+  "version": "1.0.51",
+  "build": "51",
   "upstream_sha": "555a389",
-  "notes": "HermesNext 1.0.50 (Build 50): Fixes Swift 6 type-checker timeout in ChatScreen by moving the outline jump alert into HermesNextChatToolsPresenter; fixes empty BotProfile.title fallback in Home Screen badge quick actions; shows in-sheet error feedback instead of silently dismissing when Bot session model switching fails; restarts Local Live Activity location keep-alive and Needs-You alerts when queued follow-ups start in background; restores and migrates queuePaused state for waiting chats on relaunch/resend; and cleans up Bot chat queuePaused keys when removing a gateway.",
-  "release_notes": "HermesNext 1.0.50 (Build 50): Fixes Swift 6 type-checker timeout in ChatScreen by moving the outline jump alert into HermesNextChatToolsPresenter; fixes empty BotProfile.title fallback in Home Screen badge quick actions; shows in-sheet error feedback instead of silently dismissing when Bot session model switching fails; restarts Local Live Activity location keep-alive and Needs-You alerts when queued follow-ups start in background; restores and migrates queuePaused state for waiting chats on relaunch/resend; and cleans up Bot chat queuePaused keys when removing a gateway."
+  "notes": "HermesNext 1.0.51 (Build 51): Fixes tapping Default Model in Edit Bot immediately dismissing/crashing on iOS by pushing the model picker onto BotSheet's NavigationStack via NavigationLink instead of attaching a .sheet modifier directly to a Form Section.",
+  "release_notes": "HermesNext 1.0.51 (Build 51): Fixes tapping Default Model in Edit Bot immediately dismissing/crashing on iOS by pushing the model picker onto BotSheet's NavigationStack via NavigationLink instead of attaching a .sheet modifier directly to a Form Section."
 }
