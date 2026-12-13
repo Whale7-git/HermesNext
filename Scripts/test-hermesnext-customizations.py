@@ -478,6 +478,10 @@ class CustomizationsTests(unittest.TestCase):
             self.assertIn("HermesNextBotEditModelSection", bs)
             am = (root / "App/Model/AppModel.swift").read_text(encoding="utf-8")
             self.assertIn("hermesnext.queuePaused.bot-", am)
+            comp = (root / "App/HermesNext/HermesNextBotModelControls.swift").read_text(encoding="utf-8")
+            edit_section = comp[comp.index("struct HermesNextBotEditModelSection"):]
+            self.assertIn("NavigationLink", edit_section)
+            self.assertNotIn(".sheet(", edit_section)
 
         # Atomic rollback when one file anchor fails
         with tempfile.TemporaryDirectory() as tmp:
