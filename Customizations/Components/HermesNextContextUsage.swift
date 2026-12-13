@@ -227,9 +227,12 @@ final class HermesNextContextUsageStore {
     struct Snapshot {
         let percent: Double
         let assistantTurnCount: Int
+        let completedCommandCount: Int
     }
 
     private var snapshots: [String: Snapshot] = [:]
+    @ObservationIgnored private var inFlightTokens: Set<String> = []
+    @ObservationIgnored private var attemptedTokens: Set<String> = []
 
     private init() {}
 
@@ -237,7 +240,8 @@ final class HermesNextContextUsageStore {
         guard let percent = breakdown.effectivePercent, let key = cacheKey(for: conversation) else { return }
         snapshots[key] = Snapshot(
             percent: percent,
-            assistantTurnCount: assistantTurnCount(in: conversation)
+            assistantTurnCount: assistantTurnCount(in: conversation),
+            completedCommandCount: completedCommandCount(in: conversation)
         )
     }
 
@@ -247,19 +251,66 @@ final class HermesNextContextUsageStore {
         return snapshot.percent
     }
 
-    private func cacheKey(for conversation: ConversationModel) -> String? {
-        guard let sid = conversation.runtimeSessionID ?? conversation.sessionID, !sid.isEmpty else { return nil }
-        let gw = conversation.workspace?.bot.id.uuidString ?? "none"
-        let model = conversation.model?.model ?? "default"
-        return "\(gw)|\(sid)|\(model)"
+    func prefetchIfNeeded(for conversation: ConversationModel) async {
+        guard !conversation.isWorking else { return }
+        guard let sessionID = conversation.runtimeSessionID ?? conversation.sessionID, !sessionID.isEmpty else { return }
+        guard let roster = conversation.gatewayRosterForCheckpoints, roster.state.isOnline else { return }
+        guard let key = cacheKey(for: conversation) else { return }
+
+        let turns = assistantTurnCount(in: conversation)
+        let cmds = completedCommandCount(in: conversation)
+        let stateToken = "\(key)|\(turns)|\(cmds)"
+        guard !inFlightTokens.contains(stateToken), !attemptedTokens.contains(stateToken) else { return }
+
+        inFlightTokens.insert(stateToken)
+        attemptedTokens.insert(stateToken)
+        defer { inFlightTokens.remove(stateToken) }
+
+        var params: [String: JSONValue] = ["session_id": .string(sessionID)]
+        if let profile = conversation.gatewayProfileForCheckpoints, !profile.isEmpty {
+            params["profile"] = .string(profile)
+        }
+
+        do {
+            let result = try await HermesNextContextUsageSheet.requestWithBoundedTimeout(roster: roster, params: params, seconds: 8)
+            guard !Task.isCancelled else {
+                attemptedTokens.remove(stateToken)
+                return
+            }
+            guard cacheKey(for: conversation) == key else { return }
+            let breakdown = HermesNextContextBreakdown.parse(result)
+            record(breakdown, for: conversation)
+        } catch is CancellationError {
+            attemptedTokens.remove(stateToken)
+        } catch {
+            // Silent fallback on auto-prefetch; opening the sheet still surfaces diagnostics.
+        }
     }
 
-    private func assistantTurnCount(in conversation: ConversationModel) -> Int {
+    func assistantTurnCount(in conversation: ConversationModel) -> Int {
         var count = 0
         for row in conversation.rows {
             if case .assistant = row { count += 1 }
         }
         return count
+    }
+
+    func completedCommandCount(in conversation: ConversationModel) -> Int {
+        var count = 0
+        for row in conversation.rows {
+            if case .command(let entry) = row {
+                if case .running = entry.outcome { continue }
+                count += 1
+            }
+        }
+        return count
+    }
+
+    private func cacheKey(for conversation: ConversationModel) -> String? {
+        guard let sid = conversation.runtimeSessionID ?? conversation.sessionID, !sid.isEmpty else { return nil }
+        let gw = conversation.workspace?.bot.id.uuidString ?? "none"
+        let model = conversation.model?.model ?? "default"
+        return "\(gw)|\(sid)|\(model)"
     }
 }
 
@@ -274,6 +325,17 @@ struct HermesNextContextUsageRingButton: View {
 
     private var percent: Double? {
         usageStore.syncedPercent(for: conversation) ?? HermesNextContextFormatters.ringPercent(for: usage)
+    }
+
+    private var prefetchTriggerKey: String {
+        let gw = conversation.workspace?.bot.id.uuidString ?? "none"
+        let sid = conversation.runtimeSessionID ?? conversation.sessionID ?? "none"
+        let model = conversation.model?.model ?? "default"
+        let online = conversation.gatewayRosterForCheckpoints?.state.isOnline == true ? "1" : "0"
+        let working = conversation.isWorking ? "1" : "0"
+        let turns = usageStore.assistantTurnCount(in: conversation)
+        let cmds = usageStore.completedCommandCount(in: conversation)
+        return "\(gw)|\(sid)|\(model)|\(online)|\(working)|\(turns)|\(cmds)"
     }
 
     var body: some View {
@@ -301,6 +363,9 @@ struct HermesNextContextUsageRingButton: View {
         .accessibilityLabel(accessibilityText)
         .accessibilityIdentifier("hermesnext.contextUsage")
         .help(accessibilityText)
+        .task(id: prefetchTriggerKey) {
+            await usageStore.prefetchIfNeeded(for: conversation)
+        }
     }
 
     private var accessibilityText: String {
@@ -633,7 +698,7 @@ struct HermesNextContextUsageSheet: View {
         return currentGW == token.gatewayID && currentSID == token.sessionID && currentModel == token.model
     }
 
-    private static func requestWithBoundedTimeout(
+    static func requestWithBoundedTimeout(
         roster: BotRoster,
         params: [String: JSONValue],
         seconds: Int

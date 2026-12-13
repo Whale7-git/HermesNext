@@ -12,6 +12,25 @@ struct HermesNextQuestionItem: Identifiable, Hashable {
     let isSteer: Bool
 }
 
+struct HermesNextReplyHeading: Identifiable, Hashable {
+    let id: String
+    let rowID: String
+    let displayID: String
+    let replyOrdinal: Int
+    let level: Int
+    let title: String
+    let timestamp: Date?
+}
+
+struct HermesNextReplyOutlineGroup: Identifiable, Hashable {
+    var id: String { rowID }
+    let rowID: String
+    let displayID: String
+    let replyOrdinal: Int
+    let timestamp: Date?
+    let headings: [HermesNextReplyHeading]
+}
+
 enum HermesNextQuestionOutlineBuilder {
     static func items(in conversation: ConversationModel) -> [HermesNextQuestionItem] {
         var result: [HermesNextQuestionItem] = []
@@ -80,11 +99,116 @@ enum HermesNextQuestionOutlineBuilder {
     }
 }
 
+enum HermesNextReplyOutlineBuilder {
+    static func groups(in conversation: ConversationModel) -> [HermesNextReplyOutlineGroup] {
+        var groups: [HermesNextReplyOutlineGroup] = []
+        var replyOrdinal = 0
+        for item in conversation.rows {
+            guard case .assistant(let turn) = item else { continue }
+            guard turn.state != .streaming && turn.state != .waitingForApproval else { continue }
+            let readable = ReplySplitter.readableText(turn.answer)
+            let trimmed = readable.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            replyOrdinal += 1
+
+            let parsed = extractHeadings(from: trimmed)
+            guard !parsed.isEmpty else { continue }
+
+            let displayID = conversation.displayID(for: item)
+            let timestamp = turn.finishedAt ?? turn.startedAt
+            let headings = parsed.enumerated().map { idx, entry in
+                HermesNextReplyHeading(
+                    id: "\(turn.id)#h\(idx)",
+                    rowID: turn.id,
+                    displayID: displayID,
+                    replyOrdinal: replyOrdinal,
+                    level: entry.level,
+                    title: entry.title,
+                    timestamp: timestamp
+                )
+            }
+            groups.append(HermesNextReplyOutlineGroup(
+                rowID: turn.id,
+                displayID: displayID,
+                replyOrdinal: replyOrdinal,
+                timestamp: timestamp,
+                headings: headings
+            ))
+        }
+        return groups
+    }
+
+    static func extractHeadings(from markdown: String) -> [(level: Int, title: String)] {
+        var results: [(level: Int, title: String)] = []
+        var inFence = false
+        var fenceChar: Character = "`"
+        var fenceLength = 0
+
+        for rawLine in markdown.split(separator: "\n", omittingEmptySubsequences: false) {
+            let trimmedLeading = rawLine.drop(while: { $0 == " " || $0 == "\t" })
+            if let first = trimmedLeading.first, first == "`" || first == "~" {
+                let runCount = trimmedLeading.prefix(while: { $0 == first }).count
+                if runCount >= 3 {
+                    if !inFence {
+                        inFence = true
+                        fenceChar = first
+                        fenceLength = runCount
+                        continue
+                    } else if first == fenceChar && runCount >= fenceLength {
+                        let rest = trimmedLeading.dropFirst(runCount).trimmingCharacters(in: .whitespaces)
+                        if rest.isEmpty {
+                            inFence = false
+                            continue
+                        }
+                    }
+                }
+            }
+            if inFence { continue }
+
+            guard trimmedLeading.first == "#" else { continue }
+            let hashes = trimmedLeading.prefix(while: { $0 == "#" }).count
+            guard (1...4).contains(hashes) else { continue }
+            let afterHashes = trimmedLeading.dropFirst(hashes)
+            guard let sep = afterHashes.first, sep == " " || sep == "\t" else { continue }
+
+            var title = String(afterHashes).trimmingCharacters(in: .whitespacesAndNewlines)
+            while title.hasSuffix("#") {
+                let without = title.dropLast()
+                if without.isEmpty || without.last == " " || without.last == "\t" || without.last == "#" {
+                    title = String(without).trimmingCharacters(in: .whitespacesAndNewlines)
+                } else {
+                    break
+                }
+            }
+            title = cleanInlineMarkdown(title)
+            guard !title.isEmpty else { continue }
+            results.append((level: hashes, title: title))
+        }
+        return results
+    }
+
+    private static func cleanInlineMarkdown(_ text: String) -> String {
+        var s = text
+        for token in ["**", "__", "`"] {
+            s = s.replacingOccurrences(of: token, with: "")
+        }
+        return s.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
 struct HermesNextQuestionsOutlineSheet: View {
     @Bindable var conversation: ConversationModel
     let onSelectQuestion: (String, String) -> Void
 
+    private enum OutlineTab: String, CaseIterable, Identifiable {
+        case questions
+        case replies
+
+        var id: String { rawValue }
+    }
+
     @Environment(\.dismiss) private var dismiss
+    @State private var selectedTab: OutlineTab = .questions
     @State private var query = ""
 
     private var allItems: [HermesNextQuestionItem] {
@@ -99,73 +223,34 @@ struct HermesNextQuestionsOutlineSheet: View {
         }
     }
 
+    private var allReplyGroups: [HermesNextReplyOutlineGroup] {
+        HermesNextReplyOutlineBuilder.groups(in: conversation)
+    }
+
+    private var filteredReplyGroups: [HermesNextReplyOutlineGroup] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return allReplyGroups }
+        return allReplyGroups.compactMap { group in
+            let matched = group.headings.filter { $0.title.localizedCaseInsensitiveContains(trimmed) }
+            guard !matched.isEmpty else { return nil }
+            return HermesNextReplyOutlineGroup(
+                rowID: group.rowID,
+                displayID: group.displayID,
+                replyOrdinal: group.replyOrdinal,
+                timestamp: group.timestamp,
+                headings: matched
+            )
+        }
+    }
+
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    if filteredItems.isEmpty {
-                        ContentUnavailableView {
-                            Label(
-                                query.isEmpty ? String(localized: "No Questions Yet") : String(localized: "No Matching Questions"),
-                                systemImage: query.isEmpty ? "text.bubble" : "magnifyingglass"
-                            )
-                        } description: {
-                            if query.isEmpty {
-                                Text(String(localized: "Your sent questions in this loaded conversation will appear here."))
-                            } else {
-                                Text(String(localized: "Try a different keyword or load earlier messages."))
-                            }
-                        }
-                        .listRowBackground(Color.clear)
-                    } else {
-                        ForEach(filteredItems.reversed()) { item in
-                            Button {
-                                onSelectQuestion(item.rowID, item.displayID)
-                                dismiss()
-                            } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack(spacing: 6) {
-                                        Text("#\(item.ordinal)")
-                                            .font(.caption.weight(.semibold))
-                                            .monospacedDigit()
-                                            .foregroundStyle(Theme.secondaryText)
-                                        if let ts = HermesNextQuestionOutlineBuilder.formatTimestamp(item.timestamp) {
-                                            Text(ts)
-                                                .font(.caption)
-                                                .monospacedDigit()
-                                                .foregroundStyle(Theme.tertiaryText)
-                                        }
-                                        if item.isSteer {
-                                            Text(String(localized: "Steer"))
-                                                .font(.caption2.weight(.medium))
-                                                .foregroundStyle(Color.accentColor)
-                                                .padding(.horizontal, 6)
-                                                .padding(.vertical, 2)
-                                                .background(Color.accentColor.opacity(0.12), in: Capsule())
-                                        }
-                                        Spacer()
-                                    }
-                                    Text(item.previewText)
-                                        .font(.subheadline)
-                                        .foregroundStyle(Theme.primaryText)
-                                        .lineLimit(2)
-                                        .multilineTextAlignment(.leading)
-                                }
-                                .padding(.vertical, 3)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                } header: {
-                    HStack {
-                        Text(String(localized: "Loaded \(allItems.count) questions"))
-                        if conversation.hasEarlierMessages {
-                            Text("·")
-                            Text(String(localized: "Earlier history not loaded"))
-                        }
-                    }
-                    .font(.caption)
+                switch selectedTab {
+                case .questions:
+                    questionsSections
+                case .replies:
+                    replyOutlineSections
                 }
 
                 if conversation.hasEarlierMessages {
@@ -189,8 +274,21 @@ struct HermesNextQuestionsOutlineSheet: View {
                     }
                 }
             }
-            .searchable(text: $query, prompt: Text(String(localized: "Search questions…")))
-            .navigationTitle(String(localized: "My Questions"))
+            .safeAreaInset(edge: .top, spacing: 0) {
+                Picker("", selection: $selectedTab) {
+                    Text(String(localized: "My Questions")).tag(OutlineTab.questions)
+                    Text(String(localized: "Reply Outline")).tag(OutlineTab.replies)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(.bar)
+            }
+            .searchable(
+                text: $query,
+                prompt: Text(selectedTab == .questions ? String(localized: "Search questions…") : String(localized: "Search headings…"))
+            )
+            .navigationTitle(selectedTab == .questions ? String(localized: "My Questions") : String(localized: "Reply Outline"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -201,5 +299,144 @@ struct HermesNextQuestionsOutlineSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    @ViewBuilder
+    private var questionsSections: some View {
+        Section {
+            if filteredItems.isEmpty {
+                ContentUnavailableView {
+                    Label(
+                        query.isEmpty ? String(localized: "No Questions Yet") : String(localized: "No Matching Questions"),
+                        systemImage: query.isEmpty ? "text.bubble" : "magnifyingglass"
+                    )
+                } description: {
+                    if query.isEmpty {
+                        Text(String(localized: "Your sent questions in this loaded conversation will appear here."))
+                    } else {
+                        Text(String(localized: "Try a different keyword or load earlier messages."))
+                    }
+                }
+                .listRowBackground(Color.clear)
+            } else {
+                ForEach(filteredItems.reversed()) { item in
+                    Button {
+                        onSelectQuestion(item.rowID, item.displayID)
+                        dismiss()
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                Text("#\(item.ordinal)")
+                                    .font(.caption.weight(.semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Theme.secondaryText)
+                                if let ts = HermesNextQuestionOutlineBuilder.formatTimestamp(item.timestamp) {
+                                    Text(ts)
+                                        .font(.caption)
+                                        .monospacedDigit()
+                                        .foregroundStyle(Theme.tertiaryText)
+                                }
+                                if item.isSteer {
+                                    Text(String(localized: "Steer"))
+                                        .font(.caption2.weight(.medium))
+                                        .foregroundStyle(Color.accentColor)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Color.accentColor.opacity(0.12), in: Capsule())
+                                }
+                                Spacer()
+                            }
+                            Text(item.previewText)
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.primaryText)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                        }
+                        .padding(.vertical, 3)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        } header: {
+            HStack {
+                Text(String(localized: "Loaded \(allItems.count) questions"))
+                if conversation.hasEarlierMessages {
+                    Text("·")
+                    Text(String(localized: "Earlier history not loaded"))
+                }
+            }
+            .font(.caption)
+        }
+    }
+
+    @ViewBuilder
+    private var replyOutlineSections: some View {
+        if filteredReplyGroups.isEmpty {
+            Section {
+                ContentUnavailableView {
+                    Label(
+                        query.isEmpty ? String(localized: "No Headings Yet") : String(localized: "No Matching Headings"),
+                        systemImage: query.isEmpty ? "list.bullet.rectangle" : "magnifyingglass"
+                    )
+                } description: {
+                    if query.isEmpty {
+                        Text(String(localized: "Assistant replies with Markdown headings (## / ###) will appear here."))
+                    } else {
+                        Text(String(localized: "Try a different keyword or load earlier messages."))
+                    }
+                }
+                .listRowBackground(Color.clear)
+            } header: {
+                HStack {
+                    Text(String(localized: "Loaded \(allReplyGroups.count) replies with headings"))
+                    if conversation.hasEarlierMessages {
+                        Text("·")
+                        Text(String(localized: "Earlier history not loaded"))
+                    }
+                }
+                .font(.caption)
+            }
+        } else {
+            ForEach(filteredReplyGroups.reversed()) { group in
+                Section {
+                    ForEach(group.headings) { heading in
+                        Button {
+                            onSelectQuestion(heading.rowID, heading.displayID)
+                            dismiss()
+                        } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text("H\(heading.level)")
+                                    .font(.caption2.weight(.semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(heading.level <= 2 ? Color.accentColor : Theme.tertiaryText)
+                                    .frame(width: 22, alignment: .leading)
+                                Text(heading.title)
+                                    .font(heading.level <= 2 ? .subheadline.weight(.medium) : .subheadline)
+                                    .foregroundStyle(Theme.primaryText)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                                Spacer(minLength: 4)
+                            }
+                            .padding(.leading, CGFloat(Swift.max(0, heading.level - 1)) * 10)
+                            .padding(.vertical, 2)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } header: {
+                    HStack(spacing: 6) {
+                        Text(String(localized: "Reply #\(group.replyOrdinal)"))
+                        if let ts = HermesNextQuestionOutlineBuilder.formatTimestamp(group.timestamp) {
+                            Text("·")
+                            Text(ts)
+                        }
+                        Spacer()
+                        Text(group.headings.count == 1 ? String(localized: "1 heading") : String(localized: "\(group.headings.count) headings"))
+                    }
+                    .font(.caption)
+                }
+            }
+        }
     }
 }
