@@ -1,6 +1,6 @@
 {
-  "version": "1.0.41",
-  "build": 41,
+  "version": "1.0.42",
+  "build": 42,
   "upstream_sha": "555a389",
-  "notes": "Release 1.0.41 (Build 41): Sync upstream vburojevic/hermes through 555a389 (Bot inbox filtering, inline Needs You approvals/answers from the list, and Board work Live Activity notification updates), adapt chat_list_style and local_live_activity overlays cleanly, add Simplified Chinese localization for new upstream UI strings, and sync live Context Usage RPC breakdown to the toolbar ring with localized category/source labels."
+  "notes": "Release 1.0.42 (Build 42): Auto-prefetch live Context Usage RPC for the toolbar ring on session open and after turn/compaction completion (eliminating the gray gauge fallback when historical messages omit context_used), add a Reply Outline (Markdown heading hierarchy) tab inside the Chat Outline sheet, and add an upstream-sync guardrail to CI's upstream boundary check."
 }
