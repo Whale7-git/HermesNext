@@ -139,6 +139,10 @@ final class HermesNextLocalLiveActivitySettings {
 }
 
 #if os(iOS)
+extension Notification.Name {
+    static let hermesNextLocationKeepAliveDidEnd = Notification.Name("hermesnext.locationKeepAliveDidEnd")
+}
+
 /// Posts optional local notifications in SideStore/LAN mode with PushUserInfo routing so tapping jumps directly to the chat.
 enum HermesNextLocalNotification {
     @MainActor
@@ -399,6 +403,7 @@ final class HermesNextLocationKeepAlive {
             manager.stopUpdatingLocation()
             manager.allowsBackgroundLocationUpdates = false
             isKeepingAlive = false
+            NotificationCenter.default.post(name: .hermesNextLocationKeepAliveDidEnd, object: nil)
         }
     }
 }

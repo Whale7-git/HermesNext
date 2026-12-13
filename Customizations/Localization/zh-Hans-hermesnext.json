@@ -243,5 +243,6 @@
   "Hermes could not compact this conversation.": "Hermes 没能压缩这个对话。",
   "Compaction could not be confirmed yet. Check Context Usage before trying again.": "暂时无法确认压缩结果。重试前请先查看上下文用量。",
   "Bot Photo Ownership & Send-Again Guard": "Bot 图片归属与再次发送保护",
-  "Bot Compaction Single-Flight & No Auto-Replay": "Bot 压缩单飞与不自动重放"
+  "Bot Compaction Single-Flight & No Auto-Replay": "Bot 压缩单飞与不自动重放",
+  "Bot Gateway-Forwarded Queue Ledger": "Bot 网关转发队列台账"
 }

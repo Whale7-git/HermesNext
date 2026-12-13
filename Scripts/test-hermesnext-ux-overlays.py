@@ -256,9 +256,10 @@ class UXOverlayTests(unittest.TestCase):
                 "App/Model/BotWorkspace.swift",
                 "App/Model/FollowUps.swift",
                 "Customizations/Components/HermesNextImageOwnership.swift",
+                "Customizations/Components/HermesNextForwardedQueue.swift",
             ])
             result = MOD.apply(root)
-            self.assertEqual(len(result), 9)
+            self.assertEqual(len(result), 10)
             self.assertTrue(all(result.values()), f"Expected all UX overlays to pass: {result}")
             conv = (root / "App/Model/ConversationModel.swift").read_text()
             self.assertIn("cancelDeferredSend()", conv)
@@ -274,6 +275,15 @@ class UXOverlayTests(unittest.TestCase):
             store = (root / "App/Model/FollowUps.swift").read_text()
             self.assertIn("samePayload($0.0.message, $0.1.message)", store)
             self.assertIn("verifiedMigrationRead", store)
+            img_store = (root / "App/Model/ImageAttachment.swift").read_text()
+            self.assertIn("nonisolated struct Group: Codable, Equatable, Sendable", img_store)
+            self.assertIn("nonisolated struct Stored: Codable, Sendable", img_store)
+            self.assertIn("let encodedIndex = try? JSONEncoder().encode(", img_store)
+            self.assertIn("hermesNextForwarded = HermesNextForwardedQueue<QueuedFollowUp>()", conv)
+            self.assertIn("hermesNextForwarded.markPendingConfirmation()", conv)
+            self.assertIn("hermesNextForwarded.applyPendingSubmissions(in: event.payload)", conv)
+            self.assertIn("hermesNextForwarded.reconcile(stored: messages)", conv)
+            self.assertTrue((root / "App/HermesNext/HermesNextForwardedQueue.swift").is_file())
 
 
 if __name__ == "__main__":
