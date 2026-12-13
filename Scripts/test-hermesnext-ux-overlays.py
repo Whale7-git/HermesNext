@@ -140,12 +140,22 @@ class UXOverlayTests(unittest.TestCase):
                 "App/Model/FollowUps.swift",
             ])
             result = MOD.apply(root)
-            self.assertEqual(len(result), 7)
+            self.assertEqual(len(result), 8)
             self.assertTrue(all(result.values()), f"Expected all UX overlays to pass: {result}")
             conv = (root / "App/Model/ConversationModel.swift").read_text()
             self.assertIn("cancelDeferredSend()", conv)
             self.assertIn("let draftSnapshot = draft", conv)
             self.assertIn("let legacyQueue = FollowUpQueueStore.load(key: key)", conv)
+            migration = conv.split("private func waitingChatCreated", 1)[1].split("private func waitingChatLeft", 1)[0]
+            self.assertLess(migration.index("stageWaitingMigration"), migration.index("guard workspace.keepWaiting"))
+            self.assertLess(migration.index("guard workspace.keepWaiting"), migration.index("save([], key: before)"))
+            self.assertEqual(conv.count("try waitingChatLeft()"), 2)
+            ws = (root / "App/Model/BotWorkspace.swift").read_text().split("private func restoreWaitingChats", 1)[1]
+            self.assertLess(ws.index("guard WaitingChatStore.save(restored"), ws.index("for key in oldKeysAfterCommit"))
+            self.assertLess(ws.index("for key in oldKeysAfterCommit"), ws.index("conversation.sendWaiting(message)"))
+            store = (root / "App/Model/FollowUps.swift").read_text()
+            self.assertIn("samePayload($0.0.message, $0.1.message)", store)
+            self.assertIn("verifiedMigrationRead", store)
 
 
 if __name__ == "__main__":
