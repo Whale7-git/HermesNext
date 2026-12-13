@@ -63,6 +63,16 @@ def test_full_apply_and_idempotency() -> None:
         assert 'let isCompactCommand = entry.name == "compress" || entry.name == "compact"' in cm
         assert "let requestTimeout: Duration = isCompactCommand ? .seconds(300) : .seconds(120)" in cm
         assert "Compaction confirmation timed out." in cm
+        assert cm.count("guard !hermesNextIsCompacting else {") == 2
+        manual = cm.split("func hermesNextCompactSafely()", 1)[1].split("private func executeOnGateway", 1)[0]
+        assert manual.index("hermesNextIsCompacting = true") < manual.index("Task {")
+        assert "defer {" in manual and "usage.compactionEnded(scope, for: self)" in manual
+        assert "try? await self.compactBotChat" not in manual
+        assert "surfaceRefusal: false" in manual and "Compaction could not be confirmed." in manual
+        model = (tmp / "App/HermesNext/HermesNextContextUsage.swift").read_text()
+        assert "freshness(for: conversation) == generation" in model
+        assert "snapshot.completedCommandCount == completedCommandCount(in: conversation)" in model
+        assert "guard usageStore.freshness(for: conversation) == 0 else { return nil }" in model
 
         cs = (tmp / "App/Views/Chat/ChatScreen.swift").read_text(encoding="utf-8")
         assert "HermesNextChatToolsPresenter(" in cs
