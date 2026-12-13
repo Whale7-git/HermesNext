@@ -51,7 +51,7 @@ class UXOverlayTests(unittest.TestCase):
     def test_composer_attachment_send_race_and_atomic_rollback(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            files = ["App/Model/ConversationModel.swift", "App/Views/Composer/ComposerView.swift"]
+            files = ["App/Model/ConversationModel.swift", "App/Views/Composer/ComposerView.swift", "App/Views/Composer/PillTextView.swift"]
             _copy_files(root, files)
 
             self.assertTrue(MOD.apply_composer_attachment_send_race(root))
@@ -62,6 +62,13 @@ class UXOverlayTests(unittest.TestCase):
             self.assertIn("pendingCount: conversation.pendingAttachmentLoads", comp)
             self.assertGreaterEqual(comp.count("beginAttachmentLoad("), 7)
             self.assertGreaterEqual(comp.count("endAttachmentLoad("), 7)
+            pill = (root / "App/Views/Composer/PillTextView.swift").read_text()
+            paste = pill[pill.index("guard let finish = pasteFiles?(files.count)"):]
+            self.assertLess(paste.index("pasteFiles?(files.count)"), paste.index("await PastedFiles.copy(files)"))
+            self.assertIn("defer { pasted.remove() }", paste)
+            self.assertIn("guard !Task.isCancelled, urls.count == count", comp)
+            self.assertIn("defer { owner.endAttachmentLoad(count: count) }", comp)
+            self.assertIn("let owner = conversation", comp)
 
             # Atomic rollback if second file fails
             _copy_files(root, files)
@@ -128,6 +135,7 @@ class UXOverlayTests(unittest.TestCase):
                 "App/Support/Formatting.swift",
                 "App/Model/ConversationModel.swift",
                 "App/Views/Composer/ComposerView.swift",
+                "App/Views/Composer/PillTextView.swift",
                 "App/Model/BotWorkspace.swift",
                 "App/Model/FollowUps.swift",
             ])
