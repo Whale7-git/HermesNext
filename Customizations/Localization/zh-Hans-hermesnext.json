@@ -45,6 +45,7 @@
   "Compact Card Chat List": "紧凑卡片式会话列表",
   "Compact step counter, progress bar, prompts, local completion alerts & keep-alive": "紧凑态步骤计数、进度条、提问、本地完成提醒与保活控制",
   "Compaction Summary": "压缩摘要",
+  "Compaction could not be confirmed. Check Context Usage before retrying.": "暂未确认压缩是否完成。重试前请先查看上下文用量。",
   "Compaction confirmation timed out. Hermes may still be processing in the background — check Context Usage shortly.": "暂未收到压缩完成确认，Hermes 可能仍在后台处理，请稍后查看上下文用量。",
   "Connection interrupted · Reconnecting…": "连接中断 · 等待恢复…",
   "Conversation": "对话记录",
