@@ -617,13 +617,22 @@ def apply_chat_screen_shell(
         "                .disabled(conversation.isWorking || conversation.sessionID == nil)\n"
         "            }"
     )
-    bot_menu_inject = (
+    bot_compact_button = (
+        "                Button(\"Compact Chat\", systemImage: \"arrow.down.right.and.arrow.up.left\") {\n"
+        "                    conversation.hermesNextCompactSafely()\n"
+        "                }\n"
+        "                .disabled(!conversation.hermesNextCanCompactSafely)\n"
+        if ctx_ok
+        else
         "                Button(\"Compact Chat\", systemImage: \"arrow.down.right.and.arrow.up.left\") {\n"
         "                    conversation.draft = \"/compact\"\n"
         "                    conversation.send()\n"
         "                }\n"
         "                .disabled(conversation.isWorking || conversation.sessionID == nil)\n"
-        "                Divider()\n"
+    )
+    bot_menu_inject = (
+        bot_compact_button
+        + "                Divider()\n"
         "                HermesNextChatToolsMenuItems(\n"
         f"                    availability: HermesNextChatToolsAvailability(contextUsage: {'true' if ctx_ok else 'false'}, questionsOutline: {'true' if outline_ok else 'false'}, messageExport: {'true' if export_ok else 'false'}),\n"
         "                    onOpenContextUsage: { hermesNextChatSheet = .contextUsage },\n"
