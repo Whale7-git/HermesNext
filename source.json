@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.47",
-          "buildVersion": "47",
-          "date": "2026-12-13T14:11:46Z",
-          "localizedDescription": "HermesNext 1.0.47 / build47. 修复 Bot 思考深度切回自动未同步网关、Bot 菜单压缩绕过防重入且清空草稿、编辑 Bot 默认模型未联动会话覆盖与上下文圆环缓存、桌面长按角标直达普通会话过早回退，并补齐关于页内置增强摘要卡片。\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build47)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build47/HermesNext-build47-unsigned.ipa",
-          "size": 33445350,
+          "version": "1.0.48",
+          "buildVersion": "48",
+          "date": "2026-12-13T14:23:59Z",
+          "localizedDescription": "HermesNext 1.0.48 / build48. 修复 Bot 思考深度切回自动未同步网关、Bot 菜单压缩绕过防重入且清空草稿、编辑 Bot 默认模型未联动会话覆盖与上下文圆环缓存、桌面长按角标直达普通会话过早回退，并补齐关于页内置增强摘要卡片。\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build48)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build48/HermesNext-build48-unsigned.ipa",
+          "size": 33445377,
           "minOSVersion": "26.0",
-          "sha256": "ca3b34c35fdad5350cdd2171b97d1dc8a09c29b7666d0c3db6da31edbcb857ad"
+          "sha256": "d067f1658501e2abbca1bcca3f6c588d8e38b707c0a105c66d1726d0f8718227"
         }
       ]
     }
