@@ -340,7 +340,7 @@ class CustomizationsTests(unittest.TestCase):
         import re
         patch_ids = re.findall(r'\("([a-z0-9_]+)",\s*"', manifest_body)
         readme_ids = re.findall(r"^\|\s*`([a-z0-9_]+)`\s*\|", readme, re.MULTILINE)
-        self.assertEqual(len(patch_ids), 37)
+        self.assertEqual(len(patch_ids), 38)
         self.assertEqual(set(patch_ids), set(readme_ids), "Build manifest and Customizations/README.md must match bidirectionally")
 
     def test_local_alerts_decoupled_and_needs_you_preseeded(self):
@@ -401,6 +401,46 @@ class CustomizationsTests(unittest.TestCase):
             # Missing component degrades cleanly
             (root / "Customizations/Components/HermesNextMagpieConsole.swift").unlink()
             self.assertFalse(overlay.apply_magpie_console(root))
+
+    def test_badge_quick_actions_overlay_and_atomic_rollback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            for rel in (
+                "Customizations/Components/HermesNextBadgeQuickActions.swift",
+                "App/Model/BotQuickActions.swift",
+                "App/HermesApp.swift",
+                "App/Views/RootView.swift",
+                "Push/App/PushCenter.swift",
+            ):
+                dst = root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / rel, dst)
+
+            self.assertTrue(overlay.apply_badge_quick_actions(root))
+            self.assertTrue((root / "App/HermesNext/HermesNextBadgeQuickActions.swift").is_file())
+            self.assertIn("badgeRequest: HermesNextBadgeShortcutRequest?", (root / "App/Model/BotQuickActions.swift").read_text())
+            self.assertIn("HermesNextBadgeQuickActions.publish(botShortcuts: shortcuts, from: model)", (root / "App/HermesApp.swift").read_text())
+            self.assertIn(".task(id: quickActionScene.badgeRequest)", (root / "App/Views/RootView.swift").read_text())
+            self.assertIn("HermesNextBadgeQuickActions.publish(botShortcuts: model.botMessageShortcuts, from: model)", (root / "Push/App/PushCenter.swift").read_text())
+
+        # Atomic rollback when an anchor drifts
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            for rel in (
+                "Customizations/Components/HermesNextBadgeQuickActions.swift",
+                "App/Model/BotQuickActions.swift",
+                "App/HermesApp.swift",
+                "App/Views/RootView.swift",
+                "Push/App/PushCenter.swift",
+            ):
+                dst = root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / rel, dst)
+            original_quick = (root / "App/Model/BotQuickActions.swift").read_text()
+            (root / "Push/App/PushCenter.swift").write_text("drifted upstream\n")
+            self.assertFalse(overlay.apply_badge_quick_actions(root))
+            self.assertFalse((root / "App/HermesNext/HermesNextBadgeQuickActions.swift").exists())
+            self.assertEqual((root / "App/Model/BotQuickActions.swift").read_text(), original_quick)
 
 if __name__ == "__main__":
     unittest.main()
