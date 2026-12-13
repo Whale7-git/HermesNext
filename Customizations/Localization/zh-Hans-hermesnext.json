@@ -39,6 +39,7 @@
   "Close Tab": "关闭标签",
   "Compact Card Chat List": "紧凑卡片式会话列表",
   "Compact step counter, progress bar, prompts, local completion alerts & keep-alive": "紧凑态步骤计数、进度条、提问、本地完成提醒与保活控制",
+  "Compaction confirmation timed out. Hermes may still be processing in the background — check Context Usage shortly.": "暂未收到压缩完成确认，Hermes 可能仍在后台处理，请稍后查看上下文用量。",
   "Connection interrupted · Reconnecting…": "连接中断 · 等待恢复…",
   "Copied": "已复制",
   "Copied Bark setup prompt for \"%@\". Paste it directly to Hermes.": "已复制「%@」的 Bark 配置指令，直接粘贴发给 Hermes 即可。",

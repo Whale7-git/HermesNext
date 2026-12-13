@@ -45,7 +45,34 @@ def apply_chat_context_usage(root: pathlib.Path) -> tuple[bool, dict[pathlib.Pat
     if marker in original:
         return True, {}
 
-    anchor = "    private func executeOnGateway(_ entry: CommandEntry, roster: BotRoster) async {"
+    anchor = """    private func executeOnGateway(_ entry: CommandEntry, roster: BotRoster) async {
+        let commandLine = entry.argument.map { "\(entry.name) \($0)" } ?? entry.name
+        do {
+            let runtime = try await ensureRuntime()
+            do {
+                let result = try await roster.request("slash.exec", ["session_id": .string(runtime), "command": .string(commandLine)], timeout: .seconds(120))
+                // Hermes reroutes some commands (goal, plan, queue, steer, retry, undo, compress,
+                // skills, bundles) to command.dispatch itself and answers with its directive.
+                if result["type"]?.stringValue != nil {
+                    apply(directive: result, to: entry, commandLine: commandLine)
+                } else {
+                    finishCommand(entry, output: result["output"]?.stringValue, warning: result["warning"]?.stringValue)
+                }
+                return
+            } catch is GatewayRPCError {
+                // Older gateways refuse those with an error instead: ask command.dispatch.
+            }
+            var params: [String: JSONValue] = ["name": .string(entry.name), "arg": .string(entry.argument ?? ""), "session_id": .string(runtime)]
+            if let gatewayProfile { params["profile"] = .string(gatewayProfile) }
+            let directive = try await roster.request("command.dispatch", params, timeout: .seconds(120))
+            apply(directive: directive, to: entry, commandLine: commandLine)
+        } catch {
+            // docs/errors.md §8.6 cmd.failed: Hermes's own words, or the cause in short, never empty.
+            let failure = Problem.command(name: entry.name, error: error, in: problemContext(.backend))
+            updateCommand(entry.id) { $0.outcome = .failed(failure) }
+        }
+    }"""
+
     injection = """    var hermesNextCanCompactSafely: Bool {
         !isWorking
             && !isBotTurnOpen
@@ -93,7 +120,43 @@ def apply_chat_context_usage(root: pathlib.Path) -> tuple[bool, dict[pathlib.Pat
         }
     }
 
-    private func executeOnGateway(_ entry: CommandEntry, roster: BotRoster) async {"""
+    private func executeOnGateway(_ entry: CommandEntry, roster: BotRoster) async {
+        let commandLine = entry.argument.map { "\(entry.name) \($0)" } ?? entry.name
+        let isCompactCommand = entry.name == "compress" || entry.name == "compact"
+        let requestTimeout: Duration = isCompactCommand ? .seconds(300) : .seconds(120)
+        do {
+            let runtime = try await ensureRuntime()
+            do {
+                let result = try await roster.request("slash.exec", ["session_id": .string(runtime), "command": .string(commandLine)], timeout: requestTimeout)
+                // Hermes reroutes some commands (goal, plan, queue, steer, retry, undo, compress,
+                // skills, bundles) to command.dispatch itself and answers with its directive.
+                if result["type"]?.stringValue != nil {
+                    apply(directive: result, to: entry, commandLine: commandLine)
+                } else {
+                    finishCommand(entry, output: result["output"]?.stringValue, warning: result["warning"]?.stringValue)
+                }
+                return
+            } catch is GatewayRPCError {
+                // Older gateways refuse those with an error instead: ask command.dispatch.
+            }
+            var params: [String: JSONValue] = ["name": .string(entry.name), "arg": .string(entry.argument ?? ""), "session_id": .string(runtime)]
+            if let gatewayProfile { params["profile"] = .string(gatewayProfile) }
+            let directive = try await roster.request("command.dispatch", params, timeout: requestTimeout)
+            apply(directive: directive, to: entry, commandLine: commandLine)
+        } catch {
+            if isCompactCommand, let socketFailure = error as? GatewaySocket.Failure, case .timedOut = socketFailure {
+                finishCommand(
+                    entry,
+                    output: nil,
+                    warning: String(localized: "Compaction confirmation timed out. Hermes may still be processing in the background — check Context Usage shortly.")
+                )
+                return
+            }
+            // docs/errors.md §8.6 cmd.failed: Hermes's own words, or the cause in short, never empty.
+            let failure = Problem.command(name: entry.name, error: error, in: problemContext(.backend))
+            updateCommand(entry.id) { $0.outcome = .failed(failure) }
+        }
+    }"""
 
     updated, ok = _replace_once(original, anchor, injection)
     if not ok:

@@ -1,6 +1,6 @@
 {
-  "version": "1.0.39",
-  "build": 39,
+  "version": "1.0.40",
+  "build": 40,
   "upstream_sha": "0a1ccde",
-  "notes": "Add 1.0.39 Chat Efficiency Toolkit (#75): on-demand Context Usage breakdown ring and sheet with bounded timeout and draft-safe compact (#70), My Questions outline with search and stable rowID/displayID jump (#71), and Multi-Select Message Markdown/TXT export across text, image, voice, and assistant bubbles (#72)."
+  "notes": "Release 1.0.40 (Build 40): Align normal-chat /compress and /compact RPC timeout from 120s to 300s (matching Bot Chat compaction) with a non-destructive timeout notice when confirmation is delayed, without extending other RPCs or auto-retrying. First release built with incremental Swift compilation (#77) and modularized customization scripts + Swift pure-logic CI tests (#78)."
 }
