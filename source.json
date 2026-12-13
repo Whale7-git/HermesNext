@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.38",
-          "buildVersion": "38",
-          "date": "2026-12-13T06:14:26Z",
-          "localizedDescription": "HermesNext 1.0.38 / build38. 为网关扫描的队列/出栏添加安全遗存迁移(#63),使附件延迟发送受约束并带有草稿(#64),防止后续QueeStore在写入失败时对旧的blobs进行搜索(#65),用生成计数器保护本地需求-您监视清理(#66),通过网关ID+sessionID(#67)范围本地通知解开/识别器,将Bark端点存储迁移到设备专用的Keychain(#68),当网关默认选项尚未装入时保持先前的模型状态(#69).\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build38)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build38/HermesNext-build38-unsigned.ipa",
-          "size": 33199591,
+          "version": "1.0.39",
+          "buildVersion": "39",
+          "date": "2026-12-13T06:56:40Z",
+          "localizedDescription": "HermesNext 1.0.39/ build39. 添加1.0.39 聊天效率工具包(#75):按需按部就班使用断层环和工作表,并附有限定的超时和安全契约草案(#70),我的问题大纲有搜索和稳定的行ID/displayID跳出(#71),以及多选择消息Markdown/TXT在文本、图像、语音和助理泡沫中导出(#72)。\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build39)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build39/HermesNext-build39-unsigned.ipa",
+          "size": 33401807,
           "minOSVersion": "26.0",
-          "sha256": "8e21e628345f62cfd9562f711f33a68230c3d3c1a38d6a94818382117558efb7"
+          "sha256": "d64ca7322e74fc4ca7e8a91361411cbf96503c5829314cc1f7eff82b1e50c21f"
         }
       ]
     }
