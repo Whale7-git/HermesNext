@@ -1,5 +1,5 @@
 {
-  "tag": "build50",
-  "source_sha256": "35f0284485d184b07c73caaf7a10c10bd4600cefc3ba7f88e3447faff7f0f49b",
-  "zh": "HermesNext 1.0.50 / build50. HermesNext 1.0.50 (建造50): 将大纲跳转提醒移到HermesNextChatToolsPresenter,从而在ChatScreen 中修复 Swift 6类型检查器超时; 在 HomeScreen 徽章快速动作中修正空的 BotProfile. title倒置; 在 Bot 会话模式切换失败时显示表格中的错误反馈而不是静静地拒绝; 在队列后续开始时重新启动本地活活动位置的保持和需要 - 您的提醒; 在重新启动/重排时恢复和迁移队列状态等待聊天; 在删除网关时清理 Bot 聊天队列。"
+  "tag": "build51",
+  "source_sha256": "f4475a597775618d74a6d770329e6a71ba99119c242807d65090e858be84897f",
+  "zh": "HermesNext 1.0.51 / build51. HermesNext 1.0.51 (建造51):在编辑 Bot 中修复窃听默认模式,立即删除/搜索 iOS 将模型拾取器通过导航链接推入BotSheet的导航链上,而不是直接将.表修改器附加到窗体部分。"
 }
