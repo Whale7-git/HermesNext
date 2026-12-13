@@ -1,5 +1,5 @@
 {
-  "tag": "build40",
-  "source_sha256": "793520183ee4ae89f23be6786b508e871cf0f443776783597b4166465feda532",
-  "zh": "HermesNext 1.0.40 / build40. Release 1.0.40 (Build 40):将正常聊天/压缩和/配合RPC超时从120s调整为300s(匹配Bot Chat压缩),在确认延迟时发出无损超时通知,而不延长其他RPC或自动重试. 首个发布是用增量速编译(#77)和模块化定制脚本+Swift纯逻辑CI测试(#78)构建的."
+  "tag": "build41",
+  "source_sha256": "c29b633c2af106af8ec3e02bfe944dc67b21d9754db2f139aff13f396abfb521",
+  "zh": "HermesNext 1.0.41 / build41。释放 1.0.41 (Build 41):通过555a389同步上游 vburojevic/hermes(Bot收件箱过滤,内入需要) 从列表中您得到的批准/回答,以及董事会工作活动通知更新),将聊天_list_style和local_live_活动覆盖干净,为新的上游添加简化中文本地化 UI 字符串,并同步活的上下文 Usage RPC 分解到带有本地化分类/源标签的工具环上."
 }

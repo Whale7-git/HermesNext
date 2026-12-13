@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.40",
-          "buildVersion": "40",
-          "date": "2026-12-13T08:08:21Z",
-          "localizedDescription": "HermesNext 1.0.40 / build40. Release 1.0.40 (Build 40):将正常聊天/压缩和/配合RPC超时从120s调整为300s(匹配Bot Chat压缩),在确认延迟时发出无损超时通知,而不延长其他RPC或自动重试. 首个发布是用增量速编译(#77)和模块化定制脚本+Swift纯逻辑CI测试(#78)构建的.\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build40)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build40/HermesNext-build40-unsigned.ipa",
-          "size": 32994118,
+          "version": "1.0.41",
+          "buildVersion": "41",
+          "date": "2026-12-13T08:37:46Z",
+          "localizedDescription": "HermesNext 1.0.41 / build41。释放 1.0.41 (Build 41):通过555a389同步上游 vburojevic/hermes(Bot收件箱过滤,内入需要) 从列表中您得到的批准/回答,以及董事会工作活动通知更新),将聊天_list_style和local_live_活动覆盖干净,为新的上游添加简化中文本地化 UI 字符串,并同步活的上下文 Usage RPC 分解到带有本地化分类/源标签的工具环上.\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build41)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build41/HermesNext-build41-unsigned.ipa",
+          "size": 33194811,
           "minOSVersion": "26.0",
-          "sha256": "a37fe5e7d9269d238c03824e18510705a1d3375768885de3d12e153026485081"
+          "sha256": "6639d0cce4f546ecd1c4f097697bf2a27c768e0eb0fc7391ca4a89a644bf8507"
         }
       ]
     }
