@@ -88,6 +88,7 @@ def write_build_manifest(root, result):
         ("gateway_scoped_queue_key", "Gateway-Scoped Queue & Outbox Isolation", "ConversationModel · BotWorkspace", bool(ux.get("gateway_scoped_queue_key"))),
         ("persist_queue_paused", "Persist Queue Paused State Across Relaunch", "ConversationModel · BotWorkspace", bool(ux.get("persist_queue_paused"))),
         ("queue_store_safe_write", "Safe Transactional Queue Store Write", "App/Model/FollowUps.swift", bool(ux.get("queue_store_safe_write"))),
+        ("waiting_queue_migration", "Safe Waiting Queue Legacy Migration", "FollowUps · ConversationModel · BotWorkspace", bool(ux.get("waiting_queue_migration"))),
         ("helper_team_dedup", "Helper Team Deduplication", "ConversationModel · SessionState", bool(stability.get("helper_team_dedup"))),
         ("resting_and_local_items_fix", "Resting & Local Items Stability Fix", "ConversationModel · TurnExtras", bool(stability.get("resting_and_local_items_fix"))),
         ("inspector_team_tab_fix", "Inspector Team Tab Resilience", "InspectorView · TeamViews", bool(stability.get("inspector_team_tab_fix"))),

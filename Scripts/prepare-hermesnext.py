@@ -81,4 +81,8 @@ swift_logic_test = root / "Scripts/test-hermesnext-swift-logic.swift"
 if swift_logic_test.is_file() and shutil.which("swift"):
     subprocess.run(["swift", str(swift_logic_test)], check=True)
 
+waiting_migration_test = root / "Scripts/test-hermesnext-waiting-queue-migration.py"
+if waiting_migration_test.is_file() and shutil.which("swift"):
+    subprocess.run([sys.executable, str(waiting_migration_test)], check=True)
+
 print("HermesNext build", build, "prepared; upstream source remains unchanged in Git.")
