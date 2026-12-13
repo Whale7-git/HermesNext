@@ -3,9 +3,10 @@
 import argparse
 import json
 import pathlib
+import shutil
 import sys
 
-from hermesnext_customizations import waiting_queue_migration
+from hermesnext_customizations import image_ownership, waiting_queue_migration
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -882,6 +883,25 @@ def apply_waiting_queue_migration(root):
     return _apply_atomic_patches(patches, "waiting queue migration")
 
 
+def apply_bot_image_ownership(root):
+    """#97: show a bubble's photos only when its stored message is known, and never re-send another's."""
+    try:
+        staged = image_ownership.transform(root)
+    except (OSError, ValueError) as error:
+        warning(f"bot image ownership: {error}; refusing a partial patch")
+        return False
+    source = image_ownership.component_source(root)
+    target = image_ownership.component_target(root)
+    if not source.is_file():
+        warning("bot image ownership: component missing; keeping upstream previews")
+        return False
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, target)
+    for path, content in staged.items():
+        path.write_text(content)
+    return True
+
+
 def apply(root):
     result = {
         "apps_and_tools_cancel_fix": apply_apps_and_tools_cancel_fix(root),
@@ -891,6 +911,7 @@ def apply(root):
         "gateway_scoped_queue_key": apply_gateway_scoped_queue_key(root),
         "persist_queue_paused": apply_persist_queue_paused(root),
         "queue_store_safe_write": apply_queue_store_safe_write(root),
+        "bot_image_ownership": apply_bot_image_ownership(root),
     }
     result["waiting_queue_migration"] = (
         result["queue_store_safe_write"] and result["gateway_scoped_queue_key"]

@@ -90,6 +90,7 @@ def write_build_manifest(root, result):
         ("gateway_scoped_queue_key", "Gateway-Scoped Queue & Outbox Isolation", "ConversationModel · BotWorkspace", bool(ux.get("gateway_scoped_queue_key"))),
         ("persist_queue_paused", "Persist Queue Paused State Across Relaunch", "ConversationModel · BotWorkspace", bool(ux.get("persist_queue_paused"))),
         ("queue_store_safe_write", "Safe Transactional Queue Store Write", "App/Model/FollowUps.swift", bool(ux.get("queue_store_safe_write"))),
+        ("bot_image_ownership", "Bot Photo Ownership & Send-Again Guard", "ImageAttachment · ConversationModel", bool(ux.get("bot_image_ownership"))),
         ("waiting_queue_migration", "Safe Waiting Queue Legacy Migration", "FollowUps · ConversationModel · BotWorkspace", bool(ux.get("waiting_queue_migration"))),
         ("helper_team_dedup", "Helper Team Deduplication", "HelperTracker", bool(stability.get("helper_team_dedup"))),
         ("resting_and_local_items_fix", "Resting & Local Items Stability Fix", "ConversationModel · TranscriptView", bool(stability.get("resting_and_local_items_fix"))),
@@ -97,6 +98,7 @@ def write_build_manifest(root, result):
         ("helper_team_completeness_fix", "Helper Team Completeness Fix", "HelperTracker · HelperStore", bool(stability.get("helper_team_completeness_fix"))),
         ("model_settings_fix", "Model Settings & Effort Persistence Fix", "ConversationModel · ComposerView", bool(stability.get("model_settings_fix"))),
         ("chat_context_usage", "Context Usage Breakdown & Safe Compact", "ChatScreen · ConversationModel", bool(chat_tools.get("chat_context_usage"))),
+        ("bot_compact_single_flight", "Bot Compaction Single-Flight & No Auto-Replay", "ConversationModel", bool(chat_tools.get("bot_compact_single_flight"))),
         ("chat_questions_outline", "My Questions Outline & Row Jump", "ChatScreen · TranscriptView", bool(chat_tools.get("chat_questions_outline"))),
         ("chat_message_export", "Multi-Select Message Markdown/TXT Export", "ChatScreen · User/Voice/Assistant Bubbles", bool(chat_tools.get("chat_message_export"))),
     ])

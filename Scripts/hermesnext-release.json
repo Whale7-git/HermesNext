@@ -1,7 +1,7 @@
 {
-  "version": "1.0.51",
-  "build": "51",
+  "version": "1.0.52",
+  "build": "52",
   "upstream_sha": "555a389",
-  "notes": "HermesNext 1.0.51 (Build 51): Fixes tapping Default Model in Edit Bot immediately dismissing/crashing on iOS by pushing the model picker onto BotSheet's NavigationStack via NavigationLink instead of attaching a .sheet modifier directly to a Form Section.",
-  "release_notes": "HermesNext 1.0.51 (Build 51): Fixes tapping Default Model in Edit Bot immediately dismissing/crashing on iOS by pushing the model picker onto BotSheet's NavigationStack via NavigationLink instead of attaching a .sheet modifier directly to a Form Section."
+  "notes": "HermesNext 1.0.52 (Build 52) — Bot 图片预览归属修复与 Bot 压缩单飞：#97 纯图片消息不再串图（按网关/Bot/会话与回执 rowID 绑定，无法确认时保留占位，再次发送不再误发或静默少发）；#98 `/new`、`/compact`、用量面板与重试共用同一压缩在途状态，压缩失败就地反馈、不再回到发送循环二次压缩，4009 与结果未知分别给中文提示且不自动重放。",
+  "release_notes": "HermesNext 1.0.52 (Build 52) — Bot 图片预览归属修复与 Bot 压缩单飞：#97 纯图片消息不再串图（按网关/Bot/会话与回执 rowID 绑定，无法确认时保留占位，再次发送不再误发或静默少发）；#98 `/new`、`/compact`、用量面板与重试共用同一压缩在途状态，压缩失败就地反馈、不再回到发送循环二次压缩，4009 与结果未知分别给中文提示且不自动重放。"
 }
