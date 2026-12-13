@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.39",
-          "buildVersion": "39",
-          "date": "2026-12-13T06:56:40Z",
-          "localizedDescription": "HermesNext 1.0.39/ build39. 添加1.0.39 聊天效率工具包(#75):按需按部就班使用断层环和工作表,并附有限定的超时和安全契约草案(#70),我的问题大纲有搜索和稳定的行ID/displayID跳出(#71),以及多选择消息Markdown/TXT在文本、图像、语音和助理泡沫中导出(#72)。\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build39)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build39/HermesNext-build39-unsigned.ipa",
-          "size": 33401807,
+          "version": "1.0.40",
+          "buildVersion": "40",
+          "date": "2026-12-13T08:08:21Z",
+          "localizedDescription": "HermesNext 1.0.40 / build40. Release 1.0.40 (Build 40):将正常聊天/压缩和/配合RPC超时从120s调整为300s(匹配Bot Chat压缩),在确认延迟时发出无损超时通知,而不延长其他RPC或自动重试. 首个发布是用增量速编译(#77)和模块化定制脚本+Swift纯逻辑CI测试(#78)构建的.\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build40)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build40/HermesNext-build40-unsigned.ipa",
+          "size": 32994118,
           "minOSVersion": "26.0",
-          "sha256": "d64ca7322e74fc4ca7e8a91361411cbf96503c5829314cc1f7eff82b1e50c21f"
+          "sha256": "a37fe5e7d9269d238c03824e18510705a1d3375768885de3d12e153026485081"
         }
       ]
     }
