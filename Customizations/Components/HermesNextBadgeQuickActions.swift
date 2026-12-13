@@ -124,7 +124,8 @@ enum HermesNextBadgeQuickActions {
             guard !profile.isEmpty else { return nil }
             if !visibleBotNames.isEmpty && !visibleBotNames.contains(profile) { return nil }
             let botProfile = workspace.roster?.bot(named: profile)
-            let title = botProfile?.title ?? profile
+            let rawTitle = botProfile?.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let title = rawTitle.isEmpty ? profile : rawTitle
             let since = botProfile?.chatActivity ?? fallbackDate
             return HermesNextBadgeShortcut(
                 gatewayID: gatewayID,
@@ -140,7 +141,8 @@ enum HermesNextBadgeQuickActions {
             let roomID = String(key.dropFirst(6))
             guard !roomID.isEmpty else { return nil }
             let room = workspace.roster?.groupRooms.room(roomID)
-            let title = room?.name ?? roomID
+            let rawTitle = room?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let title = rawTitle.isEmpty ? roomID : rawTitle
             let since = room?.updatedAt ?? fallbackDate
             return HermesNextBadgeShortcut(
                 gatewayID: gatewayID,

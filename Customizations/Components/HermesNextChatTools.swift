@@ -122,6 +122,8 @@ struct HermesNextChatToolsPresenter: ViewModifier {
     let compactUnavailableReason: String?
     let onCompact: (() -> Void)?
     let onJumpToRow: ((String, String, Bool) -> Void)?
+    var jumpNotice: Binding<String?> = .constant(nil)
+    var jumpNoticeIsReply: Bool = false
 
     @State private var pendingJump: (rowID: String, displayID: String, isReply: Bool)?
     @State private var pendingOpenMagpieAfterSettings = false
@@ -134,6 +136,17 @@ struct HermesNextChatToolsPresenter: ViewModifier {
                     activeSheet = .messageExport(preselectID: rowID)
                 } : nil
             )
+            .alert(
+                jumpNoticeIsReply ? String(localized: "Reply Outline") : String(localized: "My Questions"),
+                isPresented: Binding(
+                    get: { jumpNotice.wrappedValue != nil },
+                    set: { if !$0 { jumpNotice.wrappedValue = nil } }
+                )
+            ) {
+                Button(String(localized: "OK"), role: .cancel) {}
+            } message: {
+                Text(jumpNotice.wrappedValue ?? "")
+            }
             .sheet(item: $activeSheet, onDismiss: {
                 if let target = pendingJump {
                     pendingJump = nil
