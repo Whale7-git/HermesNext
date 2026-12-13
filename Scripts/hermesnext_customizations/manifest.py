@@ -1,0 +1,135 @@
+"""About Customizations view and HermesNextBuildManifest generator."""
+import json
+import os
+import shutil
+
+from .common import patch, warning
+
+
+def apply_about_customizations(root):
+    """Add Settings -> About -> HermesNext 定制 entry and standalone detail views."""
+    source = root / "Customizations/Components/HermesNextAboutView.swift"
+    destination = root / "App/HermesNext/HermesNextAboutView.swift"
+    if not source.is_file() or destination.exists():
+        warning("about customizations component unavailable; keeping upstream")
+        return False
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, destination)
+    expected = (
+        "            AboutVersionRow(version: SettingsView.versionString)\n"
+        '            AboutLinkRow(title: "Source code on GitHub",'
+    )
+    replacement = (
+        "            AboutVersionRow(version: SettingsView.versionString)\n"
+        "            HermesNextAboutEntryRow()\n"
+        '            AboutLinkRow(title: "Source code on GitHub",'
+    )
+    ok = patch(root, "App/Views/Settings/SettingsView.swift", expected, replacement, "about customizations")
+    if not ok and destination.exists():
+        destination.unlink()
+    return ok
+
+
+def _status_bool(value):
+    if isinstance(value, dict):
+        return bool(value) and all(bool(v) for v in value.values())
+    return bool(value)
+
+
+def write_build_manifest(root, result):
+    """Generate App/HermesNext/HermesNextBuildManifest.swift from actual build-time patch outcomes."""
+    release_file = root / "Scripts/hermesnext-release.json"
+    release = json.loads(release_file.read_text()) if release_file.is_file() else {}
+    version = os.environ.get("MARKETING_VERSION", "").strip() or str(release.get("version", "1.0.0"))
+    build = os.environ.get("BUILD_NUMBER", "").strip() or str(release.get("build", "1"))
+    upstream = (
+        os.environ.get("HERMES_UPSTREAM_SHA", "").strip()[:7]
+        or str(release.get("upstream_sha", "")).strip()[:7]
+        or "0a1ccde"
+    )
+
+    specs = [
+        ("prepare", "Build Identity & Standalone Config", "project.yml", True),
+        ("catalog", "Main App & HermesKit Chinese Catalog", "App/Resources/Localizable.xcstrings", _status_bool(result.get("catalog"))),
+        ("hermespush_catalog", "HermesPush Chinese Catalog", "HermesPush/Resources", _status_bool(result.get("hermespush_catalog"))),
+        ("widgets_catalog", "Dynamic Island & Lock Screen Catalog", "Push/Widgets/Localizable.xcstrings", _status_bool(result.get("widgets_catalog"))),
+        ("notification_content_catalog", "Notification Content Chinese Catalog", "Push/NotificationContent/Localizable.xcstrings", _status_bool(result.get("notification_content_catalog"))),
+        ("infoplist_catalog", "System Permission Prompts Localization", "App/Resources/InfoPlist.xcstrings", _status_bool(result.get("infoplist_catalog"))),
+        ("native_language_settings", "iOS Settings Language Entry", "App/Resources/Info.plist", _status_bool(result.get("native_language_settings"))),
+        ("theme", "Theme Color Palette Overlay", "App/Design/Theme.swift", _status_bool(result.get("theme"))),
+        ("language_entry", "In-App Language Switcher", "SettingsView · WelcomeTour", _status_bool(result.get("language_entry"))),
+        ("keyboard_send", "iOS Keyboard Return-to-Send", "App/Views/Composer/PillTextView.swift", _status_bool(result.get("keyboard_send"))),
+        ("chat_list_style", "iPhone Compact Card Chat List", "App/Views/Sidebar/SidebarView.swift", _status_bool(result.get("chat_list_style"))),
+        ("gateway_order", "Gateway Drag-and-Drop Reorder", "SettingsView · SidebarView", _status_bool(result.get("gateway_order"))),
+        ("usage_millions", "Million-Scale Token M Format", "App/Views/Chat/TurnExtras.swift", _status_bool(result.get("usage_millions"))),
+        ("bot_reconnect_refresh", "Bot Re-Login & Credentials Manager", "AppModel · BotRoster · BotEditorView", _status_bool(result.get("bot_reconnect_refresh"))),
+        ("url_scheme", "Dedicated hermesnext:// Scheme", "Info.plist · PairingLink · BoardModel", _status_bool(result.get("url_scheme"))),
+        ("local_live_activity", "Local Live Activity & Location Keep-Alive", "TurnActivityController · HermesWidgets · PushCenter", _status_bool(result.get("local_live_activity"))),
+        ("tool_descriptor_localization", "Tool Step Title Localization", "HermesKit/Transcript/ToolDescriptor.swift", _status_bool(result.get("tool_descriptor_localization"))),
+        ("chinese_voice_end_call", "Chinese Voice End-Call Phrases", "HermesKit/Voice/EndCallIntent.swift", _status_bool(result.get("chinese_voice_end_call"))),
+        ("about_customizations", "About Customizations Center & Bark Helper", "App/Views/Settings/SettingsView.swift", _status_bool(result.get("about_customizations"))),
+    ]
+
+    stability_report = root / ".hermesnext-stability-report.json"
+    stability = json.loads(stability_report.read_text()) if stability_report.is_file() else {}
+    voice_report = root / ".hermesnext-voice-report.json"
+    voice = json.loads(voice_report.read_text()) if voice_report.is_file() else {}
+    ux_report = root / ".hermesnext-ux-report.json"
+    ux = json.loads(ux_report.read_text()) if ux_report.is_file() else {}
+    chat_tools_report = root / ".hermesnext-chat-tools-report.json"
+    chat_tools = json.loads(chat_tools_report.read_text()) if chat_tools_report.is_file() else {}
+    specs.extend([
+        ("chinese_voice_barge_in", "Chinese Voice Barge-In & Stop Phrases", "HermesKit/Voice/TalkEars.swift", bool(voice.get("chinese_voice_barge_in"))),
+        ("apps_and_tools_cancel_fix", "Apps & Tools Refresh Cancellation Fix", "App/Model/AppsAndToolsModel.swift", bool(ux.get("apps_and_tools_cancel_fix"))),
+        ("relative_time_localization", "Relative Time Units Localization", "App/Support/Formatting.swift", bool(ux.get("relative_time_localization"))),
+        ("composer_attachment_send_race", "Composer Attachment Load & Send Sync", "ConversationModel · ComposerView", bool(ux.get("composer_attachment_send_race"))),
+        ("edit_queued_draft_restore", "Edit Queued Draft Attachment & Skill Restore", "App/Model/ConversationModel.swift", bool(ux.get("edit_queued_draft_restore"))),
+        ("gateway_scoped_queue_key", "Gateway-Scoped Queue & Outbox Isolation", "ConversationModel · BotWorkspace", bool(ux.get("gateway_scoped_queue_key"))),
+        ("persist_queue_paused", "Persist Queue Paused State Across Relaunch", "ConversationModel · BotWorkspace", bool(ux.get("persist_queue_paused"))),
+        ("queue_store_safe_write", "Safe Transactional Queue Store Write", "App/Model/FollowUps.swift", bool(ux.get("queue_store_safe_write"))),
+        ("helper_team_dedup", "Helper Team Deduplication", "ConversationModel · SessionState", bool(stability.get("helper_team_dedup"))),
+        ("resting_and_local_items_fix", "Resting & Local Items Stability Fix", "ConversationModel · TurnExtras", bool(stability.get("resting_and_local_items_fix"))),
+        ("inspector_team_tab_fix", "Inspector Team Tab Resilience", "InspectorView · TeamViews", bool(stability.get("inspector_team_tab_fix"))),
+        ("helper_team_completeness_fix", "Helper Team Completeness Fix", "ConversationModel · BotWorkspace", bool(stability.get("helper_team_completeness_fix"))),
+        ("model_settings_fix", "Model Settings & Effort Persistence Fix", "ConversationModel · ComposerViews", bool(stability.get("model_settings_fix"))),
+        ("chat_context_usage", "Context Usage Breakdown & Safe Compact", "ChatScreen · ConversationModel", bool(chat_tools.get("chat_context_usage"))),
+        ("chat_questions_outline", "My Questions Outline & Row Jump", "ChatScreen · TranscriptView", bool(chat_tools.get("chat_questions_outline"))),
+        ("chat_message_export", "Multi-Select Message Markdown/TXT Export", "ChatScreen · User/Voice/Assistant Bubbles", bool(chat_tools.get("chat_message_export"))),
+    ])
+
+    rows = []
+    for item_id, title, target, applied in specs:
+        rows.append(
+            f'        HermesNextPatchItem(id: {json.dumps(item_id)}, '
+            f'title: {json.dumps(title, ensure_ascii=False)}, '
+            f'target: {json.dumps(target, ensure_ascii=False)}, '
+            f'applied: {"true" if applied else "false"}),'
+        )
+
+    swift = (
+        "import Foundation\n\n"
+        "struct HermesNextPatchItem: Identifiable, Sendable {\n"
+        "    let id: String\n"
+        "    let title: String\n"
+        "    let target: String\n"
+        "    let applied: Bool\n"
+        "}\n\n"
+        "enum HermesNextBuildManifest {\n"
+        f"    static let version = {json.dumps(version)}\n"
+        f"    static let build = {json.dumps(build)}\n"
+        f"    static let upstreamCommit = {json.dumps(upstream)}\n"
+        "    static let items: [HermesNextPatchItem] = [\n"
+        + "\n".join(rows) + "\n"
+        "    ]\n"
+        "    static var appliedCount: Int { items.filter(\\.applied).count }\n"
+        "    static var totalCount: Int { items.count }\n"
+        "    static var allApplied: Bool { appliedCount == totalCount }\n"
+        "    static func isApplied(_ id: String) -> Bool {\n"
+        "        items.first(where: { $0.id == id })?.applied ?? false\n"
+        "    }\n"
+        "}\n"
+    )
+    dest = root / "App/HermesNext/HermesNextBuildManifest.swift"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(swift)
+    return str(dest.relative_to(root))

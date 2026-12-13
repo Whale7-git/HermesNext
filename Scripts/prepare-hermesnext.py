@@ -7,6 +7,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 
@@ -75,5 +76,9 @@ if chat_tools_test.is_file():
     subprocess.run([sys.executable, str(chat_tools_test)], check=True)
 if chat_tools_apply.is_file():
     subprocess.run([sys.executable, str(chat_tools_apply), "--report", str(root / ".hermesnext-chat-tools-report.json")], check=True)
+
+swift_logic_test = root / "Scripts/test-hermesnext-swift-logic.swift"
+if swift_logic_test.is_file() and shutil.which("swift"):
+    subprocess.run(["swift", str(swift_logic_test)], check=True)
 
 print("HermesNext build", build, "prepared; upstream source remains unchanged in Git.")

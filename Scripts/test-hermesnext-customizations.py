@@ -332,7 +332,7 @@ class CustomizationsTests(unittest.TestCase):
         self.assertIn(f"`{release['version']} (Build {release['build']})`", readme)
         self.assertIn(f"vburojevic/hermes@{release['upstream_sha']}", readme)
 
-        apply_src = (repo_root / "Scripts/apply-hermesnext-customizations.py").read_text()
+        apply_src = (repo_root / "Scripts/hermesnext_customizations/manifest.py").read_text()
         manifest_start = apply_src.index("    specs = [", apply_src.index("def write_build_manifest"))
         manifest_body = apply_src[manifest_start:apply_src.index("    rows = []", manifest_start)]
         import re
@@ -343,7 +343,7 @@ class CustomizationsTests(unittest.TestCase):
 
     def test_local_alerts_decoupled_and_needs_you_preseeded(self):
         repo_root = pathlib.Path(__file__).resolve().parents[1]
-        apply_src = (repo_root / "Scripts/apply-hermesnext-customizations.py").read_text()
+        apply_src = (repo_root / "Scripts/hermesnext_customizations/live_activity.py").read_text()
         lla_src = (repo_root / "Customizations/Components/HermesNextLocalLiveActivity.swift").read_text()
         about_src = (repo_root / "Customizations/Components/HermesNextAboutView.swift").read_text()
         self.assertIn("usesLocalBackgroundAlerts", apply_src)
