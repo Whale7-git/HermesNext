@@ -202,5 +202,15 @@
   "https://api.day.app/YourKey or self-hosted URL": "https://api.day.app/你的Key 或自建地址",
   "iOS Keyboard Return-to-Send": "iOS 软键盘回车发送",
   "iOS Settings Language Entry": "系统设置语言入口",
-  "iPhone Compact Card Chat List": "iPhone 紧凑卡片列表"
+  "iPhone Compact Card Chat List": "iPhone 紧凑卡片列表",
+  "Bot Chat Model Switch & Edit Bot Default Model": "Bot 会话模型切换与默认模型配置",
+  "Switch Model…": "切换模型…",
+  "Switch Model": "切换模型",
+  "Default Model": "默认模型",
+  "Reasoning Effort": "思考深度",
+  "Only affects this conversation. Default settings stay in Edit Bot.": "仅对当前对话生效，默认设置保留在“编辑 Bot”中。",
+  "Saved permanently to this Bot's profile configuration.": "将永久保存至该 Bot 的配置中。",
+  "Default model is saved to this Bot's profile. Reasoning effort applies automatically in this Bot's chat.": "默认模型会持久保存到该 Bot 配置；思考深度将在进入该 Bot 对话时自动生效。",
+  "No available models reported by this gateway.": "该网关未返回可用模型。",
+  "Confirmation required for %@": "切换到 %@ 需要确认"
 }
