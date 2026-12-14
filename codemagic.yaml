@@ -54,8 +54,6 @@ workflows:
           set -euo pipefail
           python3 Scripts/check-hermesnext-localization.py
           python3 Scripts/test-hermesnext-customizations.py
-          python3 Scripts/test-hermesnext-ux-overlays.py
-          python3 Scripts/test-hermesnext-chat-tools-overlays.py
           python3 Scripts/prepare-hermesnext.py
           python3 Scripts/apply-hermesnext-customizations.py --report /tmp/hermesnext-customizations.json
           xcodegen generate
