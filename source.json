@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.55",
-          "buildVersion": "55",
-          "date": "2026-12-14T13:06:13Z",
-          "localizedDescription": "HermesNext 1.0.55 / build55. HermesNext 1.0.55 (Build 55) — 修复 Bot /compact 单飞回归（#107）并完成构建期覆盖层架构重构（#105、#106）：#107 恢复 Bot 会话 /compact 走上游 start(text: \"/compact\") 链路（保留入口单飞短路，恢复 ensureRuntime() 与压缩冲突拒绝横幅/重试），同时为上下文用量面板压缩补齐 ensureRuntime()、4009 单飞提示与 branchBanner 拒绝原因；#105/#106 完成构建期覆盖层脚本模块化拆分与 ConversationModel 策略/存储组件抽离，保持上游源码 0 diff。\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build55)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build55/HermesNext-build55-unsigned.ipa",
-          "size": 33922748,
+          "version": "1.0.56",
+          "buildVersion": "56",
+          "date": "2026-12-14T18:29:08Z",
+          "localizedDescription": "HermesNext 1.0.56 / build56. HermesNext 1.0.56 (Build 56) — 修复非 session_authority 连接下「由此分支 / 编辑并重发」调用 session.branch 多传 omit_messages 触发 4000 报错（#109）：在构建期 UX 覆盖层中移除旧版 session.branch 回退请求里服务端未开放的 omit_messages 字段，兼容 Hermes Agent v0.23.6 非 authority 后端路径，同时保持上游源码 0 diff。\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build56)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build56/HermesNext-build56-unsigned.ipa",
+          "size": 31770264,
           "minOSVersion": "26.0",
-          "sha256": "bd50720152fef910cea33e7430d51909dbcf0942fc3b88c7a8f05c50d8e37bf7"
+          "sha256": "3de5846fc63fa0b0ef177ee4a52ce9c6a1f87434ac8165e1ffdd9e58bb444fc8"
         }
       ]
     }
