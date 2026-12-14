@@ -16,6 +16,7 @@ from hermesnext_customizations.ux_composer_attachments import apply_composer_att
 from hermesnext_customizations.ux_misc import (
     apply_apps_and_tools_cancel_fix,
     apply_relative_time_localization,
+    apply_session_branch_omit_messages_fix,
 )
 from hermesnext_customizations.ux_queue_persistence import (
     apply_edit_queued_draft_restore,
@@ -84,6 +85,7 @@ def apply(root):
     result = {
         "apps_and_tools_cancel_fix": apply_apps_and_tools_cancel_fix(root),
         "relative_time_localization": apply_relative_time_localization(root),
+        "session_branch_omit_messages_fix": apply_session_branch_omit_messages_fix(root),
         "composer_attachment_send_race": apply_composer_attachment_send_race(root),
         "edit_queued_draft_restore": apply_edit_queued_draft_restore(root),
         "gateway_scoped_queue_key": apply_gateway_scoped_queue_key(root),

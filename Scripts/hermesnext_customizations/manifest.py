@@ -85,6 +85,7 @@ def write_build_manifest(root, result):
         ("chinese_voice_barge_in", "Chinese Voice Barge-In & Stop Phrases", "HermesKit/Voice/TalkEars.swift", bool(voice.get("chinese_voice_barge_in"))),
         ("apps_and_tools_cancel_fix", "Apps & Tools Refresh Cancellation Fix", "App/Model/AppsAndToolsModel.swift", bool(ux.get("apps_and_tools_cancel_fix"))),
         ("relative_time_localization", "Relative Time Units Localization", "App/Support/Formatting.swift", bool(ux.get("relative_time_localization"))),
+        ("session_branch_omit_messages_fix", "Legacy session.branch Parameter Compatibility", "App/Model/ConversationModel.swift", bool(ux.get("session_branch_omit_messages_fix"))),
         ("composer_attachment_send_race", "Composer Attachment Load & Send Sync", "ConversationModel · ComposerView", bool(ux.get("composer_attachment_send_race"))),
         ("edit_queued_draft_restore", "Edit Queued Draft Attachment & Skill Restore", "App/Model/ConversationModel.swift", bool(ux.get("edit_queued_draft_restore"))),
         ("gateway_scoped_queue_key", "Gateway-Scoped Queue & Outbox Isolation", "ConversationModel · BotWorkspace", bool(ux.get("gateway_scoped_queue_key"))),

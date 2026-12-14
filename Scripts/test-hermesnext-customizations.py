@@ -233,7 +233,7 @@ class CustomizationsTests(unittest.TestCase):
             }))
             (root / ".hermesnext-ux-report.json").write_text(json.dumps({
                 "apps_and_tools_cancel_fix": True,
-                "relative_time_localization": True,
+                "relative_time_localization": True, "session_branch_omit_messages_fix": True,
                 "composer_attachment_send_race": True,
                 "edit_queued_draft_restore": True,
                 "gateway_scoped_queue_key": True,
@@ -253,6 +253,7 @@ class CustomizationsTests(unittest.TestCase):
             self.assertIn('id: "chinese_voice_barge_in", title: "Chinese Voice Barge-In & Stop Phrases", target: "HermesKit/Voice/TalkEars.swift", applied: true', manifest_text)
             self.assertIn('id: "apps_and_tools_cancel_fix", title: "Apps & Tools Refresh Cancellation Fix", target: "App/Model/AppsAndToolsModel.swift", applied: true', manifest_text)
             self.assertIn('id: "relative_time_localization", title: "Relative Time Units Localization", target: "App/Support/Formatting.swift", applied: true', manifest_text)
+            self.assertIn('id: "session_branch_omit_messages_fix", title: "Legacy session.branch Parameter Compatibility", target: "App/Model/ConversationModel.swift", applied: true', manifest_text)
             self.assertIn('id: "composer_attachment_send_race", title: "Composer Attachment Load & Send Sync", target: "ConversationModel · ComposerView", applied: true', manifest_text)
             self.assertIn('id: "edit_queued_draft_restore", title: "Edit Queued Draft Attachment & Skill Restore", target: "App/Model/ConversationModel.swift", applied: true', manifest_text)
             self.assertIn('id: "gateway_scoped_queue_key", title: "Gateway-Scoped Queue & Outbox Isolation", target: "ConversationModel · BotWorkspace", applied: true', manifest_text)
@@ -347,7 +348,7 @@ class CustomizationsTests(unittest.TestCase):
         import re
         patch_ids = re.findall(r'\("([a-z0-9_]+)",\s*"', manifest_body)
         readme_ids = re.findall(r"^\|\s*`([a-z0-9_]+)`\s*\|", readme, re.MULTILINE)
-        self.assertEqual(len(patch_ids), 42)
+        self.assertEqual(len(patch_ids), 43)
         self.assertEqual(set(patch_ids), set(readme_ids), "Build manifest and Customizations/README.md must match bidirectionally")
         patch_titles = re.findall(r'\("[a-z0-9_]+",\s*"([^"]+)"', manifest_body)
         zh_next = json.loads((repo_root / "Customizations/Localization/zh-Hans-hermesnext.json").read_text(encoding="utf-8"))
