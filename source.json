@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.54",
-          "buildVersion": "54",
-          "date": "2026-12-13T18:17:50Z",
-          "localizedDescription": "HermesNext 1.0.54 / build54. HermesNext 1.0.54 (Build 54) — 统一修复 Bot 图片归属、压缩单飞、后台定位保活与网关转发队列：#97 修复 SentImageStore Swift 6 并发编译并在落盘后再清理内存缓存，纯图片按回执 rowID 精准绑定且再次发送护栏生效；#98 修复压缩失败回调 Swift 6 any Error 签名并补齐普通会话压缩单飞标志；#99 Bot 会话在后台定位保活期间不再 15 秒主动 pause WebSocket，保活结束后再优雅断开，恢复本地灵动岛与后台通知；#101 独立按 admission_id 追踪网关转发队列，重连不再误判「已清除、未发送」或重复提交；同步强化 Codemagic 构建前测试校验。\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build54)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build54/HermesNext-build54-unsigned.ipa",
-          "size": 33481607,
+          "version": "1.0.55",
+          "buildVersion": "55",
+          "date": "2026-12-14T13:06:13Z",
+          "localizedDescription": "HermesNext 1.0.55 / build55. HermesNext 1.0.55 (Build 55) — 修复 Bot /compact 单飞回归（#107）并完成构建期覆盖层架构重构（#105、#106）：#107 恢复 Bot 会话 /compact 走上游 start(text: \"/compact\") 链路（保留入口单飞短路，恢复 ensureRuntime() 与压缩冲突拒绝横幅/重试），同时为上下文用量面板压缩补齐 ensureRuntime()、4009 单飞提示与 branchBanner 拒绝原因；#105/#106 完成构建期覆盖层脚本模块化拆分与 ConversationModel 策略/存储组件抽离，保持上游源码 0 diff。\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build55)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build55/HermesNext-build55-unsigned.ipa",
+          "size": 33922748,
           "minOSVersion": "26.0",
-          "sha256": "3619667f00143bca0334fe0db807f408913f27d3a55f69a545505dfffd245bd4"
+          "sha256": "bd50720152fef910cea33e7430d51909dbcf0942fc3b88c7a8f05c50d8e37bf7"
         }
       ]
     }
