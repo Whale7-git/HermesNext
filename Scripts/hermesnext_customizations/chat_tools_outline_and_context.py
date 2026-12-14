@@ -67,8 +67,7 @@ def apply_chat_context_usage(root: pathlib.Path) -> tuple[bool, dict[pathlib.Pat
     }
 
     func hermesNextCompactSafely() {
-        guard hermesNextCanCompactSafely, let gateway = gatewayRoster,
-              let runtime = runtimeSessionID ?? sessionID else { return }
+        guard hermesNextCanCompactSafely, let gateway = gatewayRoster else { return }
         let bot = isBotChat
         guard !bot || roster != nil else { return }
 
@@ -87,11 +86,14 @@ def apply_chat_context_usage(root: pathlib.Path) -> tuple[bool, dict[pathlib.Pat
                 return
             }
             do {
+                let runtime = try await self.ensureRuntime()
                 try await self.compactBotChat(runtime: runtime, wasReset: false, surfaceRefusal: false)
                 self.finishCommand(entry, output: String(localized: "Compacted the conversation."), warning: nil)
             } catch {
                 if let socket = error as? GatewaySocket.Failure, HermesNextCompactionPolicy.isUncertain(socket) {
                     self.finishCommand(entry, output: nil, warning: HermesNextCompactionPolicy.panelUncertainWarning())
+                } else if let refusal = error as? SessionMutation.Refusal {
+                    self.updateCommand(entry.id) { $0.outcome = .failed(self.branchBanner(refusal)) }
                 } else {
                     let failure = Problem.command(name: entry.name, error: error, in: self.problemContext(.backend))
                     self.updateCommand(entry.id) { $0.outcome = .failed(failure) }

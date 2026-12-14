@@ -69,24 +69,31 @@ def test_full_apply_and_idempotency() -> None:
         assert "let requestTimeout: Duration = isCompactCommand ? .seconds(300) : .seconds(120)" in cm
         assert "HermesNextCompactionPolicy.gatewayTimeoutWarning()" in cm
         assert "Compaction confirmation timed out." in compaction_comp
-        assert cm.count("guard !hermesNextIsCompacting else {") == 2
+        assert cm.count("guard !hermesNextIsCompacting else {") == 3
         manual = cm.split("func hermesNextCompactSafely()", 1)[1].split("private func executeOnGateway", 1)[0]
         assert "defer {" in manual and "usage.compactionEnded(scope, for: self)" in manual
         assert "try? await self.compactBotChat" not in manual
+        assert "let runtime = try await self.ensureRuntime()" in manual
+        assert "self.branchBanner(refusal)" in manual
         assert "surfaceRefusal: false" in manual and "HermesNextCompactionPolicy.panelUncertainWarning()" in manual
         assert "Compaction could not be confirmed." in compaction_comp
 
-        # #98: one Bot compaction at a time, and no retry of one whose result isn't known.
+        # #98 & #107: one Bot compaction at a time, no retry of uncertain compactions, and `/compact`
+        # preserves upstream `start(text: "/compact")` (`ensureRuntime()` + refusal banner).
         assert "struct HermesNextCompactBusy: Error, Sendable {}" in compaction_comp
         # `compactBotChat` owns the flag for Bot chats; normal chats still guard `executeOnGateway`.
         assert manual.count("hermesNextIsCompacting = true") == 1
         assert "error is HermesNextCompactBusy" in manual
+        assert "HermesNextCompactionPolicy.refusal4009Message()" in manual
         assert "hermesNextCompactUnavailableReason" in manual
         assert "if hermesNextIsCompacting { throw HermesNextCompactBusy() }" in cm
         assert "defer { hermesNextIsCompacting = false }" in cm
         assert 'case "compress" where isBotChat:' in cm
         assert 'case "compress", "compact" where isBotChat:' not in cm
-        assert "hermesNextCompactSafely()\n            return\n" in cm
+        compress_case = cm.split('case "compress" where isBotChat:', 1)[1].split('case "retry":', 1)[0]
+        assert "guard !hermesNextIsCompacting else {" in compress_case
+        assert 'start(text: "/compact", images: [], files: [])' in compress_case
+        assert "hermesNextCompactSafely()" not in compress_case
         assert "func hermesNextReportCompactFailure(_ error: any Error) async {" in cm
         assert "HermesNextCompactionPolicy.failureReceipt(for: error)" in cm
         assert "guard bot else {\n                self.hermesNextIsCompacting = true" in cm
