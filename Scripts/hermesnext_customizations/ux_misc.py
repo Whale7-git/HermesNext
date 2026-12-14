@@ -1,0 +1,120 @@
+"""Miscellaneous HermesNext UX overlays (Apps & Tools cancel fix, relative time localization)."""
+from .ux_common import _apply_atomic_patches
+
+
+def apply_apps_and_tools_cancel_fix(root):
+    """Ignore CancellationError in AppsAndToolsModel refresh/load paths so pull-to-refresh or quick dismiss never flashes a false error."""
+    target = root / "App/Model/AppsAndToolsModel.swift"
+    patches = [
+        (
+            "            appsError = nil\n"
+            "        } catch {\n"
+            "            if ConnectorErrorReason(error: error) == .needsNousAuth {",
+            "            appsError = nil\n"
+            "        } catch is CancellationError {\n"
+            "            return\n"
+            "        } catch {\n"
+            "            if ConnectorErrorReason(error: error) == .needsNousAuth {",
+        ),
+        (
+            "            } else {\n"
+            "                appsBlock = .signIn\n"
+            "            }\n"
+            "        } catch {\n"
+            "            appsBlock = .signIn\n"
+            "            appsError = .appsUnread(error, gateway: gatewayName)\n"
+            "        }",
+            "            } else {\n"
+            "                appsBlock = .signIn\n"
+            "            }\n"
+            "        } catch is CancellationError {\n"
+            "            return\n"
+            "        } catch {\n"
+            "            appsBlock = .signIn\n"
+            "            appsError = .appsUnread(error, gateway: gatewayName)\n"
+            "        }",
+        ),
+        (
+            "                presetsError = nil\n"
+            "            } catch {\n"
+            '                presetsError = .pluginList(error, what: String(localized: "the suggested MCP servers"), gateway: gatewayName, stale: !presets.isEmpty)\n'
+            "            }\n"
+            "        } catch {\n"
+            '            serversError = .pluginList(error, what: String(localized: "MCP servers"), gateway: gatewayName, stale: !gatewayServers.isEmpty)\n'
+            "        }",
+            "                presetsError = nil\n"
+            "            } catch is CancellationError {\n"
+            "                return\n"
+            "            } catch {\n"
+            '                presetsError = .pluginList(error, what: String(localized: "the suggested MCP servers"), gateway: gatewayName, stale: !presets.isEmpty)\n'
+            "            }\n"
+            "        } catch is CancellationError {\n"
+            "            return\n"
+            "        } catch {\n"
+            '            serversError = .pluginList(error, what: String(localized: "MCP servers"), gateway: gatewayName, stale: !gatewayServers.isEmpty)\n'
+            "        }",
+        ),
+        (
+            "                catalogPlugins = try await client.catalogPlugins()\n"
+            "            } catch {\n"
+            '                pluginsDetailsError = .pluginList(error, what: String(localized: "the plugin catalog"), gateway: gatewayName, stale: true)\n'
+            "            }",
+            "                catalogPlugins = try await client.catalogPlugins()\n"
+            "            } catch is CancellationError {\n"
+            "                return\n"
+            "            } catch {\n"
+            '                pluginsDetailsError = .pluginList(error, what: String(localized: "the plugin catalog"), gateway: gatewayName, stale: true)\n'
+            "            }",
+        ),
+        (
+            "                skills = try await client.skillNames()\n"
+            "            } catch {\n"
+            "                // Each plugin keeps the tools and skills it listed last.",
+            "                skills = try await client.skillNames()\n"
+            "            } catch is CancellationError {\n"
+            "                return\n"
+            "            } catch {\n"
+            "                // Each plugin keeps the tools and skills it listed last.",
+        ),
+        (
+            "            pluginAdds = adds\n"
+            "        } catch {\n"
+            '            pluginsError = .pluginList(error, what: String(localized: "plugins"), gateway: gatewayName, stale: !gatewayPlugins.isEmpty)\n'
+            "        }",
+            "            pluginAdds = adds\n"
+            "        } catch is CancellationError {\n"
+            "            return\n"
+            "        } catch {\n"
+            '            pluginsError = .pluginList(error, what: String(localized: "plugins"), gateway: gatewayName, stale: !gatewayPlugins.isEmpty)\n'
+            "        }",
+        ),
+        (
+            "            gatewayToolsets = try await client.toolsets()\n"
+            "            toolsetsError = nil\n"
+            "        } catch {\n"
+            '            toolsetsError = .pluginList(error, what: String(localized: "toolsets"), gateway: gatewayName, stale: !gatewayToolsets.isEmpty)\n'
+            "        }",
+            "            gatewayToolsets = try await client.toolsets()\n"
+            "            toolsetsError = nil\n"
+            "        } catch is CancellationError {\n"
+            "            return\n"
+            "        } catch {\n"
+            '            toolsetsError = .pluginList(error, what: String(localized: "toolsets"), gateway: gatewayName, stale: !gatewayToolsets.isEmpty)\n'
+            "        }",
+        ),
+    ]
+    return _apply_atomic_patches([(target, patches)], "apps and tools cancel fix")
+
+
+def apply_relative_time_localization(root):
+    """Localize shortRelative minute/hour suffixes so zh-Hans lists do not mix Chinese and English."""
+    target = root / "App/Support/Formatting.swift"
+    patches = [
+        (
+            '        if interval < 3600 { return "\\(Int(interval / 60))m" }\n'
+            '        if Calendar.current.isDateInToday(date) { return "\\(Int(interval / 3600))h" }',
+            '        if interval < 3600 { return String(localized: "\\(Int(interval / 60))m") }\n'
+            '        if Calendar.current.isDateInToday(date) { return String(localized: "\\(Int(interval / 3600))h") }',
+        ),
+    ]
+    return _apply_atomic_patches([(target, patches)], "relative time localization")
