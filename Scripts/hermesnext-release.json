@@ -1,7 +1,7 @@
 {
-  "version": "1.0.55",
-  "build": "55",
+  "version": "1.0.56",
+  "build": "56",
   "upstream_sha": "555a389",
-  "notes": "HermesNext 1.0.55 (Build 55) — 修复 Bot /compact 单飞回归（#107）并完成构建期覆盖层架构重构（#105、#106）：#107 恢复 Bot 会话 /compact 走上游 start(text: \"/compact\") 链路（保留入口单飞短路，恢复 ensureRuntime() 与压缩冲突拒绝横幅/重试），同时为上下文用量面板压缩补齐 ensureRuntime()、4009 单飞提示与 branchBanner 拒绝原因；#105/#106 完成构建期覆盖层脚本模块化拆分与 ConversationModel 策略/存储组件抽离，保持上游源码 0 diff。",
-  "release_notes": "HermesNext 1.0.55 (Build 55) — 修复 Bot /compact 单飞回归（#107）并完成构建期覆盖层架构重构（#105、#106）：#107 恢复 Bot 会话 /compact 走上游 start(text: \"/compact\") 链路（保留入口单飞短路，恢复 ensureRuntime() 与压缩冲突拒绝横幅/重试），同时为上下文用量面板压缩补齐 ensureRuntime()、4009 单飞提示与 branchBanner 拒绝原因；#105/#106 完成构建期覆盖层脚本模块化拆分与 ConversationModel 策略/存储组件抽离，保持上游源码 0 diff。"
+  "notes": "HermesNext 1.0.56 (Build 56) — 修复非 session_authority 连接下「由此分支 / 编辑并重发」调用 session.branch 多传 omit_messages 触发 4000 报错（#109）：在构建期 UX 覆盖层中移除旧版 session.branch 回退请求里服务端未开放的 omit_messages 字段，兼容 Hermes Agent v0.23.6 非 authority 后端路径，同时保持上游源码 0 diff。",
+  "release_notes": "HermesNext 1.0.56 (Build 56) — 修复非 session_authority 连接下「由此分支 / 编辑并重发」调用 session.branch 多传 omit_messages 触发 4000 报错（#109）：在构建期 UX 覆盖层中移除旧版 session.branch 回退请求里服务端未开放的 omit_messages 字段，兼容 Hermes Agent v0.23.6 非 authority 后端路径，同时保持上游源码 0 diff。"
 }

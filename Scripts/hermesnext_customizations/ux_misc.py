@@ -1,4 +1,4 @@
-"""Miscellaneous HermesNext UX overlays (Apps & Tools cancel fix, relative time localization)."""
+"""Miscellaneous HermesNext UX overlays (Apps & Tools cancel fix, relative time localization, session.branch compat)."""
 from .ux_common import _apply_atomic_patches
 
 
@@ -118,3 +118,28 @@ def apply_relative_time_localization(root):
         ),
     ]
     return _apply_atomic_patches([(target, patches)], "relative time localization")
+
+
+def apply_session_branch_omit_messages_fix(root):
+    """#109: drop unsupported omit_messages from legacy session.branch fallback on non-session_authority backends."""
+    target = root / "App/Model/ConversationModel.swift"
+    expected = (
+        '                    let result = try await roster.request("session.branch", [\n'
+        '                        "session_id": .string(runtime),\n'
+        '                        "count": .number(Double(count)),\n'
+        '                        "idempotency_key": .string(UUID().uuidString),\n'
+        '                        "omit_messages": .bool(true),\n'
+        '                    ])'
+    )
+    replacement = (
+        '                    let result = try await roster.request("session.branch", [\n'
+        '                        "session_id": .string(runtime),\n'
+        '                        "count": .number(Double(count)),\n'
+        '                        "idempotency_key": .string(UUID().uuidString),\n'
+        '                    ])'
+    )
+    if target.is_file():
+        current = target.read_text()
+        if current.count(replacement) == 1 and expected not in current:
+            return True
+    return _apply_atomic_patches([(target, [(expected, replacement)])], "session branch omit_messages fix")

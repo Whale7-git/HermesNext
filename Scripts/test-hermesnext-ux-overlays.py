@@ -2,6 +2,8 @@
 """Unit tests for HermesNext build-time UX overlays."""
 import importlib.util
 import pathlib
+import contextlib
+import io
 import tempfile
 import unittest
 
@@ -47,6 +49,38 @@ class UXOverlayTests(unittest.TestCase):
             target.write_text("enum Formatting {}\n")
             self.assertFalse(MOD.apply_relative_time_localization(root))
             self.assertEqual(target.read_text(), "enum Formatting {}\n")
+
+    def test_session_branch_omit_messages_fix_idempotent_and_atomic_rollback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            _copy_files(root, ["App/Model/ConversationModel.swift"])
+            target = root / "App/Model/ConversationModel.swift"
+
+            # Positive injection
+            self.assertTrue(MOD.apply_session_branch_omit_messages_fix(root))
+            patched = target.read_text()
+            branch_call = patched.split('roster.request("session.branch", [', 1)[1].split("])", 1)[0]
+            self.assertNotIn("omit_messages", branch_call)
+            self.assertIn('"session_id": .string(runtime)', branch_call)
+            self.assertIn('"count": .number(Double(count))', branch_call)
+            self.assertIn('"idempotency_key": .string(UUID().uuidString)', branch_call)
+            # Other omit_messages uses (e.g. session.resume) stay untouched
+            self.assertIn('"omit_messages": .bool(true)', patched)
+
+            # Idempotent on second run
+            stderr_buf = io.StringIO()
+            with contextlib.redirect_stderr(stderr_buf):
+                self.assertTrue(MOD.apply_session_branch_omit_messages_fix(root))
+            self.assertEqual(target.read_text(), patched)
+            self.assertEqual(stderr_buf.getvalue(), "")
+
+            # Atomic rollback + warning on anchor mismatch
+            target.write_text("final class ConversationModel {}\n")
+            stderr_buf = io.StringIO()
+            with contextlib.redirect_stderr(stderr_buf):
+                self.assertFalse(MOD.apply_session_branch_omit_messages_fix(root))
+            self.assertEqual(target.read_text(), "final class ConversationModel {}\n")
+            self.assertIn("::warning::HermesNext UX overlay:", stderr_buf.getvalue())
 
     def test_composer_attachment_send_race_and_atomic_rollback(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -268,10 +302,13 @@ class UXOverlayTests(unittest.TestCase):
                 "Customizations/Components/HermesNextComposerQueueHelpers.swift",
             ])
             result = MOD.apply(root)
-            self.assertEqual(len(result), 10)
+            self.assertEqual(len(result), 11)
+            self.assertTrue(result["session_branch_omit_messages_fix"])
             self.assertTrue(all(result.values()), f"Expected all UX overlays to pass: {result}")
             conv = (root / "App/Model/ConversationModel.swift").read_text()
             self.assertIn("cancelDeferredSend()", conv)
+            branch_call = conv.split('roster.request("session.branch", [', 1)[1].split("])", 1)[0]
+            self.assertNotIn("omit_messages", branch_call)
             self.assertIn("let draftSnapshot = draft", conv)
             self.assertIn("HermesNextQueueStorage.loadAndMigrate(", conv)
             queue_helpers = (root / "App/HermesNext/HermesNextComposerQueueHelpers.swift").read_text()
