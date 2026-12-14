@@ -22,12 +22,11 @@ def apply_bot_compact_single_flight(root: pathlib.Path) -> tuple[bool, dict[path
     updated, ok = _replace_once(
         updated,
         "    func hermesNextCompactSafely() {\n"
-        "        guard hermesNextCanCompactSafely, let gateway = gatewayRoster,\n"
-        "              let runtime = runtimeSessionID ?? sessionID else { return }\n",
+        "        guard hermesNextCanCompactSafely, let gateway = gatewayRoster else { return }\n",
         "    func hermesNextCompactSafely() {\n"
-        "        guard let gateway = gatewayRoster, let runtime = runtimeSessionID ?? sessionID else { return }\n"
+        "        guard let gateway = gatewayRoster else { return }\n"
         "        guard hermesNextCanCompactSafely else {\n"
-        "            // Why it can't right now, in the chat: `/compact` comes here too (#98).\n"
+        "            // Explain why the panel cannot compact right now (#98).\n"
         "            if let reason = hermesNextCompactUnavailableReason {\n"
         "                addReceipt(reason, symbol: \"info.circle\")\n"
         "            }\n"
@@ -85,6 +84,10 @@ def apply_bot_compact_single_flight(root: pathlib.Path) -> tuple[bool, dict[path
         "                    self.finishCommand(entry, output: nil, warning: String(localized: \"Compacting context…\"))\n"
         "                    return\n"
         "                }\n"
+        "                if (error as? GatewayRPCError)?.code == 4009 {\n"
+        "                    self.finishCommand(entry, output: nil, warning: HermesNextCompactionPolicy.refusal4009Message())\n"
+        "                    return\n"
+        "                }\n"
         "                if let socket = error as? GatewaySocket.Failure, HermesNextCompactionPolicy.isUncertain(socket) {\n"
         "                    self.finishCommand(entry, output: nil, warning: HermesNextCompactionPolicy.panelUncertainWarning())\n",
     )
@@ -92,17 +95,20 @@ def apply_bot_compact_single_flight(root: pathlib.Path) -> tuple[bool, dict[path
         _warn("bot_compact_single_flight", "safe compact refusal anchor changed")
         return False, {}
 
-    # A Bot's `/compact` and `/compress` are the same guarded compaction as the panel's, never a
-    # second `slash.exec` beside it; `/new` keeps its "compacted instead" note through the send.
+    # A Bot's `/compact` and `/compress` keep upstream `start(text: "/compact")` so `ensureRuntime()`
+    # and refusal banners (`showBanner(.compactFailed(cause: branchBanner(error)))`) stay intact (#107),
+    # while short-circuiting immediately at entry if a compaction is already in flight (#98).
     updated, ok = _replace_once(
         updated,
         "        case \"compress\" where isBotChat:\n"
         "            start(text: \"/compact\", images: [], files: [])\n"
         "            return\n",
         "        case \"compress\" where isBotChat:\n"
-        "            // One way in (#98): the same guarded path as the usage panel, so a `/compact`\n"
-        "            // typed while a `/new` compacts says so instead of compacting a second time.\n"
-        "            hermesNextCompactSafely()\n"
+        "            guard !hermesNextIsCompacting else {\n"
+        "                addReceipt(String(localized: \"Compacting context…\"), symbol: \"info.circle\")\n"
+        "                return\n"
+        "            }\n"
+        "            start(text: \"/compact\", images: [], files: [])\n"
         "            return\n",
     )
     if not ok:
