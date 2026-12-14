@@ -49,44 +49,21 @@ def apply_chat_context_usage(root: pathlib.Path) -> tuple[bool, dict[pathlib.Pat
     injection = r"""    private(set) var hermesNextIsCompacting = false
 
     var hermesNextCanCompactSafely: Bool {
-        !hermesNextIsCompacting
-            && !isWorking
-            && !isBotTurnOpen
-            && !queuePaused
-            && followUps.isEmpty
-            && recoveryTask == nil
-            && pendingUser == nil
-            && (runtimeSessionID ?? sessionID) != nil
-            && (gatewayRoster?.state.isOnline == true)
+        HermesNextCompactionPolicy.canCompactSafely(
+            isCompacting: hermesNextIsCompacting, isWorking: isWorking, isBotTurnOpen: isBotTurnOpen,
+            queuePaused: queuePaused, hasFollowUps: !followUps.isEmpty, isRecovering: recoveryTask != nil,
+            hasPendingUser: pendingUser != nil, hasSession: (runtimeSessionID ?? sessionID) != nil,
+            isGatewayOnline: gatewayRoster?.state.isOnline == true
+        )
     }
 
     var hermesNextCompactUnavailableReason: String? {
-        if hermesNextIsCompacting {
-            return String(localized: "Compacting context…")
-        }
-        if isWorking || isBotTurnOpen || pendingUser != nil {
-            return String(localized: "Wait for the current turn to finish before compacting.")
-        }
-        if queuePaused || !followUps.isEmpty {
-            return String(localized: "Clear or finish queued messages before compacting.")
-        }
-        if recoveryTask != nil {
-            return String(localized: "Wait for session recovery to finish before compacting.")
-        }
-        if (runtimeSessionID ?? sessionID) == nil {
-            return String(localized: "No active session to compact yet.")
-        }
-        if gatewayRoster?.state.isOnline != true {
-            return String(localized: "Gateway connection is not ready.")
-        }
-        return nil
-    }
-
-    private static func hermesNextCompactUncertain(_ failure: GatewaySocket.Failure) -> Bool {
-        switch failure {
-        case .timedOut, .closed, .notConnected: return true
-        default: return false
-        }
+        HermesNextCompactionPolicy.unavailableReason(
+            isCompacting: hermesNextIsCompacting, isWorking: isWorking, isBotTurnOpen: isBotTurnOpen,
+            queuePaused: queuePaused, hasFollowUps: !followUps.isEmpty, isRecovering: recoveryTask != nil,
+            hasPendingUser: pendingUser != nil, hasSession: (runtimeSessionID ?? sessionID) != nil,
+            isGatewayOnline: gatewayRoster?.state.isOnline == true
+        )
     }
 
     func hermesNextCompactSafely() {
@@ -113,8 +90,8 @@ def apply_chat_context_usage(root: pathlib.Path) -> tuple[bool, dict[pathlib.Pat
                 try await self.compactBotChat(runtime: runtime, wasReset: false, surfaceRefusal: false)
                 self.finishCommand(entry, output: String(localized: "Compacted the conversation."), warning: nil)
             } catch {
-                if let socket = error as? GatewaySocket.Failure, Self.hermesNextCompactUncertain(socket) {
-                    self.finishCommand(entry, output: nil, warning: String(localized: "Compaction could not be confirmed. Check Context Usage before retrying."))
+                if let socket = error as? GatewaySocket.Failure, HermesNextCompactionPolicy.isUncertain(socket) {
+                    self.finishCommand(entry, output: nil, warning: HermesNextCompactionPolicy.panelUncertainWarning())
                 } else {
                     let failure = Problem.command(name: entry.name, error: error, in: self.problemContext(.backend))
                     self.updateCommand(entry.id) { $0.outcome = .failed(failure) }
@@ -147,12 +124,8 @@ def apply_chat_context_usage(root: pathlib.Path) -> tuple[bool, dict[pathlib.Pat
             let directive = try await roster.request("command.dispatch", params, timeout: requestTimeout)
             apply(directive: directive, to: entry, commandLine: commandLine)
         } catch {
-            if isCompactCommand, let socketFailure = error as? GatewaySocket.Failure, Self.hermesNextCompactUncertain(socketFailure) {
-                finishCommand(
-                    entry,
-                    output: nil,
-                    warning: String(localized: "Compaction confirmation timed out. Hermes may still be processing in the background — check Context Usage shortly.")
-                )
+            if isCompactCommand, let socketFailure = error as? GatewaySocket.Failure, HermesNextCompactionPolicy.isUncertain(socketFailure) {
+                finishCommand(entry, output: nil, warning: HermesNextCompactionPolicy.gatewayTimeoutWarning())
                 return
             }
             // docs/errors.md §8.6 cmd.failed: Hermes's own words, or the cause in short, never empty.

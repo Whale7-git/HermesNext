@@ -29,6 +29,7 @@ FILES_TO_COPY = [
     "Customizations/Components/HermesNextQuestionsOutline.swift",
     "Customizations/Components/HermesNextMessageExport.swift",
     "Customizations/Components/HermesNextMagpieConsole.swift",
+    "Customizations/Components/HermesNextBotCompaction.swift",
 ]
 
 
@@ -61,18 +62,22 @@ def test_full_apply_and_idempotency() -> None:
         cm = (tmp / "App/Model/ConversationModel.swift").read_text(encoding="utf-8")
         assert "func hermesNextCompactSafely()" in cm
         assert "var hermesNextJumpTarget:" in cm
-        assert "!queuePaused" in cm and "followUps.isEmpty" in cm
+        compaction_comp = (tmp / "App/HermesNext/HermesNextBotCompaction.swift").read_text(encoding="utf-8")
+        assert "HermesNextCompactionPolicy.canCompactSafely(" in cm and "hasFollowUps: !followUps.isEmpty" in cm
+        assert "!queuePaused" in compaction_comp and "!hasFollowUps" in compaction_comp
         assert 'let isCompactCommand = entry.name == "compress" || entry.name == "compact"' in cm
         assert "let requestTimeout: Duration = isCompactCommand ? .seconds(300) : .seconds(120)" in cm
-        assert "Compaction confirmation timed out." in cm
+        assert "HermesNextCompactionPolicy.gatewayTimeoutWarning()" in cm
+        assert "Compaction confirmation timed out." in compaction_comp
         assert cm.count("guard !hermesNextIsCompacting else {") == 2
         manual = cm.split("func hermesNextCompactSafely()", 1)[1].split("private func executeOnGateway", 1)[0]
         assert "defer {" in manual and "usage.compactionEnded(scope, for: self)" in manual
         assert "try? await self.compactBotChat" not in manual
-        assert "surfaceRefusal: false" in manual and "Compaction could not be confirmed." in manual
+        assert "surfaceRefusal: false" in manual and "HermesNextCompactionPolicy.panelUncertainWarning()" in manual
+        assert "Compaction could not be confirmed." in compaction_comp
 
         # #98: one Bot compaction at a time, and no retry of one whose result isn't known.
-        assert "struct HermesNextCompactBusy: Error {}" in cm
+        assert "struct HermesNextCompactBusy: Error, Sendable {}" in compaction_comp
         # `compactBotChat` owns the flag for Bot chats; normal chats still guard `executeOnGateway`.
         assert manual.count("hermesNextIsCompacting = true") == 1
         assert "error is HermesNextCompactBusy" in manual
@@ -83,12 +88,14 @@ def test_full_apply_and_idempotency() -> None:
         assert 'case "compress", "compact" where isBotChat:' not in cm
         assert "hermesNextCompactSafely()\n            return\n" in cm
         assert "func hermesNextReportCompactFailure(_ error: any Error) async {" in cm
+        assert "HermesNextCompactionPolicy.failureReceipt(for: error)" in cm
         assert "guard bot else {\n                self.hermesNextIsCompacting = true" in cm
         assert ("                    } catch {\n"
                 "                        await hermesNextReportCompactFailure(error)\n"
                 "                    }\n") in cm
-        assert cm.count("This Bot is busy with a reply or a compaction") == 2
-        assert "Compaction could not be confirmed yet. Check Context Usage before trying again." in cm
+        assert "HermesNextCompactionPolicy.refusal4009Message()" in cm
+        assert "This Bot is busy with a reply or a compaction" in compaction_comp
+        assert "Compaction could not be confirmed yet. Check Context Usage before trying again." in compaction_comp
         # The compaction never goes back around the send loop.
         compaction = cm.split('if isBotChat, ["/new", "/reset", "/compact", "/compress"].contains(command) {', 1)[1]
         compaction = compaction.split("if !isBotChat {", 1)[0]

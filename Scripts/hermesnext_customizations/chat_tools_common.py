@@ -8,6 +8,7 @@ COMPONENT_FILES = [
     "HermesNextContextUsage.swift",
     "HermesNextQuestionsOutline.swift",
     "HermesNextMessageExport.swift",
+    "HermesNextBotCompaction.swift",
 ]
 SHARED_COMPONENT_FILES = [
     "HermesNextMagpieConsole.swift",
