@@ -18,20 +18,6 @@ def apply_bot_compact_single_flight(root: pathlib.Path) -> tuple[bool, dict[path
         return True, {}
     updated = original
 
-    # One compaction in flight per chat: every entry (`/new`, `/compact`, the usage panel) comes
-    # through `compactBotChat`, so the refusal is raised here rather than by Hermes (4009).
-    updated, ok = _replace_once(
-        updated,
-        "    private(set) var hermesNextIsCompacting = false\n\n    var hermesNextCanCompactSafely: Bool {",
-        "    private(set) var hermesNextIsCompacting = false\n\n"
-        "    /// A compaction asked for while one runs (#98): it isn't sent to Hermes.\n"
-        "    struct HermesNextCompactBusy: Error {}\n\n"
-        "    var hermesNextCanCompactSafely: Bool {",
-    )
-    if not ok:
-        _warn("bot_compact_single_flight", "compacting state anchor changed")
-        return False, {}
-
     # `compactBotChat` owns the flag, so whichever entry starts first blocks the rest.
     updated, ok = _replace_once(
         updated,
@@ -92,15 +78,15 @@ def apply_bot_compact_single_flight(root: pathlib.Path) -> tuple[bool, dict[path
     updated, ok = _replace_once(
         updated,
         "            } catch {\n"
-        "                if let socket = error as? GatewaySocket.Failure, Self.hermesNextCompactUncertain(socket) {\n"
-        "                    self.finishCommand(entry, output: nil, warning: String(localized: \"Compaction could not be confirmed. Check Context Usage before retrying.\"))\n",
+        "                if let socket = error as? GatewaySocket.Failure, HermesNextCompactionPolicy.isUncertain(socket) {\n"
+        "                    self.finishCommand(entry, output: nil, warning: HermesNextCompactionPolicy.panelUncertainWarning())\n",
         "            } catch {\n"
         "                if error is HermesNextCompactBusy {\n"
         "                    self.finishCommand(entry, output: nil, warning: String(localized: \"Compacting context…\"))\n"
         "                    return\n"
         "                }\n"
-        "                if let socket = error as? GatewaySocket.Failure, Self.hermesNextCompactUncertain(socket) {\n"
-        "                    self.finishCommand(entry, output: nil, warning: String(localized: \"Compaction could not be confirmed. Check Context Usage before retrying.\"))\n",
+        "                if let socket = error as? GatewaySocket.Failure, HermesNextCompactionPolicy.isUncertain(socket) {\n"
+        "                    self.finishCommand(entry, output: nil, warning: HermesNextCompactionPolicy.panelUncertainWarning())\n",
     )
     if not ok:
         _warn("bot_compact_single_flight", "safe compact refusal anchor changed")
@@ -171,28 +157,10 @@ def apply_bot_compact_single_flight(root: pathlib.Path) -> tuple[bool, dict[path
         "            }\n"
         "        }\n"
         "    }\n\n"
-        "    /// What a Bot compaction that didn't answer says (#98): a compaction already running, a chat\n"
-        "    /// busy with a reply, or a result that can't be confirmed — never a retry of something that\n"
-        "    /// may have compacted the chat already.\n"
         "    func hermesNextReportCompactFailure(_ error: any Error) async {\n"
-        "        if error is HermesNextCompactBusy {\n"
-        "            addReceipt(String(localized: \"Compacting context…\"), symbol: \"info.circle\")\n"
-        "            return\n"
-        "        }\n"
-        "        hermesNextSettleFailedCompaction()\n"
-        "        if (error as? GatewayRPCError)?.code == 4009 {\n"
-        "            addReceipt(String(localized: \"This Bot is busy with a reply or a compaction. Wait for it to finish, then check Context Usage — nothing was sent again.\"), symbol: \"info.circle\")\n"
-        "            return\n"
-        "        }\n"
-        "        if error is GatewayRPCError {\n"
-        "            addReceipt(String(localized: \"Hermes could not compact this conversation.\"), symbol: \"info.circle\")\n"
-        "            return\n"
-        "        }\n"
-        "        if let socket = error as? GatewaySocket.Failure, Self.hermesNextCompactUncertain(socket) {\n"
-        "            addReceipt(String(localized: \"Compaction could not be confirmed yet. Check Context Usage before trying again.\"), symbol: \"info.circle\")\n"
-        "            return\n"
-        "        }\n"
-        "        addReceipt(String(localized: \"Compaction could not be confirmed yet. Check Context Usage before trying again.\"), symbol: \"info.circle\")\n"
+        "        let outcome = HermesNextCompactionPolicy.failureReceipt(for: error)\n"
+        "        if outcome.shouldSettle { hermesNextSettleFailedCompaction() }\n"
+        "        addReceipt(outcome.message, symbol: \"info.circle\")\n"
         "    }\n\n"
         "    private func executeOnGateway(_ entry: CommandEntry, roster: BotRoster) async {\n"
         "        let commandLine = entry.argument.map { \"\\(entry.name) \\($0)\" } ?? entry.name\n"
@@ -238,7 +206,7 @@ def apply_bot_compact_single_flight(root: pathlib.Path) -> tuple[bool, dict[path
         "                // Hermes holds a chat either for a reply or for a compaction of its own, and its\n"
         "                // 4009 says the first. A retry here would compact a session that may already be\n"
         "                // compacting (#98), so the chat only says which one to wait for.\n"
-        "                addReceipt(String(localized: \"This Bot is busy with a reply or a compaction. Wait for it to finish, then check Context Usage — nothing was sent again.\"), symbol: \"info.circle\")\n"
+        "                addReceipt(HermesNextCompactionPolicy.refusal4009Message(), symbol: \"info.circle\")\n"
         "                return\n"
         "            }\n"
         "            showBanner(.compactFailed(cause: branchBanner(error))) { [weak self] in\n"

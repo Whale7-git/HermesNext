@@ -58,7 +58,8 @@ class UXOverlayTests(unittest.TestCase):
             conv = (root / "App/Model/ConversationModel.swift").read_text()
             comp = (root / "App/Views/Composer/ComposerView.swift").read_text()
             self.assertIn("private(set) var pendingAttachmentLoads = 0", conv)
-            self.assertEqual(conv.count("if pendingAttachmentLoads > 0 {"), 2)
+            self.assertIn("guard pendingAttachmentLoads > 0 else { return false }", conv)
+            self.assertEqual(conv.count("if deferSendWhileAttachmentsLoad("), 2)
             self.assertIn("pendingCount: conversation.pendingAttachmentLoads", comp)
             self.assertGreaterEqual(comp.count("beginAttachmentLoad("), 7)
             self.assertGreaterEqual(comp.count("endAttachmentLoad("), 7)
@@ -97,7 +98,11 @@ class UXOverlayTests(unittest.TestCase):
     def test_gateway_scoped_queue_key_and_persist_queue_paused_compose_cleanly(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            files = ["App/Model/ConversationModel.swift", "App/Model/BotWorkspace.swift"]
+            files = [
+                "App/Model/ConversationModel.swift",
+                "App/Model/BotWorkspace.swift",
+                "Customizations/Components/HermesNextComposerQueueHelpers.swift",
+            ]
             _copy_files(root, files)
 
             self.assertTrue(MOD.apply_gateway_scoped_queue_key(root))
@@ -105,10 +110,13 @@ class UXOverlayTests(unittest.TestCase):
 
             conv = (root / "App/Model/ConversationModel.swift").read_text()
             ws = (root / "App/Model/BotWorkspace.swift").read_text()
+            helper = (root / "App/HermesNext/HermesNextComposerQueueHelpers.swift").read_text()
             self.assertIn("static func scopedQueueKey(gatewayID: UUID?, stableKey: String) -> String", conv)
             self.assertIn("Self.scopedQueueKey(gatewayID: workspace?.id, stableKey: stableKey)", conv)
+            self.assertIn("HermesNextQueueStorage.loadAndMigrate(", conv)
+            self.assertIn("HermesNextQueueStorage.loadPaused(key: key)", conv)
             self.assertIn("ConversationModel.scopedQueueKey(gatewayID: bot.id, stableKey: session.stableID)", ws)
-            self.assertIn("hermesnext.queuePaused.", conv)
+            self.assertIn("hermesnext.queuePaused.", helper)
             self.assertIn("hermesnext.queuePaused.gw-", ws)
 
     def test_queue_store_safe_write_and_atomic_rollback(self):
@@ -257,6 +265,7 @@ class UXOverlayTests(unittest.TestCase):
                 "App/Model/FollowUps.swift",
                 "Customizations/Components/HermesNextImageOwnership.swift",
                 "Customizations/Components/HermesNextForwardedQueue.swift",
+                "Customizations/Components/HermesNextComposerQueueHelpers.swift",
             ])
             result = MOD.apply(root)
             self.assertEqual(len(result), 10)
@@ -264,7 +273,9 @@ class UXOverlayTests(unittest.TestCase):
             conv = (root / "App/Model/ConversationModel.swift").read_text()
             self.assertIn("cancelDeferredSend()", conv)
             self.assertIn("let draftSnapshot = draft", conv)
-            self.assertIn("let legacyQueue = FollowUpQueueStore.load(key: key)", conv)
+            self.assertIn("HermesNextQueueStorage.loadAndMigrate(", conv)
+            queue_helpers = (root / "App/HermesNext/HermesNextComposerQueueHelpers.swift").read_text()
+            self.assertIn("let legacyQueue = FollowUpQueueStore.load(key: stableKey)", queue_helpers)
             migration = conv.split("private func waitingChatCreated", 1)[1].split("private func waitingChatLeft", 1)[0]
             self.assertLess(migration.index("stageWaitingMigration"), migration.index("guard workspace.keepWaiting"))
             self.assertLess(migration.index("guard workspace.keepWaiting"), migration.index("save([], key: before)"))

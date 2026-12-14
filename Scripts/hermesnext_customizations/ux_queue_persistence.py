@@ -1,5 +1,21 @@
 """Queued draft restore, gateway-scoped queue key, queuePaused persistence, and safe queue write overlays."""
-from .ux_common import _apply_atomic_patches
+import shutil
+
+from .ux_common import _apply_atomic_patches, warning
+
+
+QUEUE_HELPER_COMPONENT = "HermesNextComposerQueueHelpers.swift"
+
+
+def _copy_queue_helper_component(root, label):
+    source = root / "Customizations/Components" / QUEUE_HELPER_COMPONENT
+    target = root / "App/HermesNext" / QUEUE_HELPER_COMPONENT
+    if not source.is_file():
+        warning(f"{label}: {QUEUE_HELPER_COMPONENT} missing; keeping upstream")
+        return False
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, target)
+    return True
 
 
 def apply_edit_queued_draft_restore(root):
@@ -69,40 +85,9 @@ def apply_gateway_scoped_queue_key(root):
             "        }",
             "        if let key = session?.stableID {\n"
             '            goal = UserDefaults.standard.string(forKey: "goal.\\(key)")\n'
-            "            let scoped = Self.scopedQueueKey(gatewayID: workspace.id, stableKey: key)\n"
-            "            var loadedQueue = FollowUpQueueStore.load(key: scoped)\n"
-            "            var loadedOutbox = FollowUpQueueStore.loadOutbox(key: scoped)\n"
-            "            if loadedQueue.isEmpty && loadedOutbox.isEmpty {\n"
-            "                let legacyQueue = FollowUpQueueStore.load(key: key)\n"
-            "                let legacyOutbox = FollowUpQueueStore.loadOutbox(key: key)\n"
-            "                if !legacyQueue.isEmpty {\n"
-            "                    let migrated = legacyQueue.map { item -> QueuedFollowUp in\n"
-            "                        var copy = item\n"
-            "                        copy.isHeld = true\n"
-            "                        return copy\n"
-            "                    }\n"
-            "                    FollowUpQueueStore.save(migrated, key: scoped)\n"
-            "                    let verified = FollowUpQueueStore.load(key: scoped)\n"
-            "                    if !verified.isEmpty {\n"
-            "                        loadedQueue = verified\n"
-            "                        FollowUpQueueStore.save([], key: key)\n"
-            "                    } else {\n"
-            "                        loadedQueue = migrated\n"
-            "                    }\n"
-            "                }\n"
-            "                if !legacyOutbox.isEmpty {\n"
-            "                    FollowUpQueueStore.saveOutbox(legacyOutbox, key: scoped)\n"
-            "                    let verifiedOutbox = FollowUpQueueStore.loadOutbox(key: scoped)\n"
-            "                    if !verifiedOutbox.isEmpty {\n"
-            "                        loadedOutbox = verifiedOutbox\n"
-            "                        FollowUpQueueStore.saveOutbox([], key: key)\n"
-            "                    } else {\n"
-            "                        loadedOutbox = legacyOutbox\n"
-            "                    }\n"
-            "                }\n"
-            "            }\n"
-            "            queue = loadedQueue\n"
-            "            keptFromBefore = loadedOutbox\n"
+            "            let loaded = HermesNextQueueStorage.loadAndMigrate(gatewayID: workspace.id, stableKey: key)\n"
+            "            queue = loaded.queue\n"
+            "            keptFromBefore = loaded.outbox\n"
             "        }",
         ),
         (
@@ -207,10 +192,15 @@ def apply_gateway_scoped_queue_key(root):
         ),
     ]
 
-    return _apply_atomic_patches(
+    if not (root / "Customizations/Components" / QUEUE_HELPER_COMPONENT).is_file():
+        warning(f"gateway scoped queue key: {QUEUE_HELPER_COMPONENT} missing; keeping upstream")
+        return False
+    if not _apply_atomic_patches(
         [(conv, conv_patches), (ws, ws_patches)],
         "gateway scoped queue key",
-    )
+    ):
+        return False
+    return _copy_queue_helper_component(root, "gateway scoped queue key")
 
 
 def apply_persist_queue_paused(root):
@@ -233,16 +223,11 @@ def apply_persist_queue_paused(root):
             "    /// Stop was pressed: the queue waits for a Send instead of draining.\n"
             "    private(set) var queuePaused = false",
             "    private static func loadQueuePaused(key: String) -> Bool {\n"
-            '        UserDefaults.standard.bool(forKey: "hermesnext.queuePaused.\\(key)")\n'
+            "        HermesNextQueueStorage.loadPaused(key: key)\n"
             "    }\n"
             "\n"
             "    private static func saveQueuePaused(_ paused: Bool, key: String) {\n"
-            '        let storageKey = "hermesnext.queuePaused.\\(key)"\n'
-            "        if paused {\n"
-            "            UserDefaults.standard.set(true, forKey: storageKey)\n"
-            "        } else {\n"
-            "            UserDefaults.standard.removeObject(forKey: storageKey)\n"
-            "        }\n"
+            "        HermesNextQueueStorage.savePaused(paused, key: key)\n"
             "    }\n"
             "\n"
             "    /// Stop was pressed: the queue waits for a Send instead of draining.\n"
@@ -309,10 +294,15 @@ def apply_persist_queue_paused(root):
         ),
     ]
 
-    return _apply_atomic_patches(
+    if not (root / "Customizations/Components" / QUEUE_HELPER_COMPONENT).is_file():
+        warning(f"persist queue paused: {QUEUE_HELPER_COMPONENT} missing; keeping upstream")
+        return False
+    if not _apply_atomic_patches(
         [(conv, conv_patches), (ws, ws_patches)],
         "persist queue paused",
-    )
+    ):
+        return False
+    return _copy_queue_helper_component(root, "persist queue paused")
 
 
 def apply_queue_store_safe_write(root):
