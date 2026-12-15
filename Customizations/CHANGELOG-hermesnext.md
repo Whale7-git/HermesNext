@@ -6,6 +6,11 @@
 - **本地灵动岛与后台通知**：无需 APNs 即可使用本地灵动岛（含步数/计划进度、单行计时器与 3 km 粗略定位按需保活）及独立后台完成/审批本地通知。
 - **聊天增强与多网关体验**：支持上下文用量详情与安全压缩、我的提问大纲跳转、多选消息导出 Markdown/TXT、Magpie 控制台、Bot 模型切换、多网关队列隔离与桌面快捷方式置顶。
 
+### Build 61 (December 15, 2026)
+
+- **Upstream:** 同步上游至 `vburojevic/hermes@a13a06d`（2 commits）：Sparkle 升级至 2.11.0（Mac），并引入 Inbox 列表按行订阅、输入框打字隔离重绘与 Inspector 懒加载性能优化。
+- **Overlays & Magpie:** 适配 `chat_list_style`（`ChatSessionRows` / `workspace.selected`）与 `bot_model_controls`（`conversation.offersOpenScreen`）上游锚点，优化原生「Magpie 额度」缺 Key 跳设置保存后的自动回跳。
+
 ### Build 60 (December 15, 2026)
 
 - **Magpie:** 聊天 `···` 菜单新增原生「Magpie 额度」视图（仅读取 `/v1/magpie/quotas?kept=1` 缓存，零上游风控请求），按当前会话模型自动匹配 Antigravity（`Gemini` / `Claude & GPT` 分池）等订阅卡片，并支持本机 Keychain 主机绑定只读 Gateway Key 与连接测试（#134）。

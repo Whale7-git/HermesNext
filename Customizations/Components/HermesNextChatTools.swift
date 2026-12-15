@@ -177,7 +177,7 @@ struct HermesNextChatToolsPresenter: ViewModifier {
     @Bindable private var quotaStore = HermesNextMagpieQuotaStore.shared
 
     @State private var pendingJump: (rowID: String, displayID: String, isReply: Bool)?
-    @State private var pendingOpenMagpieAfterSettings = false
+    @State private var pendingOpenMagpieAfterSettings: HermesNextChatSheet?
     @State private var pendingSheetAfterDismiss: HermesNextChatSheet?
 
     private var currentEffectiveModel: String? {
@@ -222,9 +222,9 @@ struct HermesNextChatToolsPresenter: ViewModifier {
                 } else if let next = pendingSheetAfterDismiss {
                     pendingSheetAfterDismiss = nil
                     activeSheet = next
-                } else if pendingOpenMagpieAfterSettings {
-                    pendingOpenMagpieAfterSettings = false
-                    activeSheet = .magpie(tab: nil)
+                } else if let afterSettings = pendingOpenMagpieAfterSettings {
+                    pendingOpenMagpieAfterSettings = nil
+                    activeSheet = afterSettings
                 }
             }) { sheet in
                 switch sheet {
@@ -251,6 +251,7 @@ struct HermesNextChatToolsPresenter: ViewModifier {
                             pendingSheetAfterDismiss = .magpie(tab: .usage)
                         },
                         onOpenSettings: {
+                            pendingOpenMagpieAfterSettings = .magpieQuota
                             pendingSheetAfterDismiss = .magpieSettings
                         }
                     )
@@ -262,7 +263,11 @@ struct HermesNextChatToolsPresenter: ViewModifier {
                 case .magpieSettings:
                     HermesNextMagpieSettingsSheet { openAfterSave in
                         if openAfterSave {
-                            pendingOpenMagpieAfterSettings = true
+                            if pendingOpenMagpieAfterSettings == nil {
+                                pendingOpenMagpieAfterSettings = .magpie(tab: nil)
+                            }
+                        } else {
+                            pendingOpenMagpieAfterSettings = nil
                         }
                     }
                 }

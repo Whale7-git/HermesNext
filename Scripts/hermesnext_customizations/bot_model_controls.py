@@ -351,12 +351,12 @@ def apply_bot_model_controls(root):
                     "        }\n",
                 ),
                 (
-                    "                if conversation.inspector.offersOpenScreen {\n"
+                    "                if conversation.offersOpenScreen {\n"
                     "                    Button(\"Open Screen\", systemImage: InspectorTab.Kind.screen.symbol) {\n"
                     "                        conversation.inspector.open(.screen)\n"
                     "                    }\n"
                     "                }\n",
-                    "                if conversation.inspector.offersOpenScreen {\n"
+                    "                if conversation.offersOpenScreen {\n"
                     "                    Button(\"Open Screen\", systemImage: InspectorTab.Kind.screen.symbol) {\n"
                     "                        conversation.inspector.open(.screen)\n"
                     "                    }\n"
