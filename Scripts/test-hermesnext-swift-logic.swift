@@ -141,7 +141,7 @@ enum HermesNextSwiftLogicTests {
 
         let nowAfterReset = HermesNextPureLogic.parseRFC3339("2026-12-15T11:00:00Z")!
         check(HermesNextPureLogic.isResetTimeStale("2026-12-15T10:48:16Z", now: nowAfterReset), "Past resetsAt must be flagged as stale")
-        let summary = HermesNextPureLogic.compactQuotaMenuSummary(match: geminiMatch, now: HermesNextPureLogic.parseRFC3339("2026-12-15T16:25:27+08:00")!, chinese: true)
+        let summary = HermesNextPureLogic.compactQuotaMenuSummary(match: geminiMatch, now: HermesNextPureLogic.parseRFC3339("2026-12-15T16:25:28+08:00")!, chinese: true)
         check(summary.titleSuffix == "Antigravity (Gemini)", "Menu title suffix should name Antigravity (Gemini)")
         check((summary.subtitle ?? "").contains("5h 68%") && (summary.subtitle ?? "").contains("7d 51%"), "Menu subtitle should summarize 5h and 7d remaining")
         check((summary.subtitle ?? "").contains("6分钟前") && !(summary.subtitle ?? "").contains("6m前"), "Chinese compact age should use natural 6分钟前 without mixed units (#136)")
