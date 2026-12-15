@@ -75,6 +75,8 @@ final class HermesNextMagpieQuotaStore {
 
     private var generation = 0
     private var inFlightTask: Task<Void, Never>?
+    private var cachedKeyOrigin: String?
+    private var cachedHasStoredKey = false
 
     private let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -100,7 +102,25 @@ final class HermesNextMagpieQuotaStore {
 
     func notifyKeyChanged() {
         keyVersion &+= 1
+        cachedKeyOrigin = nil
+        cachedHasStoredKey = false
         clearCache()
+    }
+
+    /// Cached per-origin Keychain presence check so SwiftUI menu redraws never trigger synchronous Keychain IPC (#136).
+    func hasStoredKey(for baseURL: URL?) -> Bool {
+        _ = keyVersion
+        guard let baseURL,
+              let origin = HermesNextPureLogic.magpieOriginKey(for: baseURL) else {
+            return false
+        }
+        if cachedKeyOrigin == origin {
+            return cachedHasStoredKey
+        }
+        let exists = HermesNextMagpieKeyStore.hasStoredKey(for: baseURL)
+        cachedKeyOrigin = origin
+        cachedHasStoredKey = exists
+        return exists
     }
 
     func cards(for baseURL: URL?) -> [HermesNextMagpieQuotaCard] {
@@ -224,6 +244,17 @@ final class HermesNextMagpieQuotaStore {
             return .success(decoded.data)
         } catch is CancellationError {
             return .failure(FetchError(message: ""))
+        } catch let decodingError as DecodingError {
+            let kind: String
+            switch decodingError {
+            case .typeMismatch: kind = "typeMismatch"
+            case .valueNotFound: kind = "valueNotFound"
+            case .keyNotFound: kind = "keyNotFound"
+            case .dataCorrupted: kind = "dataCorrupted"
+            @unknown default: kind = "unknown"
+            }
+            Self.logger.error("Magpie quota decode failed: kind=\(kind, privacy: .public)")
+            return .failure(FetchError(message: String(localized: "Magpie quota response format is incompatible. Check Magpie version or update HermesNext.")))
         } catch {
             let ns = error as NSError
             if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled {
@@ -251,9 +282,7 @@ struct HermesNextMagpieQuotaSheet: View {
     @State private var expandedPeerCardIDs: Set<String> = []
 
     private var hasKey: Bool {
-        guard let base = settings.normalizedBaseURL else { return false }
-        _ = store.keyVersion
-        return HermesNextMagpieKeyStore.hasStoredKey(for: base)
+        store.hasStoredKey(for: settings.normalizedBaseURL)
     }
 
     private var activeCards: [HermesNextMagpieQuotaCard] {

@@ -3,9 +3,55 @@ import Foundation
 /// Pure-Foundation helpers shared between HermesNext UI components and standalone
 /// `swiftc` logic tests (#117, #134), keeping a single source of truth for export sanitization,
 /// context-usage formatting, model-ID matching, and Magpie read-only quota parsing/matching.
+private nonisolated struct HermesNextLossyQuotaCard: Decodable {
+    let card: HermesNextMagpieQuotaCard?
+
+    init(from decoder: Decoder) throws {
+        self.card = try? HermesNextMagpieQuotaCard(from: decoder)
+    }
+}
+
+private nonisolated struct HermesNextLossyQuotaWindow: Decodable {
+    let window: HermesNextMagpieQuotaWindow?
+
+    init(from decoder: Decoder) throws {
+        self.window = try? HermesNextMagpieQuotaWindow(from: decoder)
+    }
+}
+
+private extension KeyedDecodingContainer {
+    nonisolated func decodeFlexibleBalance(forKey key: Key) -> String? {
+        if let str = try? decodeIfPresent(String.self, forKey: key) {
+            return str
+        }
+        if let intVal = try? decodeIfPresent(Int.self, forKey: key) {
+            return String(intVal)
+        }
+        if let dblVal = try? decodeIfPresent(Double.self, forKey: key) {
+            return HermesNextPureLogic.formatBalanceNumber(dblVal)
+        }
+        return nil
+    }
+}
+
 nonisolated struct HermesNextMagpieQuotaResponse: Codable, Sendable, Equatable {
     let object: String?
     let data: [HermesNextMagpieQuotaCard]
+}
+
+extension HermesNextMagpieQuotaResponse {
+    private enum CodingKeys: String, CodingKey {
+        case object, data
+    }
+
+    nonisolated init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.object = try container.decodeIfPresent(String.self, forKey: .object)
+        // Per-card fault tolerance (#136): require `data` to be a valid JSON array,
+        // while safely skipping individual unknown/malformed cards so one provider cannot break the whole list.
+        let rawCards = try container.decode([HermesNextLossyQuotaCard].self, forKey: .data)
+        self.data = rawCards.compactMap(\.card)
+    }
 }
 
 nonisolated struct HermesNextMagpieErrorEnvelope: Codable, Sendable, Equatable {
@@ -37,11 +83,11 @@ nonisolated struct HermesNextMagpieQuotaWindow: Codable, Sendable, Identifiable,
     }
 
     /// True only when this window represents a numeric percentage quota (never for text-only,
-    /// balance-only, unlimited, or error windows).
+    /// wallet/balance, unlimited, or error windows — even when placeholder used/remaining exist, #136).
     var isPercentWindow: Bool {
         if text == true || unlimited == true { return false }
         if let err = error, !err.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
-        if balance != nil && used == nil && remaining == nil { return false }
+        if let bal = balance, !bal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
         return used != nil || remaining != nil
     }
 
@@ -75,6 +121,10 @@ nonisolated struct HermesNextMagpieQuotaWindow: Codable, Sendable, Identifiable,
             return d
         }
         if let b = balance?.trimmingCharacters(in: .whitespacesAndNewlines), !b.isEmpty {
+            if let u = unit?.trimmingCharacters(in: .whitespacesAndNewlines), !u.isEmpty,
+               !b.localizedCaseInsensitiveContains(u) {
+                return "\(b) \(u)"
+            }
             return b
         }
         if unlimited == true {
@@ -85,6 +135,30 @@ nonisolated struct HermesNextMagpieQuotaWindow: Codable, Sendable, Identifiable,
             return String(format: "%.0f / %.0f%@", amount, limit, unitSuffix)
         }
         return nil
+    }
+}
+
+extension HermesNextMagpieQuotaWindow {
+    private enum CodingKeys: String, CodingKey {
+        case name, used, remaining, resetsAt, pool, aside, display, amount, limit, unit, balance, text, unlimited, error
+    }
+
+    nonisolated init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.name = try container.decode(String.self, forKey: .name)
+        self.used = try container.decodeIfPresent(Double.self, forKey: .used)
+        self.remaining = try container.decodeIfPresent(Double.self, forKey: .remaining)
+        self.resetsAt = try container.decodeIfPresent(String.self, forKey: .resetsAt)
+        self.pool = try container.decodeIfPresent(String.self, forKey: .pool)
+        self.aside = try container.decodeIfPresent(Bool.self, forKey: .aside)
+        self.display = try container.decodeIfPresent(String.self, forKey: .display)
+        self.amount = try container.decodeIfPresent(Double.self, forKey: .amount)
+        self.limit = try container.decodeIfPresent(Double.self, forKey: .limit)
+        self.unit = try container.decodeIfPresent(String.self, forKey: .unit)
+        self.balance = container.decodeFlexibleBalance(forKey: .balance)
+        self.text = try container.decodeIfPresent(Bool.self, forKey: .text)
+        self.unlimited = try container.decodeIfPresent(Bool.self, forKey: .unlimited)
+        self.error = try container.decodeIfPresent(String.self, forKey: .error)
     }
 }
 
@@ -156,6 +230,67 @@ nonisolated struct HermesNextMagpieQuotaCard: Codable, Sendable, Identifiable, E
         }
         return nil
     }
+}
+
+extension HermesNextMagpieQuotaCard {
+    private enum CodingKeys: String, CodingKey {
+        case provider, name, kind, plan, user, alias, windows, display, amount, limit, unit, balance
+        case text, unlimited, error, readError, asOf, readAt, readDeferred, readWhenAsked, lastServedAt, last
+    }
+
+    nonisolated init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.provider = try container.decode(String.self, forKey: .provider)
+        self.name = try container.decodeIfPresent(String.self, forKey: .name)
+        self.kind = try container.decodeIfPresent(String.self, forKey: .kind)
+        self.plan = try container.decodeIfPresent(String.self, forKey: .plan)
+        self.user = try container.decodeIfPresent(String.self, forKey: .user)
+        self.alias = try container.decodeIfPresent(String.self, forKey: .alias)
+        if let rawWindows = try container.decodeIfPresent([HermesNextLossyQuotaWindow].self, forKey: .windows) {
+            self.windows = rawWindows.compactMap(\.window)
+        } else {
+            self.windows = nil
+        }
+        self.display = try container.decodeIfPresent(String.self, forKey: .display)
+        self.amount = try container.decodeIfPresent(Double.self, forKey: .amount)
+        self.limit = try container.decodeIfPresent(Double.self, forKey: .limit)
+        self.unit = try container.decodeIfPresent(String.self, forKey: .unit)
+        self.balance = container.decodeFlexibleBalance(forKey: .balance)
+        self.text = try container.decodeIfPresent(Bool.self, forKey: .text)
+        self.unlimited = try container.decodeIfPresent(Bool.self, forKey: .unlimited)
+        self.error = try container.decodeIfPresent(String.self, forKey: .error)
+        self.readError = try container.decodeIfPresent(String.self, forKey: .readError)
+        self.asOf = try container.decodeIfPresent(String.self, forKey: .asOf)
+        self.readAt = try container.decodeIfPresent(String.self, forKey: .readAt)
+        self.readDeferred = try container.decodeIfPresent(Bool.self, forKey: .readDeferred)
+        self.readWhenAsked = try container.decodeIfPresent(Bool.self, forKey: .readWhenAsked)
+        self.lastServedAt = try container.decodeIfPresent(String.self, forKey: .lastServedAt)
+        self.last = try container.decodeIfPresent(Bool.self, forKey: .last)
+    }
+}
+
+nonisolated struct HermesNextMagpieMenuLabels: Sendable, Equatable {
+    let justNow: String
+    let minutesAgoFormat: String
+    let hoursAgoFormat: String
+    let daysAgoFormat: String
+    let staleTag: String
+
+    static let english = HermesNextMagpieMenuLabels(
+        justNow: "just now",
+        minutesAgoFormat: "%dm ago",
+        hoursAgoFormat: "%dh ago",
+        daysAgoFormat: "%dd ago",
+        staleTag: "stale"
+    )
+
+    static let chinese = HermesNextMagpieMenuLabels(
+        justNow: "刚刚",
+        minutesAgoFormat: "%d分钟前",
+        hoursAgoFormat: "%d小时前",
+        daysAgoFormat: "%d天前",
+        staleTag: "已过期"
+    )
 }
 
 nonisolated enum HermesNextMagpieQuotaMatchMode: Sendable, Equatable {
@@ -455,28 +590,46 @@ nonisolated enum HermesNextPureLogic {
         return String(tail.prefix(8))
     }
 
-    /// Compact relative age string for cached read timestamps (`"刚刚"` / `"6m"` / `"2h"` / `"1d"`).
-    static func compactAgeString(from raw: String?, now: Date, chinese: Bool = false) -> String? {
+    /// Formats a numeric wallet balance cleanly (`10.9585` -> `"10.96"`, `12.50` -> `"12.5"`, `100.0` -> `"100"`).
+    static func formatBalanceNumber(_ value: Double) -> String {
+        guard value.isFinite else { return "0" }
+        if value.rounded() == value {
+            return String(format: "%.0f", value)
+        }
+        var formatted = String(format: "%.2f", value)
+        while formatted.contains(".") && (formatted.hasSuffix("0") || formatted.hasSuffix(".")) {
+            formatted.removeLast()
+        }
+        return formatted
+    }
+
+    /// Compact relative age string for cached read timestamps using localized labels (#136).
+    static func compactAgeString(
+        from raw: String?,
+        now: Date,
+        labels: HermesNextMagpieMenuLabels
+    ) -> String? {
         guard let date = parseRFC3339(raw) else { return nil }
         let seconds = Swift.max(0, Int(now.timeIntervalSince(date)))
-        if seconds < 60 { return chinese ? "刚刚" : "now" }
+        if seconds < 60 { return labels.justNow }
         if seconds < 3600 {
-            let mins = seconds / 60
-            return chinese ? "\(mins)m前" : "\(mins)m ago"
+            return String(format: labels.minutesAgoFormat, seconds / 60)
         }
         if seconds < 86_400 {
-            let hours = seconds / 3600
-            return chinese ? "\(hours)h前" : "\(hours)h ago"
+            return String(format: labels.hoursAgoFormat, seconds / 3600)
         }
-        let days = seconds / 86_400
-        return chinese ? "\(days)d前" : "\(days)d ago"
+        return String(format: labels.daysAgoFormat, seconds / 86_400)
+    }
+
+    static func compactAgeString(from raw: String?, now: Date, chinese: Bool = false) -> String? {
+        compactAgeString(from: raw, now: now, labels: chinese ? .chinese : .english)
     }
 
     /// Builds a concise title suffix + subtitle for the `···` menu item.
     static func compactQuotaMenuSummary(
         match: HermesNextMagpieQuotaMatch,
         now: Date,
-        chinese: Bool = false
+        labels: HermesNextMagpieMenuLabels
     ) -> (titleSuffix: String?, subtitle: String?) {
         guard let card = match.primaryCard else {
             return (nil, nil)
@@ -492,13 +645,14 @@ nonisolated enum HermesNextPureLogic {
             return (titleSuffix, String(err.prefix(32)))
         }
 
+        let primarySlice = Array(match.primaryWindows.prefix(2))
         var segments: [String] = []
-        for win in match.primaryWindows.prefix(2) {
+        for win in primarySlice {
             let tag = shortWindowLabel(win.name)
             if let rem = win.remainingPercent {
                 segments.append("\(tag) \(formatPercent(rem))")
             } else if let text = win.nonPercentSummaryText {
-                segments.append("\(tag) \(String(text.prefix(12)))")
+                segments.append("\(tag) \(String(text.prefix(16)))")
             }
         }
         if segments.isEmpty {
@@ -508,10 +662,22 @@ nonisolated enum HermesNextPureLogic {
                 segments.append(String(b.prefix(24)))
             }
         }
-        if let age = compactAgeString(from: card.effectiveReadAt, now: now, chinese: chinese) {
+        let resettable = primarySlice.filter { $0.resetsAt != nil }
+        if !resettable.isEmpty && resettable.allSatisfy({ isResetTimeStale($0.resetsAt, now: now) }) {
+            segments.append(labels.staleTag)
+        }
+        if let age = compactAgeString(from: card.effectiveReadAt, now: now, labels: labels) {
             segments.append(age)
         }
         let subtitle = segments.isEmpty ? nil : segments.joined(separator: " · ")
         return (titleSuffix, subtitle)
+    }
+
+    static func compactQuotaMenuSummary(
+        match: HermesNextMagpieQuotaMatch,
+        now: Date,
+        chinese: Bool = false
+    ) -> (titleSuffix: String?, subtitle: String?) {
+        compactQuotaMenuSummary(match: match, now: now, labels: chinese ? .chinese : .english)
     }
 }
