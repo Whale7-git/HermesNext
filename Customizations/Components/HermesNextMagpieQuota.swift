@@ -159,7 +159,12 @@ final class HermesNextMagpieQuotaStore {
         await task.value
     }
 
-    func testConnection(baseURL: URL, rawKey: String) async -> Result<Int, String> {
+    enum ConnectionTestResult: Sendable {
+        case success(Int)
+        case failure(String)
+    }
+
+    func testConnection(baseURL: URL, rawKey: String) async -> ConnectionTestResult {
         let trimmed = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             return .failure(String(localized: "Enter a read-only Gateway Key first."))
