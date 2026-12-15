@@ -9,7 +9,8 @@
 ### Build 61 (December 15, 2026)
 
 - **Upstream:** 同步上游至 `vburojevic/hermes@a13a06d`（2 commits）：Sparkle 升级至 2.11.0（Mac），并引入 Inbox 列表按行订阅、输入框打字隔离重绘与 Inspector 懒加载性能优化。
-- **Overlays & Magpie:** 适配 `chat_list_style`（`ChatSessionRows` / `workspace.selected`）与 `bot_model_controls`（`conversation.offersOpenScreen`）上游锚点，优化原生「Magpie 额度」缺 Key 跳设置保存后的自动回跳。
+- **Magpie Quota (#136):** 修复钱包型额度窗口（如 `qwenwork` 返回数字 `balance`）导致整包解码失败的 P0 阻塞与假 `100%` 进度条错显，新增逐卡/逐窗容错解码与独立解码错误提示；将「设置 → 关于 → Magpie 控制台」保存入口移至 Key 分区下方并新增顶栏保存按钮；缓存 Keychain 存在态避免菜单重绘同步 IPC，修复相对时间中英混排并补充主窗过期标记。
+- **Overlays:** 适配 `chat_list_style`（`ChatSessionRows` / `workspace.selected`）与 `bot_model_controls`（`conversation.offersOpenScreen`）上游锚点，优化原生「Magpie 额度」缺 Key 跳设置保存后的自动回跳。
 
 ### Build 60 (December 15, 2026)
 

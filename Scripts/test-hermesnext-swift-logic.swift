@@ -144,6 +144,72 @@ enum HermesNextSwiftLogicTests {
         let summary = HermesNextPureLogic.compactQuotaMenuSummary(match: geminiMatch, now: HermesNextPureLogic.parseRFC3339("2026-12-15T16:25:27+08:00")!, chinese: true)
         check(summary.titleSuffix == "Antigravity (Gemini)", "Menu title suffix should name Antigravity (Gemini)")
         check((summary.subtitle ?? "").contains("5h 68%") && (summary.subtitle ?? "").contains("7d 51%"), "Menu subtitle should summarize 5h and 7d remaining")
+        check((summary.subtitle ?? "").contains("6分钟前") && !(summary.subtitle ?? "").contains("6m前"), "Chinese compact age should use natural 6分钟前 without mixed units (#136)")
+
+        // Stale primary windows must surface stale tag in menu subtitle (#136)
+        let farFuture = HermesNextPureLogic.parseRFC3339("2026-12-25T00:00:00Z")!
+        let staleSummary = HermesNextPureLogic.compactQuotaMenuSummary(match: geminiMatch, now: farFuture, chinese: true)
+        check((staleSummary.subtitle ?? "").contains("已过期"), "All-stale primary windows must append localized stale tag (#136)")
+
+        // MARK: - 6. Numeric wallet balance + per-card fault tolerance (#136)
+        let walletAndFaultyJSON = """
+        {
+          "object": "list",
+          "data": [
+            {
+              "provider": "qwenwork",
+              "name": "QwenWork",
+              "windows": [
+                {
+                  "name": "Credits",
+                  "used": 0,
+                  "remaining": 100,
+                  "display": "10.96 credits",
+                  "unit": "credits",
+                  "balance": 10.9585
+                },
+                {
+                  "name": "Fallback Credits",
+                  "used": 0,
+                  "remaining": 100,
+                  "unit": "credits",
+                  "balance": 10.9585
+                }
+              ],
+              "balance": "10.96 credits (long-term 10.96)"
+            },
+            {
+              "unexpected_malformed_card_missing_provider": true,
+              "windows": "not-an-array"
+            },
+            {
+              "provider": "codex",
+              "name": "Codex",
+              "windows": [
+                {"name": "5 hours", "used": 20, "remaining": 80}
+              ]
+            }
+          ]
+        }
+        """
+        let walletDecoded = try! JSONDecoder().decode(HermesNextMagpieQuotaResponse.self, from: Data(walletAndFaultyJSON.utf8))
+        check(walletDecoded.data.count == 2, "Per-card fault tolerance must skip malformed card and keep 2 valid cards (#136)")
+        let qwenCard = walletDecoded.data[0]
+        check(qwenCard.provider == "qwenwork", "First valid card should be qwenwork")
+        let creditsWin = qwenCard.windows![0]
+        check(!creditsWin.isPercentWindow && creditsWin.remainingPercent == nil, "Wallet window with numeric balance + placeholder 0/100 must NOT be percent window (#136)")
+        check(creditsWin.nonPercentSummaryText == "10.96 credits", "Wallet window should prefer display text (#136)")
+        let fallbackCreditsWin = qwenCard.windows![1]
+        check(!fallbackCreditsWin.isPercentWindow && fallbackCreditsWin.nonPercentSummaryText == "10.96 credits", "Wallet window without display should format numeric balance + unit (#136)")
+
+        let invalidEnvelope = Data(#"{"object":"list"}"#.utf8)
+        var missingDataThrew = false
+        do {
+            _ = try JSONDecoder().decode(HermesNextMagpieQuotaResponse.self, from: invalidEnvelope)
+        } catch is DecodingError {
+            missingDataThrew = true
+        } catch {}
+        check(missingDataThrew, "Missing top-level data array must still throw DecodingError (#136)")
 
         print("HermesNext Swift logic tests: ALL PASSED.")
     }
