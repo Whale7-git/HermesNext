@@ -428,6 +428,13 @@ struct HermesNextMagpieSettingsView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button(String(localized: "Save")) {
+                    saveURL()
+                }
+            }
+        }
         .onAppear {
             draftURL = settings.baseURLString
             draftKey = ""
@@ -507,8 +514,7 @@ private struct HermesNextMagpieSettingsForm: View {
 
     private var hasSavedKeyForCandidate: Bool {
         guard !keyCleared, let url = candidateURL else { return false }
-        _ = quotaStore.keyVersion
-        return HermesNextMagpieKeyStore.hasStoredKey(for: url)
+        return quotaStore.hasStoredKey(for: url)
     }
 
     var body: some View {
@@ -546,17 +552,6 @@ private struct HermesNextMagpieSettingsForm: View {
                     Text(String(localized: "Normalized URL: \(preview.absoluteString)"))
                         .font(.caption)
                         .foregroundStyle(Theme.secondaryText)
-                }
-
-                if let onSaveURL {
-                    Button(String(localized: "Save Magpie Address")) {
-                        onSaveURL()
-                    }
-                    if savedNotice {
-                        Text(String(localized: "Saved"))
-                            .font(.caption)
-                            .foregroundStyle(Theme.success)
-                    }
                 }
             } header: {
                 Text(String(localized: "Magpie Web UI Address"))
@@ -631,6 +626,19 @@ private struct HermesNextMagpieSettingsForm: View {
                 Text(String(localized: "Native Quota (Read-Only Cache)"))
             } footer: {
                 Text(String(localized: "Recommended: create a read-only key with `magpie gateway-key add <name> --read-only`. Only reads cached quotas; cannot run models or edit settings. Stored in local Keychain bound to this host."))
+            }
+
+            if let onSaveURL {
+                Section {
+                    Button(String(localized: "Save Magpie Settings")) {
+                        onSaveURL()
+                    }
+                    if savedNotice {
+                        Label(String(localized: "Saved"), systemImage: "checkmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(Theme.success)
+                    }
+                }
             }
 
             Section {

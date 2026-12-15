@@ -54,14 +54,19 @@ struct HermesNextChatToolsMenuItems: View {
     @Bindable private var quotaStore = HermesNextMagpieQuotaStore.shared
 
     private var quotaSummary: (titleSuffix: String?, subtitle: String?) {
-        guard let base = magpie.normalizedBaseURL else { return (nil, nil) }
-        _ = quotaStore.keyVersion
-        guard HermesNextMagpieKeyStore.hasStoredKey(for: base) else { return (nil, nil) }
+        guard let base = magpie.normalizedBaseURL,
+              quotaStore.hasStoredKey(for: base) else { return (nil, nil) }
         let cards = quotaStore.cards(for: base)
         guard !cards.isEmpty else { return (nil, nil) }
         let match = HermesNextPureLogic.matchMagpieQuota(cards: cards, modelName: effectiveModel)
-        let isChinese = Locale.preferredLanguages.first?.lowercased().hasPrefix("zh") ?? false
-        return HermesNextPureLogic.compactQuotaMenuSummary(match: match, now: Date(), chinese: isChinese)
+        let labels = HermesNextMagpieMenuLabels(
+            justNow: String(localized: "just now"),
+            minutesAgoFormat: String(localized: "%dm ago"),
+            hoursAgoFormat: String(localized: "%dh ago"),
+            daysAgoFormat: String(localized: "%dd ago"),
+            staleTag: String(localized: "Stale quota")
+        )
+        return HermesNextPureLogic.compactQuotaMenuSummary(match: match, now: Date(), labels: labels)
     }
 
     var body: some View {
