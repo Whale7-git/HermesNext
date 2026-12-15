@@ -404,6 +404,7 @@ class CustomizationsTests(unittest.TestCase):
             root = pathlib.Path(tmp)
             for rel in (
                 "Customizations/Components/HermesNextMagpieConsole.swift",
+                "Customizations/Components/HermesNextMagpieQuota.swift",
                 "App/Resources/Info.plist",
             ):
                 dst = root / rel
@@ -411,6 +412,7 @@ class CustomizationsTests(unittest.TestCase):
                 shutil.copyfile(ROOT / rel, dst)
             self.assertTrue(overlay.apply_magpie_console(root))
             self.assertTrue((root / "App/HermesNext/HermesNextMagpieConsole.swift").is_file())
+            self.assertTrue((root / "App/HermesNext/HermesNextMagpieQuota.swift").is_file())
             with (root / "App/Resources/Info.plist").open("rb") as f:
                 plist = plistlib.load(f)
             ats = plist.get("NSAppTransportSecurity", {})

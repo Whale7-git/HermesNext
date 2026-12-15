@@ -24,6 +24,7 @@ enum HermesNextChatSheet: Identifiable {
     case contextUsage
     case questionsOutline
     case messageExport(preselectID: String?)
+    case magpieQuota
     case magpie(tab: HermesNextMagpieTab?)
     case magpieSettings
 
@@ -32,6 +33,7 @@ enum HermesNextChatSheet: Identifiable {
         case .contextUsage: return "contextUsage"
         case .questionsOutline: return "questionsOutline"
         case .messageExport(let preselectID): return "messageExport-\(preselectID ?? "none")"
+        case .magpieQuota: return "magpieQuota"
         case .magpie(let tab): return "magpie-\(tab?.rawValue ?? "default")"
         case .magpieSettings: return "magpieSettings"
         }
@@ -43,10 +45,24 @@ struct HermesNextChatToolsMenuItems: View {
     let onOpenContextUsage: () -> Void
     let onOpenQuestionsOutline: () -> Void
     let onOpenMessageExport: () -> Void
+    var effectiveModel: String? = nil
+    var onOpenMagpieQuota: (() -> Void)? = nil
     var onOpenMagpie: ((HermesNextMagpieTab?) -> Void)? = nil
     var onOpenMagpieSettings: (() -> Void)? = nil
 
     @Bindable private var magpie = HermesNextMagpieSettings.shared
+    @Bindable private var quotaStore = HermesNextMagpieQuotaStore.shared
+
+    private var quotaSummary: (titleSuffix: String?, subtitle: String?) {
+        guard let base = magpie.normalizedBaseURL else { return (nil, nil) }
+        _ = quotaStore.keyVersion
+        guard HermesNextMagpieKeyStore.hasStoredKey(for: base) else { return (nil, nil) }
+        let cards = quotaStore.cards(for: base)
+        guard !cards.isEmpty else { return (nil, nil) }
+        let match = HermesNextPureLogic.matchMagpieQuota(cards: cards, modelName: effectiveModel)
+        let isChinese = Locale.preferredLanguages.first?.lowercased().hasPrefix("zh") ?? false
+        return HermesNextPureLogic.compactQuotaMenuSummary(match: match, now: Date(), chinese: isChinese)
+    }
 
     var body: some View {
         if availability.contextUsage {
@@ -58,9 +74,37 @@ struct HermesNextChatToolsMenuItems: View {
         if availability.messageExport {
             Button(String(localized: "Export Messages"), systemImage: "checklist", action: onOpenMessageExport)
         }
-        if magpie.isEnabled, onOpenMagpie != nil || onOpenMagpieSettings != nil {
+        if magpie.isEnabled, onOpenMagpieQuota != nil || onOpenMagpie != nil || onOpenMagpieSettings != nil {
             Divider()
             if magpie.isConfigured {
+                if let onOpenMagpieQuota {
+                    let summary = quotaSummary
+                    let baseTitle = String(localized: "Magpie Quota")
+                    #if os(iOS)
+                    Button(action: onOpenMagpieQuota) {
+                        if let suffix = summary.titleSuffix {
+                            Text("\(baseTitle) · \(suffix)")
+                        } else {
+                            Text(baseTitle)
+                        }
+                        if let subtitle = summary.subtitle {
+                            Text(subtitle)
+                        }
+                        Image(systemName: "gauge.with.dots.needle.67percent")
+                    }
+                    #else
+                    let macTitle: String = {
+                        if let suffix = summary.titleSuffix, let sub = summary.subtitle {
+                            return "\(baseTitle) · \(suffix) (\(sub))"
+                        }
+                        if let suffix = summary.titleSuffix {
+                            return "\(baseTitle) · \(suffix)"
+                        }
+                        return baseTitle
+                    }()
+                    Button(macTitle, systemImage: "gauge.with.dots.needle.67percent", action: onOpenMagpieQuota)
+                    #endif
+                }
                 Button(String(localized: "Magpie Routing"), systemImage: "waveform.path.ecg") {
                     onOpenMagpie?(.routing)
                 }
@@ -84,6 +128,8 @@ struct HermesNextNormalChatToolsMenu: View {
     let onOpenContextUsage: () -> Void
     let onOpenQuestionsOutline: () -> Void
     let onOpenMessageExport: () -> Void
+    var effectiveModel: String? = nil
+    var onOpenMagpieQuota: (() -> Void)? = nil
     var onOpenMagpie: ((HermesNextMagpieTab?) -> Void)? = nil
     var onOpenMagpieSettings: (() -> Void)? = nil
 
@@ -97,6 +143,8 @@ struct HermesNextNormalChatToolsMenu: View {
                     onOpenContextUsage: onOpenContextUsage,
                     onOpenQuestionsOutline: onOpenQuestionsOutline,
                     onOpenMessageExport: onOpenMessageExport,
+                    effectiveModel: effectiveModel,
+                    onOpenMagpieQuota: onOpenMagpieQuota,
                     onOpenMagpie: onOpenMagpie,
                     onOpenMagpieSettings: onOpenMagpieSettings
                 )
@@ -125,8 +173,20 @@ struct HermesNextChatToolsPresenter: ViewModifier {
     var jumpNotice: Binding<String?> = .constant(nil)
     var jumpNoticeIsReply: Bool = false
 
+    @Bindable private var magpie = HermesNextMagpieSettings.shared
+    @Bindable private var quotaStore = HermesNextMagpieQuotaStore.shared
+
     @State private var pendingJump: (rowID: String, displayID: String, isReply: Bool)?
     @State private var pendingOpenMagpieAfterSettings = false
+    @State private var pendingSheetAfterDismiss: HermesNextChatSheet?
+
+    private var currentEffectiveModel: String? {
+        HermesNextContextFormatters.effectiveModelName(for: conversation)
+    }
+
+    private var quotaPrefetchTaskID: String {
+        "\(magpie.isEnabled)|\(magpie.normalizedBaseURL?.absoluteString ?? "")|\(currentEffectiveModel ?? "")|\(quotaStore.keyVersion)"
+    }
 
     func body(content: Content) -> some View {
         content
@@ -136,6 +196,14 @@ struct HermesNextChatToolsPresenter: ViewModifier {
                     activeSheet = .messageExport(preselectID: rowID)
                 } : nil
             )
+            .task(id: quotaPrefetchTaskID) {
+                guard magpie.isEnabled,
+                      let base = magpie.normalizedBaseURL,
+                      HermesNextMagpieKeyStore.hasStoredKey(for: base) else {
+                    return
+                }
+                await quotaStore.refreshIfNeeded(baseURL: base, force: false)
+            }
             .alert(
                 jumpNoticeIsReply ? String(localized: "Reply Outline") : String(localized: "My Questions"),
                 isPresented: Binding(
@@ -151,6 +219,9 @@ struct HermesNextChatToolsPresenter: ViewModifier {
                 if let target = pendingJump {
                     pendingJump = nil
                     onJumpToRow?(target.rowID, target.displayID, target.isReply)
+                } else if let next = pendingSheetAfterDismiss {
+                    pendingSheetAfterDismiss = nil
+                    activeSheet = next
                 } else if pendingOpenMagpieAfterSettings {
                     pendingOpenMagpieAfterSettings = false
                     activeSheet = .magpie(tab: nil)
@@ -172,6 +243,16 @@ struct HermesNextChatToolsPresenter: ViewModifier {
                     HermesNextMessageExportSheet(
                         conversation: conversation,
                         preselectedRowID: preselectID
+                    )
+                case .magpieQuota:
+                    HermesNextMagpieQuotaSheet(
+                        effectiveModel: currentEffectiveModel,
+                        onOpenWebUsage: {
+                            pendingSheetAfterDismiss = .magpie(tab: .usage)
+                        },
+                        onOpenSettings: {
+                            pendingSheetAfterDismiss = .magpieSettings
+                        }
                     )
                 case .magpie(let tab):
                     HermesNextMagpieConsoleSheet(

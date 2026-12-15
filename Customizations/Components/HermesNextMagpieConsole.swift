@@ -321,12 +321,18 @@ struct HermesNextMagpieSettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Bindable private var settings = HermesNextMagpieSettings.shared
     @State private var draftURL: String = ""
+    @State private var draftKey: String = ""
+    @State private var keyEdited = false
+    @State private var keyCleared = false
     @State private var validationError: String?
 
     var body: some View {
         NavigationStack {
             HermesNextMagpieSettingsForm(
                 draftURL: $draftURL,
+                draftKey: $draftKey,
+                keyEdited: $keyEdited,
+                keyCleared: $keyCleared,
                 validationError: $validationError,
                 showOpenConsoleButton: false
             )
@@ -348,6 +354,9 @@ struct HermesNextMagpieSettingsSheet: View {
             }
             .onAppear {
                 draftURL = settings.baseURLString
+                draftKey = ""
+                keyEdited = false
+                keyCleared = false
             }
         }
         .presentationDetents([.medium, .large])
@@ -356,8 +365,11 @@ struct HermesNextMagpieSettingsSheet: View {
 
     private func save() {
         let trimmed = draftURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let previousOrigin = settings.normalizedBaseURL.flatMap(HermesNextPureLogic.magpieOriginKey(for:))
         if trimmed.isEmpty {
             settings.baseURLString = ""
+            HermesNextMagpieKeyStore.remove()
+            HermesNextMagpieQuotaStore.shared.notifyKeyChanged()
             validationError = nil
             onSaved?(false)
             dismiss()
@@ -367,7 +379,22 @@ struct HermesNextMagpieSettingsSheet: View {
             validationError = String(localized: "Enter a valid http:// or https:// Magpie address, such as http://10.126.126.40:3430.")
             return
         }
+        let nextOrigin = HermesNextPureLogic.magpieOriginKey(for: normalized)
         settings.baseURLString = normalized.absoluteString
+        if keyCleared {
+            HermesNextMagpieKeyStore.remove()
+            HermesNextMagpieQuotaStore.shared.notifyKeyChanged()
+        } else if keyEdited {
+            let trimmedKey = draftKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmedKey.isEmpty {
+                HermesNextMagpieKeyStore.remove()
+            } else {
+                HermesNextMagpieKeyStore.save(trimmedKey, for: normalized)
+            }
+            HermesNextMagpieQuotaStore.shared.notifyKeyChanged()
+        } else if previousOrigin != nextOrigin {
+            HermesNextMagpieQuotaStore.shared.clearCache()
+        }
         validationError = nil
         onSaved?(true)
         dismiss()
@@ -377,6 +404,9 @@ struct HermesNextMagpieSettingsSheet: View {
 struct HermesNextMagpieSettingsView: View {
     @Bindable private var settings = HermesNextMagpieSettings.shared
     @State private var draftURL: String = ""
+    @State private var draftKey: String = ""
+    @State private var keyEdited = false
+    @State private var keyCleared = false
     @State private var validationError: String?
     @State private var savedNotice = false
     @State private var showingPreviewConsole = false
@@ -384,6 +414,9 @@ struct HermesNextMagpieSettingsView: View {
     var body: some View {
         HermesNextMagpieSettingsForm(
             draftURL: $draftURL,
+            draftKey: $draftKey,
+            keyEdited: $keyEdited,
+            keyCleared: $keyCleared,
             validationError: $validationError,
             showOpenConsoleButton: settings.isConfigured,
             savedNotice: savedNotice,
@@ -397,6 +430,9 @@ struct HermesNextMagpieSettingsView: View {
         #endif
         .onAppear {
             draftURL = settings.baseURLString
+            draftKey = ""
+            keyEdited = false
+            keyCleared = false
         }
         .sheet(isPresented: $showingPreviewConsole) {
             HermesNextMagpieConsoleSheet(initialTab: nil, sessionID: nil)
@@ -405,8 +441,14 @@ struct HermesNextMagpieSettingsView: View {
 
     private func saveURL() {
         let trimmed = draftURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let previousOrigin = settings.normalizedBaseURL.flatMap(HermesNextPureLogic.magpieOriginKey(for:))
         if trimmed.isEmpty {
             settings.baseURLString = ""
+            HermesNextMagpieKeyStore.remove()
+            HermesNextMagpieQuotaStore.shared.notifyKeyChanged()
+            draftKey = ""
+            keyEdited = false
+            keyCleared = false
             validationError = nil
             savedNotice = true
             return
@@ -416,8 +458,26 @@ struct HermesNextMagpieSettingsView: View {
             savedNotice = false
             return
         }
+        let nextOrigin = HermesNextPureLogic.magpieOriginKey(for: normalized)
         settings.baseURLString = normalized.absoluteString
         draftURL = normalized.absoluteString
+        if keyCleared {
+            HermesNextMagpieKeyStore.remove()
+            HermesNextMagpieQuotaStore.shared.notifyKeyChanged()
+        } else if keyEdited {
+            let trimmedKey = draftKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmedKey.isEmpty {
+                HermesNextMagpieKeyStore.remove()
+            } else {
+                HermesNextMagpieKeyStore.save(trimmedKey, for: normalized)
+            }
+            HermesNextMagpieQuotaStore.shared.notifyKeyChanged()
+        } else if previousOrigin != nextOrigin {
+            HermesNextMagpieQuotaStore.shared.clearCache()
+        }
+        draftKey = ""
+        keyEdited = false
+        keyCleared = false
         validationError = nil
         savedNotice = true
     }
@@ -425,7 +485,11 @@ struct HermesNextMagpieSettingsView: View {
 
 private struct HermesNextMagpieSettingsForm: View {
     @Bindable private var settings = HermesNextMagpieSettings.shared
+    @Bindable private var quotaStore = HermesNextMagpieQuotaStore.shared
     @Binding var draftURL: String
+    @Binding var draftKey: String
+    @Binding var keyEdited: Bool
+    @Binding var keyCleared: Bool
     @Binding var validationError: String?
     let showOpenConsoleButton: Bool
     var savedNotice: Bool = false
@@ -433,13 +497,27 @@ private struct HermesNextMagpieSettingsForm: View {
     var onSaveURL: (() -> Void)? = nil
     var onOpenConsole: (() -> Void)? = nil
 
+    @State private var isTestingConnection = false
+    @State private var testResultMessage: String?
+    @State private var testResultSucceeded = false
+
+    private var candidateURL: URL? {
+        HermesNextMagpieSettings.normalizeBaseURL(draftURL)
+    }
+
+    private var hasSavedKeyForCandidate: Bool {
+        guard !keyCleared, let url = candidateURL else { return false }
+        _ = quotaStore.keyVersion
+        return HermesNextMagpieKeyStore.hasStoredKey(for: url)
+    }
+
     var body: some View {
         Form {
             Section {
                 Toggle(isOn: $settings.isEnabled) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(String(localized: "Show Magpie in Chat Tools"))
-                        Text(String(localized: "Adds Magpie Routing & Groups shortcuts to the chat ··· menu"))
+                        Text(String(localized: "Adds Magpie Quota, Routing & Groups shortcuts to the chat ··· menu"))
                             .font(.caption)
                             .foregroundStyle(Theme.secondaryText)
                     }
@@ -456,6 +534,7 @@ private struct HermesNextMagpieSettingsForm: View {
                     .autocorrectionDisabled()
                     .onChange(of: draftURL) { _, _ in
                         validationError = nil
+                        testResultMessage = nil
                         onDraftChanged?()
                     }
 
@@ -463,7 +542,7 @@ private struct HermesNextMagpieSettingsForm: View {
                     Text(validationError)
                         .font(.caption)
                         .foregroundStyle(Theme.danger)
-                } else if let preview = HermesNextMagpieSettings.normalizeBaseURL(draftURL) {
+                } else if let preview = candidateURL {
                     Text(String(localized: "Normalized URL: \(preview.absoluteString)"))
                         .font(.caption)
                         .foregroundStyle(Theme.secondaryText)
@@ -483,6 +562,75 @@ private struct HermesNextMagpieSettingsForm: View {
                 Text(String(localized: "Magpie Web UI Address"))
             } footer: {
                 Text(String(localized: "Shared across all gateways on this device. Leave empty to clear. Stored locally in UserDefaults."))
+            }
+
+            Section {
+                HStack(spacing: 8) {
+                    SecureField(
+                        hasSavedKeyForCandidate
+                            ? String(localized: "Saved for this host (enter to replace)")
+                            : String(localized: "Read-Only Gateway Key"),
+                        text: $draftKey
+                    )
+                    .font(.body.monospaced())
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                    .autocorrectionDisabled()
+                    .onChange(of: draftKey) { _, newValue in
+                        if !newValue.isEmpty {
+                            keyEdited = true
+                            keyCleared = false
+                        }
+                        testResultMessage = nil
+                        onDraftChanged?()
+                    }
+
+                    if hasSavedKeyForCandidate || !draftKey.isEmpty {
+                        Button {
+                            draftKey = ""
+                            keyEdited = false
+                            keyCleared = true
+                            testResultMessage = nil
+                            onDraftChanged?()
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(Theme.secondaryText)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(String(localized: "Clear Read-Only Key"))
+                    }
+                }
+
+                if hasSavedKeyForCandidate && draftKey.isEmpty {
+                    Label(String(localized: "Bound to current host in Keychain"), systemImage: "checkmark.shield")
+                        .font(.caption)
+                        .foregroundStyle(Theme.success)
+                }
+
+                Button {
+                    Task { await runConnectionTest() }
+                } label: {
+                    HStack {
+                        Text(String(localized: "Test Read-Only Connection"))
+                        if isTestingConnection {
+                            Spacer()
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                    }
+                }
+                .disabled(isTestingConnection || candidateURL == nil || (draftKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !hasSavedKeyForCandidate))
+
+                if let testResultMessage {
+                    Label(testResultMessage, systemImage: testResultSucceeded ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(testResultSucceeded ? Theme.success : Theme.danger)
+                }
+            } header: {
+                Text(String(localized: "Native Quota (Read-Only Cache)"))
+            } footer: {
+                Text(String(localized: "Recommended: create a read-only key with `magpie gateway-key add <name> --read-only`. Only reads cached quotas; cannot run models or edit settings. Stored in local Keychain bound to this host."))
             }
 
             Section {
@@ -515,6 +663,32 @@ private struct HermesNextMagpieSettingsForm: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    private func runConnectionTest() async {
+        guard let url = candidateURL else { return }
+        let keyToTest: String
+        let typed = draftKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !typed.isEmpty {
+            keyToTest = typed
+        } else if let saved = HermesNextMagpieKeyStore.load(for: url) {
+            keyToTest = saved
+        } else {
+            testResultSucceeded = false
+            testResultMessage = String(localized: "Enter a read-only Gateway Key first.")
+            return
+        }
+        isTestingConnection = true
+        let result = await quotaStore.testConnection(baseURL: url, rawKey: keyToTest)
+        isTestingConnection = false
+        switch result {
+        case .success(let count):
+            testResultSucceeded = true
+            testResultMessage = String(localized: "Connected · \(count) cached cards")
+        case .failure(let message):
+            testResultSucceeded = false
+            testResultMessage = message
+        }
     }
 }
 

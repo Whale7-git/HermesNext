@@ -72,6 +72,79 @@ enum HermesNextSwiftLogicTests {
         check(claims["m11"] == "img-a", "Bound row 11 should claim img-a")
         check(claims["m10"] == nil, "Unbound row 10 must not claim unbound img-b")
 
+        // MARK: - 5. Magpie read-only quota parsing, RFC 3339 nanoseconds & pool matching (#134)
+        let nanoDate = HermesNextPureLogic.parseRFC3339("2026-12-15T16:19:27.6442696+08:00")
+        let wholeDate = HermesNextPureLogic.parseRFC3339("2026-12-15T10:48:16Z")
+        check(nanoDate != nil, "7-digit RFC 3339 nanosecond timestamp must parse")
+        check(wholeDate != nil, "Whole-second RFC 3339 timestamp must parse")
+        check(HermesNextPureLogic.parseRFC3339("not-a-date") == nil, "Invalid timestamp must return nil")
+
+        let u1 = URL(string: "http://10.0.0.2:3430/path")!
+        let u2 = URL(string: "HTTP://10.0.0.2:3430")!
+        let u3 = URL(string: "https://magpie.example.com")!
+        check(HermesNextPureLogic.magpieOriginKey(for: u1) == "http://10.0.0.2:3430", "Origin key must normalize path/case")
+        check(HermesNextPureLogic.magpieOriginKey(for: u1) == HermesNextPureLogic.magpieOriginKey(for: u2), "Same origin must match")
+        check(HermesNextPureLogic.magpieOriginKey(for: u3) == "https://magpie.example.com:443", "Default HTTPS port must normalize to 443")
+
+        let sampleJSON = """
+        {
+          "object": "list",
+          "data": [
+            {
+              "provider": "agy-cli",
+              "name": "Antigravity (local agy CLI)",
+              "kind": "subscription",
+              "plan": "Google AI Pro",
+              "user": "user@example.com",
+              "windows": [
+                {"name": "Gemini · 7 days", "used": 49.48, "remaining": 50.52, "resetsAt": "2026-12-21T03:50:15Z", "pool": "Gemini", "aside": true},
+                {"name": "Gemini · 5 hours", "used": 32.29, "remaining": 67.71, "resetsAt": "2026-12-15T10:48:16Z", "pool": "Gemini", "aside": true},
+                {"name": "Claude & GPT · 7 days", "used": 68.50, "remaining": 31.50, "resetsAt": "2026-12-19T16:29:32Z", "pool": "Claude & GPT", "aside": true},
+                {"name": "Claude & GPT · 5 hours", "used": 0, "remaining": 100, "pool": "Claude & GPT", "aside": true}
+              ],
+              "asOf": "2026-12-15T16:19:27.6442696+08:00",
+              "readAt": "2026-12-15T16:19:27.6442696+08:00",
+              "readDeferred": true,
+              "readWhenAsked": true,
+              "lastServedAt": "2026-12-15T08:28:00.1500602Z",
+              "last": true
+            },
+            {
+              "provider": "codex",
+              "name": "Codex",
+              "windows": [
+                {"name": "Balance", "balance": "$12.50", "text": true}
+              ]
+            }
+          ]
+        }
+        """
+        let decoded = try! JSONDecoder().decode(HermesNextMagpieQuotaResponse.self, from: Data(sampleJSON.utf8))
+        check(decoded.data.count == 2, "Decoded response must contain 2 cards")
+
+        let geminiMatch = HermesNextPureLogic.matchMagpieQuota(cards: decoded.data, modelName: "agy-cli/gemini-4-neon")
+        check(geminiMatch.primaryCard?.provider == "agy-cli", "agy-cli/gemini-* must match agy-cli card")
+        check(geminiMatch.primaryPoolName == "Gemini", "agy-cli/gemini-* must select Gemini primary pool")
+        check(geminiMatch.primaryWindows.count == 2 && geminiMatch.primaryWindows[0].name.contains("5 hours"), "5h window must sort before 7d window")
+        check(geminiMatch.secondaryWindows.count == 2, "Claude & GPT pool must be in secondaryWindows")
+
+        let claudeMatch = HermesNextPureLogic.matchMagpieQuota(cards: decoded.data, modelName: "agy-cli/claude-sonnet-4-6")
+        check(claudeMatch.primaryPoolName == "Claude & GPT", "agy-cli/claude-* must select Claude & GPT pool")
+
+        let aliasMatch = HermesNextPureLogic.matchMagpieQuota(cards: decoded.data, modelName: "auto/smart")
+        check(aliasMatch.primaryCard == nil && aliasMatch.otherCards.count == 2 && aliasMatch.otherCards[0].last == true, "auto/* must fall back to all cards with last==true first")
+
+        let codexCard = decoded.data[1]
+        let balWindow = codexCard.windows![0]
+        check(!balWindow.isPercentWindow && balWindow.remainingPercent == nil, "Text/balance window must never render as fake percent")
+        check(balWindow.nonPercentSummaryText == "$12.50", "Balance window should surface raw balance string")
+
+        let nowAfterReset = HermesNextPureLogic.parseRFC3339("2026-12-15T11:00:00Z")!
+        check(HermesNextPureLogic.isResetTimeStale("2026-12-15T10:48:16Z", now: nowAfterReset), "Past resetsAt must be flagged as stale")
+        let summary = HermesNextPureLogic.compactQuotaMenuSummary(match: geminiMatch, now: HermesNextPureLogic.parseRFC3339("2026-12-15T16:25:27+08:00")!, chinese: true)
+        check(summary.titleSuffix == "Antigravity (Gemini)", "Menu title suffix should name Antigravity (Gemini)")
+        check((summary.subtitle ?? "").contains("5h 68%") && (summary.subtitle ?? "").contains("7d 51%"), "Menu subtitle should summarize 5h and 7d remaining")
+
         print("HermesNext Swift logic tests: ALL PASSED.")
     }
 }

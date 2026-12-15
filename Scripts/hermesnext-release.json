@@ -1,7 +1,7 @@
 {
-  "version": "1.0.59",
-  "build": "59",
+  "version": "1.0.60",
+  "build": 60,
   "upstream_sha": "8edd8e2",
-  "notes": "HermesNext 1.0.59 (Build 59) — 集中闭环上游 8edd8e2 同步后的 5 项后续问题（Closes #128–#132）：补齐上游 8edd8e2 新增约 190 条简体中文词条并新增 HermesShare 独立中文词库注入（#128）；修复 Bot 多会话（isOtherBotChat）初始化未按自身 botchat: 键重载 queuePaused 导致的串态/重启丢失（#129）；图标长按角标快捷方式新增 botchat:<bot>:<id> 识别与跳转支持（#130）；修复版本历史 Build 100+ 字符串排序击穿隐患、将 CHANGELOG.md 叠加纳入强校验门禁并修正历史摘要（#131）；同步修复 HermesMacShare 的 hermesnext:// Scheme 配置并在主仓 CI 补齐 Share/CHANGELOG.md 零差异门禁（#132）。上游源码保持 0 diff。",
-  "release_notes": "HermesNext 1.0.59 (Build 59) — 集中闭环上游 8edd8e2 同步后的 5 项后续问题（Closes #128–#132）：补齐上游 8edd8e2 新增约 190 条简体中文词条并新增 HermesShare 独立中文词库注入（#128）；修复 Bot 多会话（isOtherBotChat）初始化未按自身 botchat: 键重载 queuePaused 导致的串态/重启丢失（#129）；图标长按角标快捷方式新增 botchat:<bot>:<id> 识别与跳转支持（#130）；修复版本历史 Build 100+ 字符串排序击穿隐患、将 CHANGELOG.md 叠加纳入强校验门禁并修正历史摘要（#131）；同步修复 HermesMacShare 的 hermesnext:// Scheme 配置并在主仓 CI 补齐 Share/CHANGELOG.md 零差异门禁（#132）。上游源码保持 0 diff。"
+  "notes": "HermesNext 1.0.60 (Build 60) — 聊天 ··· 菜单新增原生 Magpie 额度视图（Closes #134）：严格只读 GET /v1/magpie/quotas?kept=1 缓存（零上游风控请求、无后台轮询），按当前会话模型自动匹配 Antigravity（Gemini / Claude & GPT 分池）等订阅卡片，在 Magpie 设置页新增本机 Keychain 主机绑定只读 Gateway Key 与只读连接测试。上游源码保持 0 diff。",
+  "release_notes": "HermesNext 1.0.60 (Build 60) — 聊天 ··· 菜单新增原生 Magpie 额度视图（Closes #134）：严格只读 GET /v1/magpie/quotas?kept=1 缓存（零上游风控请求、无后台轮询），按当前会话模型自动匹配 Antigravity（Gemini / Claude & GPT 分池）等订阅卡片，在 Magpie 设置页新增本机 Keychain 主机绑定只读 Gateway Key 与只读连接测试。上游源码保持 0 diff。"
 }
