@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.58",
-          "buildVersion": "58",
-          "date": "2026-12-15T07:49:26Z",
-          "localizedDescription": "HermesNext 1.0.58 / build58. HermesNext 1.0.58 (Build 58) — 同步上游至 vburojevic/hermes@8edd8e2（28 commits，Closes #126）：引入 iOS/Mac 共享扩展（HermesShare）、主屏/锁屏 Bot 小组件（BotWidget）、版本历史页（Version History）、Bot 存档重开与多会话、Skills 开关、公式/图表小组件与自定义请求头；适配全部 7 处上游重构锚点，为 HermesShare 与 BotWidget 接入 hermesnext:// 独立深链并在 CI 补齐 HermesShare.appex 打包校验；新增构建期双层叠加 CHANGELOG.md（版本历史页置顶显示 HermesNext 构建记录并保留完整上游历史）。上游源码保持 0 diff。\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build58)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build58/HermesNext-build58-unsigned.ipa",
-          "size": 38983004,
+          "version": "1.0.59",
+          "buildVersion": "59",
+          "date": "2026-12-15T08:46:58Z",
+          "localizedDescription": "HermesNext 1.0.59 / build59. HermesNext 1.0.59 (Build 59) — 集中闭环上游 8edd8e2 同步后的 5 项后续问题（Closes #128–#132）：补齐上游 8edd8e2 新增约 190 条简体中文词条并新增 HermesShare 独立中文词库注入（#128）；修复 Bot 多会话（isOtherBotChat）初始化未按自身 botchat: 键重载 queuePaused 导致的串态/重启丢失（#129）；图标长按角标快捷方式新增 botchat:<bot>:<id> 识别与跳转支持（#130）；修复版本历史 Build 100+ 字符串排序击穿隐患、将 CHANGELOG.md 叠加纳入强校验门禁并修正历史摘要（#131）；同步修复 HermesMacShare 的 hermesnext:// Scheme 配置并在主仓 CI 补齐 Share/CHANGELOG.md 零差异门禁（#132）。上游源码保持 0 diff。\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build59)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build59/HermesNext-build59-unsigned.ipa",
+          "size": 38999057,
           "minOSVersion": "26.0",
-          "sha256": "ef24a23a3aa0d4049bd1fa7cb68272e916735099814227ddeb4b79e29dbc35c9"
+          "sha256": "a9d3dc584153fb20971ac4ce00ba73d2034a4a3903321f1c019b174a15b8f9cf"
         }
       ]
     }
