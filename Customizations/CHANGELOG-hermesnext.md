@@ -6,6 +6,10 @@
 - **本地灵动岛与后台通知**：无需 APNs 即可使用本地灵动岛（含步数/计划进度、单行计时器与 3 km 粗略定位按需保活）及独立后台完成/审批本地通知。
 - **聊天增强与多网关体验**：支持上下文用量详情与安全压缩、我的提问大纲跳转、多选消息导出 Markdown/TXT、Magpie 控制台、Bot 模型切换、多网关队列隔离与桌面快捷方式置顶。
 
+### Build 60 (December 15, 2026)
+
+- **Magpie:** 聊天 `···` 菜单新增原生「Magpie 额度」视图（仅读取 `/v1/magpie/quotas?kept=1` 缓存，零上游风控请求），按当前会话模型自动匹配 Antigravity（`Gemini` / `Claude & GPT` 分池）等订阅卡片，并支持本机 Keychain 主机绑定只读 Gateway Key 与连接测试（#134）。
+
 ### Build 59 (December 15, 2026)
 
 - **Localization:** 补齐上游 `8edd8e2` 新增的约 190 条简体中文词条，并新增 `HermesShare` 共享扩展独立中文词库注入（#128）。

@@ -6,15 +6,18 @@ from .common import patch, patch_atomic, warning
 
 
 def apply_magpie_console(root):
-    """Install Magpie WebView console component and allow plain HTTP inside WKWebView."""
+    """Install Magpie WebView console + native read-only quota components and allow plain HTTP inside WKWebView."""
     source = root / "Customizations/Components/HermesNextMagpieConsole.swift"
+    quota_source = root / "Customizations/Components/HermesNextMagpieQuota.swift"
     plist_path = root / "App/Resources/Info.plist"
-    if not source.is_file() or not plist_path.is_file():
+    if not source.is_file() or not quota_source.is_file() or not plist_path.is_file():
         warning("magpie console component or Info.plist unavailable; keeping upstream")
         return False
     destination = root / "App/HermesNext/HermesNextMagpieConsole.swift"
+    quota_destination = root / "App/HermesNext/HermesNextMagpieQuota.swift"
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, destination)
+    shutil.copyfile(quota_source, quota_destination)
     with plist_path.open("rb") as f:
         plist = plistlib.load(f)
     ats = plist.get("NSAppTransportSecurity")
