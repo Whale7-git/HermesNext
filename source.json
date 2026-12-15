@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.60",
-          "buildVersion": "60",
-          "date": "2026-12-15T12:16:15Z",
-          "localizedDescription": "HermesNext 1.0.60 / build60. HermesNext 1.0.60 (Build 60) — 聊天 ··· 菜单新增原生 Magpie 额度视图（Closes #134）：严格只读 GET /v1/magpie/quotas?kept=1 缓存（零上游风控请求、无后台轮询），按当前会话模型自动匹配 Antigravity（Gemini / Claude & GPT 分池）等订阅卡片，在 Magpie 设置页新增本机 Keychain 主机绑定只读 Gateway Key 与只读连接测试。上游源码保持 0 diff。\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build60)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build60/HermesNext-build60-unsigned.ipa",
-          "size": 39176506,
+          "version": "1.0.61",
+          "buildVersion": "61",
+          "date": "2026-12-15T13:19:22Z",
+          "localizedDescription": "HermesNext 1.0.61 / build61. HermesNext 1.0.61 (Build 61) — 同步上游 vburojevic/hermes 至 a13a06d：引入 Inbox 按行订阅与隔离重绘、输入框打字不触发整屏重绘以及 Inspector 懒加载优化，适配 chat_list_style 与 bot_model_controls 补丁锚点；同时优化原生 Magpie 额度缺 Key 跳转设置后的回跳路径并修正定制清单计数。上游源码保持 0 diff。\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build61)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build61/HermesNext-build61-unsigned.ipa",
+          "size": 39217408,
           "minOSVersion": "26.0",
-          "sha256": "293aa65f001ac4a3e7fa5d5d090918325b0da8b7e41ed4c17dd97e6a90a8fa1c"
+          "sha256": "8e6bf03b9f73348c11fa4ecb569e75f84444a6bc55ad9393906754cf828ebef6"
         }
       ]
     }
