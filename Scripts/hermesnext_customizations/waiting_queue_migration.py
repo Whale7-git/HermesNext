@@ -61,7 +61,7 @@ def replace(text, old, new):
 def transform_conversation(text):
     start = text.index("    private func waitingChatCreated(")
     stop = text.index("    /// The message is going out to Hermes", start)
-    text = text[:start] + '''    private func waitingChatCreated(_ stored: String) throws {
+    text = text[:start] + r'''    private func waitingChatCreated(_ stored: String) throws {
         guard var chat = waitingChat else { return }
         let before = chat.sessionID.map { Self.scopedQueueKey(gatewayID: workspace?.id, stableKey: $0) } ?? chat.key
         let destination = Self.scopedQueueKey(gatewayID: workspace?.id, stableKey: stored)

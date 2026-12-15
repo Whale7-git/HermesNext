@@ -1,7 +1,7 @@
 {
-  "version": "1.0.56",
-  "build": "56",
+  "version": "1.0.57",
+  "build": "57",
   "upstream_sha": "555a389",
-  "notes": "HermesNext 1.0.56 (Build 56) — 修复非 session_authority 连接下「由此分支 / 编辑并重发」调用 session.branch 多传 omit_messages 触发 4000 报错（#109）：在构建期 UX 覆盖层中移除旧版 session.branch 回退请求里服务端未开放的 omit_messages 字段，兼容 Hermes Agent v0.23.6 非 authority 后端路径，同时保持上游源码 0 diff。",
-  "release_notes": "HermesNext 1.0.56 (Build 56) — 修复非 session_authority 连接下「由此分支 / 编辑并重发」调用 session.branch 多传 omit_messages 触发 4000 报错（#109）：在构建期 UX 覆盖层中移除旧版 session.branch 回退请求里服务端未开放的 omit_messages 字段，兼容 Hermes Agent v0.23.6 非 authority 后端路径，同时保持上游源码 0 diff。"
+  "notes": "HermesNext 1.0.57 (Build 57) — 集中修复 8 项客户端与构建门禁问题（#111–#118）：网关转发队列接入 prompt.receipt 核销与非文本消息指纹匹配（#111）；Bot 图片归属补齐 .admitted / .queuedOnGateway 与 persisted_turn.user_row_id 延迟绑定（#112）；后台本地灵动岛与保活断连判定优先读取 Bot WebSocket 连接态（#113）；上下文用量详情页冷开自动 ensureRuntime 并兼容模型别名与压缩防双击（#114）；模型切换控件与上下文压缩属性解耦（#115）；CI 发布流水线新增全量 43 项 Overlay 强校验门禁（#116）；Swift 逻辑单测改为直接编译真实纯 Foundation 组件并修复 Python 3.12 SyntaxWarning（#117）；灵动岛展开态右上角计时器强制单行防折行（#118）。上游源码保持 0 diff。",
+  "release_notes": "HermesNext 1.0.57 (Build 57) — 集中修复 8 项客户端与构建门禁问题（#111–#118）：网关转发队列接入 prompt.receipt 核销与非文本消息指纹匹配（#111）；Bot 图片归属补齐 .admitted / .queuedOnGateway 与 persisted_turn.user_row_id 延迟绑定（#112）；后台本地灵动岛与保活断连判定优先读取 Bot WebSocket 连接态（#113）；上下文用量详情页冷开自动 ensureRuntime 并兼容模型别名与压缩防双击（#114）；模型切换控件与上下文压缩属性解耦（#115）；CI 发布流水线新增全量 43 项 Overlay 强校验门禁（#116）；Swift 逻辑单测改为直接编译真实纯 Foundation 组件并修复 Python 3.12 SyntaxWarning（#117）；灵动岛展开态右上角计时器强制单行防折行（#118）。上游源码保持 0 diff。"
 }

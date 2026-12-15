@@ -12,6 +12,7 @@ COMPONENT_FILES = [
 ]
 SHARED_COMPONENT_FILES = [
     "HermesNextMagpieConsole.swift",
+    "HermesNextPureLogic.swift",
 ]
 
 

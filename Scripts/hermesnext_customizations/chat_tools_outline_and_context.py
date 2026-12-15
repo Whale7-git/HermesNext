@@ -48,9 +48,14 @@ def apply_chat_context_usage(root: pathlib.Path) -> tuple[bool, dict[pathlib.Pat
 
     injection = r"""    private(set) var hermesNextIsCompacting = false
 
+    func hermesNextEnsureRuntime() async throws -> String {
+        try await ensureRuntime()
+    }
+
     var hermesNextCanCompactSafely: Bool {
         HermesNextCompactionPolicy.canCompactSafely(
-            isCompacting: hermesNextIsCompacting, isWorking: isWorking, isBotTurnOpen: isBotTurnOpen,
+            isCompacting: hermesNextIsCompacting || HermesNextContextUsageStore.shared.isCompacting(self),
+            isWorking: isWorking, isBotTurnOpen: isBotTurnOpen,
             queuePaused: queuePaused, hasFollowUps: !followUps.isEmpty, isRecovering: recoveryTask != nil,
             hasPendingUser: pendingUser != nil, hasSession: (runtimeSessionID ?? sessionID) != nil,
             isGatewayOnline: gatewayRoster?.state.isOnline == true
@@ -59,7 +64,8 @@ def apply_chat_context_usage(root: pathlib.Path) -> tuple[bool, dict[pathlib.Pat
 
     var hermesNextCompactUnavailableReason: String? {
         HermesNextCompactionPolicy.unavailableReason(
-            isCompacting: hermesNextIsCompacting, isWorking: isWorking, isBotTurnOpen: isBotTurnOpen,
+            isCompacting: hermesNextIsCompacting || HermesNextContextUsageStore.shared.isCompacting(self),
+            isWorking: isWorking, isBotTurnOpen: isBotTurnOpen,
             queuePaused: queuePaused, hasFollowUps: !followUps.isEmpty, isRecovering: recoveryTask != nil,
             hasPendingUser: pendingUser != nil, hasSession: (runtimeSessionID ?? sessionID) != nil,
             isGatewayOnline: gatewayRoster?.state.isOnline == true

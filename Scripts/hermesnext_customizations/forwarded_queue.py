@@ -95,8 +95,51 @@ NEW_HOLD_HELPER = """    private func holdOnGateway(_ text: String, item: Queued
     }
 
     private func holdForwardedOnGateway(_ text: String, item: QueuedFollowUp? = nil, admissionID: String?) {
-        hermesNextForwarded.hold(text, item: item, admissionID: admissionID,
-                                 after: turnBaseline?.newest ?? newestBeforeTurn ?? rawMessages.compactMap(\\.id).max())
+        let fileNames = item?.files.map(\\.name) ?? []
+        let isVoice = fileNames.contains(where: { VoiceMessageFile.isVoiceMessage($0) })
+        hermesNextForwarded.hold(
+            text,
+            item: item,
+            admissionID: admissionID,
+            after: turnBaseline?.newest ?? newestBeforeTurn ?? rawMessages.compactMap(\\.id).max(),
+            rawText: item?.text ?? "",
+            imageCount: item?.images.count ?? 0,
+            fileNames: fileNames,
+            isVoice: isVoice
+        )
+    }
+
+    private func returnTerminatedForwarded(_ entries: [HermesNextForwardedQueue<QueuedFollowUp>.Entry]) {
+        guard !entries.isEmpty else { return }
+        animateRows {
+            queue.insert(contentsOf: entries.map { entry in
+                var item = entry.item ?? QueuedFollowUp(text: entry.line)
+                item.isHeld = true
+                item.note = .droppedByGateway
+                return item
+            }, at: 0)
+        }
+    }
+
+    private func verifyMissingForwardedAdmissions(_ admissionIDs: [String]) {
+        guard !admissionIDs.isEmpty, let roster = gatewayRoster, roster.state.isOnline else { return }
+        Task { @MainActor [weak self] in
+            for aid in admissionIDs {
+                guard let self, !Task.isCancelled else { return }
+                guard self.hermesNextForwarded.entries.contains(where: { $0.admissionID == aid }) else { continue }
+                do {
+                    let receipt = try await roster.request("prompt.receipt", ["admission_id": .string(aid)], timeout: .seconds(10))
+                    let status = receipt["status"]?.stringValue ?? receipt["state"]?.stringValue ?? ""
+                    if let returned = self.hermesNextForwarded.applyReceipt(admissionID: aid, status: status) {
+                        self.returnTerminatedForwarded([returned])
+                    }
+                } catch let rpc as GatewayRPCError where rpc.code == -32601 {
+                    break
+                } catch {
+                    continue
+                }
+            }
+        }
     }
 """
 
@@ -132,15 +175,10 @@ NEW_SESSION_INFO = """            // A message waiting in the gateway's own queu
                 waitingOnGateway = pending.count
             }
             let terminatedForwarded = hermesNextForwarded.applyPendingSubmissions(in: event.payload)
-            if !terminatedForwarded.isEmpty {
-                animateRows {
-                    queue.insert(contentsOf: terminatedForwarded.map { entry in
-                        var item = entry.item ?? QueuedFollowUp(text: entry.line)
-                        item.isHeld = true
-                        item.note = .droppedByGateway
-                        return item
-                    }, at: 0)
-                }
+            returnTerminatedForwarded(terminatedForwarded)
+            let missingForwarded = hermesNextForwarded.missingAdmissionIDs(in: event.payload)
+            if !missingForwarded.isEmpty {
+                verifyMissingForwardedAdmissions(missingForwarded)
             }
 """
 

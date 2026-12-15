@@ -364,7 +364,12 @@ def apply_bot_model_controls(root):
                     "                Button(\"Switch Model…\", systemImage: \"cpu\") {\n"
                     "                    hermesNextShowsBotModelPicker = true\n"
                     "                }\n"
-                    "                .disabled(conversation.isWorking || conversation.isBotTurnOpen || conversation.hermesNextIsCompacting)\n",
+                    + (
+                        "                .disabled(conversation.isWorking || conversation.isBotTurnOpen || conversation.hermesNextIsCompacting)\n"
+                        if (root / "App/Model/ConversationModel.swift").is_file()
+                        and "hermesNextIsCompacting" in (root / "App/Model/ConversationModel.swift").read_text(encoding="utf-8")
+                        else "                .disabled(conversation.isWorking || conversation.isBotTurnOpen)\n"
+                    ),
                 ),
             ],
         ),

@@ -30,6 +30,7 @@ FILES_TO_COPY = [
     "Customizations/Components/HermesNextMessageExport.swift",
     "Customizations/Components/HermesNextMagpieConsole.swift",
     "Customizations/Components/HermesNextBotCompaction.swift",
+    "Customizations/Components/HermesNextPureLogic.swift",
 ]
 
 
@@ -61,6 +62,9 @@ def test_full_apply_and_idempotency() -> None:
         # Verify injected symbols
         cm = (tmp / "App/Model/ConversationModel.swift").read_text(encoding="utf-8")
         assert "func hermesNextCompactSafely()" in cm
+        assert "func hermesNextEnsureRuntime() async throws -> String" in cm
+        assert "HermesNextContextUsageStore.shared.isCompacting(self)" in cm
+        assert (tmp / "App/HermesNext/HermesNextPureLogic.swift").is_file()
         assert "var hermesNextJumpTarget:" in cm
         compaction_comp = (tmp / "App/HermesNext/HermesNextBotCompaction.swift").read_text(encoding="utf-8")
         assert "HermesNextCompactionPolicy.canCompactSafely(" in cm and "hasFollowUps: !followUps.isEmpty" in cm
@@ -305,7 +309,11 @@ def test_component_invariants() -> None:
     ctx = (REPO / "Customizations/Components/HermesNextContextUsage.swift").read_text(encoding="utf-8")
     assert 'roster.request("session.context_breakdown"' in ctx
     assert "withThrowingTaskGroup" in ctx
-    assert "ensureRuntime" not in ctx
+    assert "hermesNextEnsureRuntime()" in ctx
+    assert "rpcError.code == 4001" in ctx
+    assert "HermesNextPureLogic.modelsMatch" in ctx
+    prefetch_region = ctx[ctx.index("func prefetchIfNeeded"):ctx.index("func assistantTurnCount")]
+    assert "hermesNextEnsureRuntime" not in prefetch_region
     assert "nonisolated struct HermesNextContextBreakdown" in ctx
 
     exp = (REPO / "Customizations/Components/HermesNextMessageExport.swift").read_text(encoding="utf-8")

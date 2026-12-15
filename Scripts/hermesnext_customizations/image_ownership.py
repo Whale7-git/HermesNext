@@ -532,6 +532,21 @@ NEW_OUTCOME = """                let outcome = SubmitAnswer(result: answer)
                 if let row = outcome.userRowID {
                     // The message's stored row: only this says which bubble these photos are (#97).
                     workspace?.imageStore.bind(submission: messageID.uuidString, row: row)
+                    hermesNextPendingImageSubmissionID = nil
+                } else if isBotChat, !images.isEmpty {
+                    // Session authority (.admitted) and gateway-forwarded (.queuedOnGateway) receipts
+                    // omit user_row_id on submit (#112); bind once persisted_turn or admission reports it.
+                    if outcome.ownsTheNextTurn {
+                        hermesNextPendingImageSubmissionID = messageID.uuidString
+                    }
+                    switch outcome {
+                    case .admitted(let admissionID), .queuedOnGateway(let admissionID):
+                        if let admissionID, !admissionID.isEmpty {
+                            hermesNextAdmissionImageSubmissions[admissionID] = messageID.uuidString
+                        }
+                    default:
+                        break
+                    }
                 }
                 guard outcome.ownsTheNextTurn else {
 """
@@ -550,10 +565,23 @@ NEW_HOLD_REMEMBER = """                if !item.images.isEmpty, let key = stable
 OLD_HOLD_RESULT = """                if SubmitAnswer(result: result).startedItsTurn {
 """
 
-NEW_HOLD_RESULT = """                if let row = SubmitAnswer(result: result).userRowID {
+NEW_HOLD_RESULT = """                let hermesNextHoldOutcome = SubmitAnswer(result: result)
+                if let row = hermesNextHoldOutcome.userRowID {
                     // A held message waits in Hermes's queue: when its answer names the stored row,
                     // its photos are bound to it (#97).
                     workspace?.imageStore.bind(submission: item.id.uuidString, row: row)
+                } else if isBotChat, !item.images.isEmpty {
+                    if hermesNextHoldOutcome.ownsTheNextTurn {
+                        hermesNextPendingImageSubmissionID = item.id.uuidString
+                    }
+                    switch hermesNextHoldOutcome {
+                    case .admitted(let admissionID), .queuedOnGateway(let admissionID):
+                        if let admissionID, !admissionID.isEmpty {
+                            hermesNextAdmissionImageSubmissions[admissionID] = item.id.uuidString
+                        }
+                    default:
+                        break
+                    }
                 }
                 if SubmitAnswer(result: result).startedItsTurn {
 """
@@ -577,15 +605,73 @@ NEW_SEND_AGAIN = """    /// Send Again: the same message as a new turn. In a Bot
 """
 
 
+OLD_USER_IMAGES_PROP = """    @ObservationIgnored private var userImages: [String: [ImageAttachment]] = [:]
+"""
+
+NEW_USER_IMAGES_PROP = """    @ObservationIgnored private var userImages: [String: [ImageAttachment]] = [:]
+    @ObservationIgnored private var hermesNextPendingImageSubmissionID: String?
+    @ObservationIgnored private var hermesNextAdmissionImageSubmissions: [String: String] = [:]
+"""
+
+OLD_FINISH_PERSISTED = """                guard finished.persisted?.isStored(in: fetched.messages)
+                        ?? TranscriptBuilder.holdsTurn(fetched.messages, after: newestBefore, stopped: stoppedByUser) else { continue }
+                transcript = fetched
+"""
+
+NEW_FINISH_PERSISTED = """                guard finished.persisted?.isStored(in: fetched.messages)
+                        ?? TranscriptBuilder.holdsTurn(fetched.messages, after: newestBefore, stopped: stoppedByUser) else { continue }
+                if let row = finished.persisted?.userRowID, let submissionID = hermesNextPendingImageSubmissionID {
+                    workspace?.imageStore.bind(submission: submissionID, row: row)
+                    hermesNextPendingImageSubmissionID = nil
+                }
+                transcript = fetched
+"""
+
+OLD_FINISH_CLEAR_LIVE = """            pendingUser = nil
+            redirectedParts = []
+            live = nil
+"""
+
+NEW_FINISH_CLEAR_LIVE = """            if let row = finished.persisted?.userRowID, let submissionID = hermesNextPendingImageSubmissionID {
+                workspace?.imageStore.bind(submission: submissionID, row: row)
+            }
+            hermesNextPendingImageSubmissionID = nil
+            pendingUser = nil
+            redirectedParts = []
+            live = nil
+"""
+
+OLD_SESSION_REPORTED = """            // Another device switched this chat's model (`config.set`).
+            sessionReported(event.payload)
+"""
+
+NEW_SESSION_REPORTED = """            // Another device switched this chat's model (`config.set`).
+            sessionReported(event.payload)
+            if !hermesNextAdmissionImageSubmissions.isEmpty, case .array(let pendingRows)? = event.payload["pending_submissions"] {
+                for pendingRow in pendingRows {
+                    guard let aid = pendingRow["admission_id"]?.stringValue,
+                          let submissionID = hermesNextAdmissionImageSubmissions[aid],
+                          let row = pendingRow["user_row_id"]?.truncatedIntValue else { continue }
+                    workspace?.imageStore.bind(submission: submissionID, row: row)
+                    hermesNextAdmissionImageSubmissions.removeValue(forKey: aid)
+                }
+            }
+"""
+
+
 def transform_model(text):
     """`ConversationModel` keeps photos under the message's own id and shows only tied rows."""
     for old, new, label in (
+        (OLD_USER_IMAGES_PROP, NEW_USER_IMAGES_PROP, "image ownership pending state"),
         (OLD_RESOLVE, NEW_RESOLVE, "image resolve"),
         (OLD_START, NEW_START, "image remember on send"),
         (OLD_GATEWAY_REMEMBER, NEW_GATEWAY_REMEMBER, "image remember gateway turn"),
         (OLD_OUTCOME, NEW_OUTCOME, "image bind on receipt"),
         (OLD_HOLD_REMEMBER, NEW_HOLD_REMEMBER, "image remember held message"),
         (OLD_HOLD_RESULT, NEW_HOLD_RESULT, "image bind held receipt"),
+        (OLD_FINISH_PERSISTED, NEW_FINISH_PERSISTED, "image bind on persisted turn"),
+        (OLD_FINISH_CLEAR_LIVE, NEW_FINISH_CLEAR_LIVE, "image clear pending submission"),
+        (OLD_SESSION_REPORTED, NEW_SESSION_REPORTED, "image bind on gateway admission"),
         (OLD_SEND_AGAIN, NEW_SEND_AGAIN, "send again guard"),
     ):
         text = _replace(text, old, new, label)
