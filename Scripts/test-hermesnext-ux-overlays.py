@@ -152,6 +152,10 @@ class UXOverlayTests(unittest.TestCase):
             self.assertIn("ConversationModel.scopedQueueKey(gatewayID: bot.id, stableKey: session.stableID)", ws)
             self.assertIn("hermesnext.queuePaused.", helper)
             self.assertIn("hermesnext.queuePaused.gw-", ws)
+            # #129: other-bot-chat convenience init must reload/reset queuePaused from otherQueueKey
+            other_init = conv.split("convenience init(roster: BotRoster, botName: String, chatID: String?, workspace: BotWorkspace?)", 1)[1].split("    }", 1)[0]
+            self.assertIn('let otherQueueKey = "bot-\\(roster.botID.uuidString)-\\(key)"', other_init)
+            self.assertIn("queuePaused = queue.isEmpty ? false : Self.loadQueuePaused(key: otherQueueKey)", other_init)
 
     def test_queue_store_safe_write_and_atomic_rollback(self):
         with tempfile.TemporaryDirectory() as tmp:

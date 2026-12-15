@@ -3,9 +3,9 @@
 HermesNext 坚持**上游源码零差异**原则：Git 仓库中所有上游受保护路径（`App/`、`Packages/`、`Push/`、`UITests/`、`Share/`、`project.yml`、`Hermes.xcodeproj`、`CHANGELOG.md`）均与上游 [`vburojevic/hermes`](https://github.com/vburojevic/hermes) 保持完全一致。所有定制修改仅在构建阶段由 `Scripts/prepare-hermesnext.py`、`Scripts/apply-hermesnext-stability-overlays.py`、`Scripts/apply-hermesnext-voice-overlays.py`、`Scripts/apply-hermesnext-ux-overlays.py` 与 `Scripts/apply-hermesnext-customizations.py` 注入到临时工作区。
 
 - **当前已验证上游基线**：`vburojevic/hermes@8edd8e2`
-- **当前对应发布版本**：`1.0.58 (Build 58)`
+- **当前对应发布版本**：`1.0.59 (Build 59)`
 
-## 定制功能总表（43 项，与 `HermesNextBuildManifest` 一一对应）
+## 定制功能总表（45 项，与 `HermesNextBuildManifest` 一一对应）
 
 | 功能 ID | 注入脚本 / 函数 | 功能说明 | 接入位置（上游文件） | 外部依赖 | 兼容状态 | 失效 / 降级行为 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -14,6 +14,7 @@ HermesNext 坚持**上游源码零差异**原则：Git 仓库中所有上游受�
 | `hermespush_catalog` | `apply_hermespush_catalog` | 仅提取 `HermesPush` 实际引用的 `String(localized:)` 键注入其 `Bundle.module`（避免 Xcode 27 符号大小写冲突） | `Packages/HermesKit/Sources/HermesPush/Resources/Localizable.xcstrings` | `Customizations/Localization/Localizable.xcstrings` | ✅ `8edd8e2` 已验证 | `Resources` 目录缺失或布局变更时打 `::warning::` 并跳过，保留上游英文 |
 | `widgets_catalog` | `apply_widgets_catalog` | 向 `Push/Widgets` 注入灵动岛与锁屏卡片简体中文词库（等待确认、需要你确认、已完成、未完成、拒绝/允许等） | `Push/Widgets/Localizable.xcstrings` | 无 | ✅ `8edd8e2` 已验证 | `Push/Widgets` 目录缺失或布局变更时打 `::warning::` 并跳过，保留上游英文 |
 | `notification_content_catalog` | `apply_notification_content_catalog` | 向 `Push/NotificationContent` 注入富通知扩展（授权请求、多问题回答卡片等）简体中文词库 | `Push/NotificationContent/Localizable.xcstrings` | 无 | ✅ `8edd8e2` 已验证 | `Push/NotificationContent` 目录缺失或布局变更时打 `::warning::` 并跳过，保留上游英文 |
+| `share_catalog` | `apply_share_catalog` | 向 `Share/` 独立扩展注入简体中文词库（分享提示、照片/文件大小限制、网关未连接引导等） | `Share/Localizable.xcstrings` | 无 | ✅ `8edd8e2` 已验证 | `Share/` 目录缺失或布局变更时打 `::warning::` 并跳过，保留上游英文 |
 | `infoplist_catalog` | `apply_infoplist_catalog` | 注入 iOS 相机、麦克风、通知、定位等系统权限弹窗的简体中文说明 | `App/Resources/InfoPlist.xcstrings` | `Customizations/Localization/InfoPlist.xcstrings` | ✅ `8edd8e2` 已验证 | 源文件缺失时静默跳过；布局变更时打 `::warning::` 并保留上游权限文案 |
 | `native_language_settings` | `apply` | 向 `Info.plist` 写入 `UIPrefersShowingLanguageSettings = true`，启用 iOS 系统设置内语言切换 | `App/Resources/Info.plist` | 无 | ✅ `8edd8e2` 已验证 | 直接写入 `Info.plist`（若文件缺失将抛出异常中止脚本） |
 | `theme` | `apply_theme` | 按行精准替换 `Theme.swift` 中的颜色/主题 Token | `App/Design/Theme.swift` | `Customizations/Theme/tokens.json` | ✅ `8edd8e2` 已验证 | **整套原子回退**：任一 Token 匹配次数不等于 1 时，打 `::warning::` 并完整保留上游主题 |
@@ -41,6 +42,7 @@ HermesNext 坚持**上游源码零差异**原则：Git 仓库中所有上游受�
 | `queue_store_safe_write` | `apply-hermesnext-ux-overlays.py` (`apply_queue_store_safe_write`) | 仅在所有新附件 blob 与 `queue.json` 原子写入全部成功后才清理旧附件，避免磁盘满或 I/O 失败时误删最后一份有效附件 | `App/Model/FollowUps.swift` | 无 | ✅ `8edd8e2` 已验证 | 单锚点原子回退：锚点失配时不修改文件并打 `::warning::`，保留上游写入逻辑 |
 | `waiting_queue_migration` | `apply-hermesnext-ux-overlays.py` (`apply_waiting_queue_migration`) | 将旧版未带网关前缀的排队消息与附件在原子校验与落盘成功后再迁移至新网关作用域目录，避免升级时丢队列或半迁移污染 | `App/Model/FollowUps.swift`、`App/Model/ConversationModel.swift`、`App/Model/BotWorkspace.swift` | `Scripts/hermesnext_customizations/waiting_queue_migration.py` | ✅ `8edd8e2` 已验证 | 跨三文件原子回退（且依赖 `queue_store_safe_write` 与 `gateway_scoped_queue_key`）：任一锚点失配时不修改任何文件并打 `::warning::` |
 | `about_customizations` | `apply_about_customizations` + `write_build_manifest` | 在「设置 → 关于」增加 `HermesNext 定制` 入口，集中提供 UI 开关（卡片列表、网关排序）、Magpie 控制台配置、Bark 通知跳转助手（默认不附带设备 Key，支持显式开关）、本地灵动岛与定位保活（含权限状态、保活上限、停留时长与后台本地通知开关）、稳定性与模型设置修复汇总、39 项构建期补丁体检表与 Releases 链接 | `App/Views/Settings/SettingsView.swift` | `Customizations/Components/HermesNextAboutView.swift` | ✅ `8edd8e2` 已验证 | 单锚点失配时删除已复制组件并打 `::warning::`，保留上游「关于」页 |
+| `changelog_overlay` | `apply_changelog_overlay` | 构建期将 `Customizations/CHANGELOG-hermesnext.md` 叠加至 `CHANGELOG.md` 顶部，并将 `Changelog.builds` 改为 HermesNext 分区数值降序以防 Build 100+ 击穿 What's New（#131） | `CHANGELOG.md`<br>`Packages/HermesKit/Sources/HermesKit/Support/Changelog.swift` | `Customizations/CHANGELOG-hermesnext.md` | ✅ `8edd8e2` 已验证 | **跨双文件原子回退**：任一锚点失配时不修改文件并打 `::warning::`，保留上游日志与排序 |
 | `helper_team_dedup` | `apply-hermesnext-stability-overlays.py` (`apply_helper_team_dedup`) | 修复 `spawn_requested` 缺少 `delegation_id` 时重复生成「Waiting for free slot」子代理团队卡片的问题 | `Packages/HermesKit/Sources/HermesKit/Helpers/HelperTracker.swift` | 无 | ✅ `8edd8e2` 已验证 | 锚点失配时打 `::warning::` 并跳过，保留上游 `HelperTracker` 逻辑 |
 | `resting_and_local_items_fix` | `apply-hermesnext-stability-overlays.py` (`apply_resting_and_local_items_fix`) | 将休眠提示改为状态驱动（唤醒或发送消息自动清除），并防止孤立 `localItems` 掉落在更新回复之后 | `App/Model/ConversationModel.swift`<br>`App/Views/Chat/TranscriptView.swift` | 无 | ✅ `8edd8e2` 已验证 | **跨双文件原子回退**：任一锚点失配时不修改文件并打 `::warning::` |
 | `inspector_team_tab_fix` | `apply-hermesnext-stability-overlays.py` (`apply_inspector_team_tab_fix`) | 对 Inspector 团队标签页去重、清理失效孤立团队键、修复无限骨架屏加载，并在缺失子代理时展示本地化回退文案 | `App/Model/Inspector/InspectorModel.swift`<br>`App/Views/Helpers/TeamViews.swift` | 无 | ✅ `8edd8e2` 已验证 | **跨双文件原子回退**：任一锚点失配时不修改文件并打 `::warning::` |
