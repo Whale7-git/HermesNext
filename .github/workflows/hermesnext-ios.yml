@@ -287,7 +287,7 @@ jobs:
           app = pathlib.Path(os.environ["APP_PATH"])
           build = os.environ["BUILD_NUMBER"]
           bundles = [(app, "com.whale7.hermesnext")]
-          for name in ("HermesNotificationService", "HermesNotificationContent", "HermesWidgets"):
+          for name in ("HermesNotificationService", "HermesNotificationContent", "HermesWidgets", "HermesShare"):
               suffix = name.removeprefix("Hermes")
               bundles.append((app / "PlugIns" / (name + ".appex"), "com.whale7.hermesnext." + suffix))
           for bundle, expected in bundles:

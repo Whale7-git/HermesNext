@@ -1,7 +1,7 @@
 {
-  "version": "1.0.57",
-  "build": "57",
-  "upstream_sha": "555a389",
-  "notes": "HermesNext 1.0.57 (Build 57) — 集中修复 8 项客户端与构建门禁问题（#111–#118）：网关转发队列接入 prompt.receipt 核销与非文本消息指纹匹配（#111）；Bot 图片归属补齐 .admitted / .queuedOnGateway 与 persisted_turn.user_row_id 延迟绑定（#112）；后台本地灵动岛与保活断连判定优先读取 Bot WebSocket 连接态（#113）；上下文用量详情页冷开自动 ensureRuntime 并兼容模型别名与压缩防双击（#114）；模型切换控件与上下文压缩属性解耦（#115）；CI 发布流水线新增全量 43 项 Overlay 强校验门禁（#116）；Swift 逻辑单测改为直接编译真实纯 Foundation 组件并修复 Python 3.12 SyntaxWarning（#117）；灵动岛展开态右上角计时器强制单行防折行（#118）。上游源码保持 0 diff。",
-  "release_notes": "HermesNext 1.0.57 (Build 57) — 集中修复 8 项客户端与构建门禁问题（#111–#118）：网关转发队列接入 prompt.receipt 核销与非文本消息指纹匹配（#111）；Bot 图片归属补齐 .admitted / .queuedOnGateway 与 persisted_turn.user_row_id 延迟绑定（#112）；后台本地灵动岛与保活断连判定优先读取 Bot WebSocket 连接态（#113）；上下文用量详情页冷开自动 ensureRuntime 并兼容模型别名与压缩防双击（#114）；模型切换控件与上下文压缩属性解耦（#115）；CI 发布流水线新增全量 43 项 Overlay 强校验门禁（#116）；Swift 逻辑单测改为直接编译真实纯 Foundation 组件并修复 Python 3.12 SyntaxWarning（#117）；灵动岛展开态右上角计时器强制单行防折行（#118）。上游源码保持 0 diff。"
+  "version": "1.0.58",
+  "build": "58",
+  "upstream_sha": "8edd8e2",
+  "notes": "HermesNext 1.0.58 (Build 58) — 同步上游至 vburojevic/hermes@8edd8e2（28 commits，Closes #126）：引入 iOS/Mac 共享扩展（HermesShare）、主屏/锁屏 Bot 小组件（BotWidget）、版本历史页（Version History）、Bot 存档重开与多会话、Skills 开关、公式/图表小组件与自定义请求头；适配全部 7 处上游重构锚点，为 HermesShare 与 BotWidget 接入 hermesnext:// 独立深链并在 CI 补齐 HermesShare.appex 打包校验；新增构建期双层叠加 CHANGELOG.md（版本历史页置顶显示 HermesNext 构建记录并保留完整上游历史）。上游源码保持 0 diff。",
+  "release_notes": "HermesNext 1.0.58 (Build 58) — 同步上游至 vburojevic/hermes@8edd8e2（28 commits，Closes #126）：引入 iOS/Mac 共享扩展（HermesShare）、主屏/锁屏 Bot 小组件（BotWidget）、版本历史页（Version History）、Bot 存档重开与多会话、Skills 开关、公式/图表小组件与自定义请求头；适配全部 7 处上游重构锚点，为 HermesShare 与 BotWidget 接入 hermesnext:// 独立深链并在 CI 补齐 HermesShare.appex 打包校验；新增构建期双层叠加 CHANGELOG.md（版本历史页置顶显示 HermesNext 构建记录并保留完整上游历史）。上游源码保持 0 diff。"
 }

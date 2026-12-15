@@ -306,7 +306,6 @@ def apply_chat_screen_shell(
         "                    conversation.send()\n"
         "                }\n"
         "                .disabled(conversation.isWorking || conversation.sessionID == nil)\n"
-        "            }"
     )
     bot_compact_button = (
         "                Button(\"Compact Chat\", systemImage: \"arrow.down.right.and.arrow.up.left\") {\n"
@@ -332,7 +331,6 @@ def apply_chat_screen_shell(
         "                    onOpenMagpie: { hermesNextChatSheet = .magpie(tab: $0) },\n"
         "                    onOpenMagpieSettings: { hermesNextChatSheet = .magpieSettings }\n"
         "                )\n"
-        "            }"
     )
     step6, ok6 = _replace_once(step5, bot_menu_anchor, bot_menu_inject)
     if not ok6:

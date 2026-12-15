@@ -462,8 +462,8 @@ def apply_local_live_activity(root):
 
     activity_model_expected = "            if let local, let token, let expected, token == expected { return local }"
     activity_model_replacement = "            if let local, (sealed == nil && token == nil) || (token != nil && token == expected) { return local }"
-    push_center_expected = "        let appID = shared.gateway(notice.gateway?.id)?.appID ?? model.selectedBotID"
-    push_center_replacement = "        let appID = shared.gateway(notice.gateway?.id)?.appID ?? notice.gateway.flatMap({ UUID(uuidString: $0.id) }) ?? model.selectedBotID"
+    # Upstream NoticeGateway.resolve natively resolves raw workspace UUIDs (UUID(uuidString: id)).
+    push_center_expected = "        return NoticeGateway.resolve("
 
     roster_patches = [
         (
@@ -574,7 +574,7 @@ def apply_local_live_activity(root):
         w_text = w_text.replace(e, r, 1)
     widget_path.write_text(w_text)
     activity_model_path.write_text(m_text.replace(activity_model_expected, activity_model_replacement, 1))
-    push_center_path.write_text(p_text.replace(push_center_expected, push_center_replacement, 1))
+    # PushCenter.swift already resolves raw workspace UUIDs via NoticeGateway.resolve; no rewrite needed.
     for e, r in roster_patches:
         r_text = r_text.replace(e, r, 1)
     roster_path.write_text(r_text)

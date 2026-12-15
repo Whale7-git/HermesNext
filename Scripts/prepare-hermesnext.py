@@ -47,7 +47,41 @@ replace_required("HERMES_ICLOUD_KEY_VALUE_SYNC: YES", "HERMES_ICLOUD_KEY_VALUE_S
 # Do not point a separately distributed Mac build at the official update feed.
 replace_required("HERMES_APPCAST_URL: https://github.com/vburojevic/hermes-releases/releases/latest/download/appcast.xml", 'HERMES_APPCAST_URL: ""')
 replace_required("HERMES_SPARKLE_PUBLIC_KEY: IUPLRKpg3gIVLpvG7a59SUTYCB6j707Jwmk9oYNlP4c=", 'HERMES_SPARKLE_PUBLIC_KEY: ""')
+# Route HermesShare extension hand-offs directly to HermesNext in Release builds while keeping main app's
+# HERMES_URL_SCHEME as hermesapp (apply_url_scheme appends hermesnext so both schemes remain registered).
+replace_required(
+    "        CODE_SIGN_ENTITLEMENTS: Share/Share.entitlements\n"
+    "        HERMES_URL_SCHEME: hermesapp\n",
+    "        CODE_SIGN_ENTITLEMENTS: Share/Share.entitlements\n"
+    "        HERMES_URL_SCHEME: hermesnext\n",
+)
+replace_required(
+    "        Release:\n"
+    "          HERMES_URL_SCHEME: hermesapp\n"
+    '          "CODE_SIGN_STYLE[sdk=iphoneos*]": Manual\n'
+    '          "CODE_SIGN_IDENTITY[sdk=iphoneos*]": Apple Distribution\n'
+    '          "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]": Hermes Share App Store\n',
+    "        Release:\n"
+    "          HERMES_URL_SCHEME: hermesnext\n"
+    '          "CODE_SIGN_STYLE[sdk=iphoneos*]": Manual\n'
+    '          "CODE_SIGN_IDENTITY[sdk=iphoneos*]": Apple Distribution\n'
+    '          "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]": Hermes Share App Store\n',
+)
 project.write_text(text)
+
+# Build-time overlaid CHANGELOG.md: prepend HermesNext release history above upstream's "## 1.0 beta"
+# so Settings -> Version History shows HermesNext builds on top while keeping Git CHANGELOG.md untouched.
+hn_changelog = root / "Customizations/CHANGELOG-hermesnext.md"
+upstream_changelog = root / "CHANGELOG.md"
+if hn_changelog.is_file() and upstream_changelog.is_file():
+    up_text = upstream_changelog.read_text(encoding="utf-8")
+    hn_text = hn_changelog.read_text(encoding="utf-8").strip()
+    marker = "\n## 1.0 beta\n"
+    if marker in up_text and "## HermesNext " not in up_text:
+        upstream_changelog.write_text(
+            up_text.replace(marker, "\n" + hn_text + "\n" + marker, 1),
+            encoding="utf-8",
+        )
 
 stability_test = root / "Scripts/test-hermesnext-stability-overlays.py"
 stability_apply = root / "Scripts/apply-hermesnext-stability-overlays.py"

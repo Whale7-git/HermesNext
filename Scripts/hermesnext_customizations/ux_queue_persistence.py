@@ -63,7 +63,7 @@ def apply_gateway_scoped_queue_key(root):
     conv_patches = [
         (
             "    private var queueKey: String? {\n"
-            '        if let botName, let roster { return "bot-\\(roster.botID.uuidString)-\\(botName)" }\n'
+            "        if let botStoreKey { return botStoreKey }\n"
             "        return stableKey ?? waitingChat?.key\n"
             "    }",
             "    static func scopedQueueKey(gatewayID: UUID?, stableKey: String) -> String {\n"
@@ -72,7 +72,7 @@ def apply_gateway_scoped_queue_key(root):
             "    }\n"
             "\n"
             "    private var queueKey: String? {\n"
-            '        if let botName, let roster { return "bot-\\(roster.botID.uuidString)-\\(botName)" }\n'
+            "        if let botStoreKey { return botStoreKey }\n"
             "        if let stableKey { return Self.scopedQueueKey(gatewayID: workspace?.id, stableKey: stableKey) }\n"
             "        return waitingChat?.key\n"
             "    }",

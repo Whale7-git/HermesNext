@@ -213,9 +213,9 @@ def apply_resting_and_local_items_fix(root):
         }""",
         ),
         (
-            "        connectionNote = nil\n"
+            "        if connectionNote != nil { connectionNote = nil }\n"
             '        if Self.turnEvents.contains(event.type) || event.type == "message.complete" {',
-            "        connectionNote = nil\n"
+            "        if connectionNote != nil { connectionNote = nil }\n"
             "        if isResting { isResting = false }\n"
             '        if Self.turnEvents.contains(event.type) || event.type == "message.complete" {',
         ),
