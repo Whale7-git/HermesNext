@@ -12,6 +12,7 @@ struct HermesNextBadgeShortcut: Equatable, Sendable {
     enum Kind: String, Equatable, Sendable {
         case session
         case bot
+        case botChat
         case group
     }
 
@@ -154,6 +155,31 @@ enum HermesNextBadgeQuickActions {
                 since: since
             )
         }
+        if let parsed = BotChats.parse(key: key) {
+            if !visibleBotNames.isEmpty && !visibleBotNames.contains(parsed.bot) { return nil }
+            let otherChat = workspace.roster?.otherChats[parsed.bot]?.first(where: { $0.id == parsed.chatID })
+            let botProfile = workspace.roster?.bot(named: parsed.bot)
+            let botTitle = botProfile?.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let chatTitle = otherChat?.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let title: String
+            if !chatTitle.isEmpty {
+                title = chatTitle
+            } else if !botTitle.isEmpty {
+                title = botTitle
+            } else {
+                title = parsed.bot
+            }
+            let since = otherChat?.time ?? botProfile?.chatActivity ?? fallbackDate
+            return HermesNextBadgeShortcut(
+                gatewayID: gatewayID,
+                gatewayName: gatewayName,
+                kind: .botChat,
+                targetID: key,
+                title: title,
+                needsYou: needsYou,
+                since: since
+            )
+        }
         guard let session = workspace.session(forKey: key) else { return nil }
         return HermesNextBadgeShortcut(
             gatewayID: gatewayID,
@@ -265,6 +291,25 @@ enum HermesNextBadgeQuickActions {
                     if roster.profiles.contains(where: { $0.name == request.targetID }) {
                         workspace.sidebarMode = .bots
                         workspace.selection = .bot(request.targetID)
+                        return
+                    }
+                    if roster.hasLiveList || ContinuousClock.now >= deadline {
+                        workspace.showChatList()
+                        return
+                    }
+                } else if ContinuousClock.now >= deadline {
+                    workspace.showChatList()
+                    return
+                }
+            case .botChat:
+                guard let parsed = BotChats.parse(key: request.targetID) else {
+                    workspace.showChatList()
+                    return
+                }
+                if let roster = workspace.roster, roster.hasLoaded {
+                    if roster.profiles.contains(where: { $0.name == parsed.bot }) {
+                        workspace.sidebarMode = .bots
+                        workspace.pick(.botChat(parsed.bot, parsed.chatID))
                         return
                     }
                     if roster.hasLiveList || ContinuousClock.now >= deadline {

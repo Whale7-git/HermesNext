@@ -129,7 +129,7 @@ jobs:
           base="$(git merge-base HEAD origin/upstream-sync)"
           echo "Upstream base: $base"
           git diff --stat "$base" HEAD
-          git diff --exit-code "$base" HEAD -- App Packages Push UITests project.yml Hermes.xcodeproj
+          git diff --exit-code "$base" HEAD -- App Packages Push UITests Share project.yml Hermes.xcodeproj CHANGELOG.md
           echo "Commits not yet integrated from upstream-sync: $(git rev-list --count HEAD..origin/upstream-sync)"
       - name: Check language catalog and overlay tests
         run: |

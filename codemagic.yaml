@@ -47,7 +47,7 @@ workflows:
           base="$(git merge-base HEAD origin/upstream-sync)"
           echo "Upstream base: $base"
           git diff --stat "$base" HEAD
-          git diff --exit-code "$base" HEAD -- App Packages Push UITests project.yml Hermes.xcodeproj
+          git diff --exit-code "$base" HEAD -- App Packages Push UITests Share project.yml Hermes.xcodeproj CHANGELOG.md
 
       - name: Check and apply customizations
         script: |

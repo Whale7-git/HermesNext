@@ -67,21 +67,24 @@ replace_required(
     '          "CODE_SIGN_IDENTITY[sdk=iphoneos*]": Apple Distribution\n'
     '          "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]": Hermes Share App Store\n',
 )
+# Also route HermesMacShare to hermesnext in base & Release (#132).
+replace_required(
+    "        ENABLE_HARDENED_RUNTIME: YES\n"
+    "        HERMES_URL_SCHEME: hermesapp\n",
+    "        ENABLE_HARDENED_RUNTIME: YES\n"
+    "        HERMES_URL_SCHEME: hermesnext\n",
+)
+replace_required(
+    "        Release:\n"
+    "          HERMES_URL_SCHEME: hermesapp\n"
+    "          CODE_SIGN_STYLE: Manual\n"
+    "          CODE_SIGN_IDENTITY: Developer ID Application\n",
+    "        Release:\n"
+    "          HERMES_URL_SCHEME: hermesnext\n"
+    "          CODE_SIGN_STYLE: Manual\n"
+    "          CODE_SIGN_IDENTITY: Developer ID Application\n",
+)
 project.write_text(text)
-
-# Build-time overlaid CHANGELOG.md: prepend HermesNext release history above upstream's "## 1.0 beta"
-# so Settings -> Version History shows HermesNext builds on top while keeping Git CHANGELOG.md untouched.
-hn_changelog = root / "Customizations/CHANGELOG-hermesnext.md"
-upstream_changelog = root / "CHANGELOG.md"
-if hn_changelog.is_file() and upstream_changelog.is_file():
-    up_text = upstream_changelog.read_text(encoding="utf-8")
-    hn_text = hn_changelog.read_text(encoding="utf-8").strip()
-    marker = "\n## 1.0 beta\n"
-    if marker in up_text and "## HermesNext " not in up_text:
-        upstream_changelog.write_text(
-            up_text.replace(marker, "\n" + hn_text + "\n" + marker, 1),
-            encoding="utf-8",
-        )
 
 stability_test = root / "Scripts/test-hermesnext-stability-overlays.py"
 stability_apply = root / "Scripts/apply-hermesnext-stability-overlays.py"

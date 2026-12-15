@@ -354,7 +354,7 @@ class CustomizationsTests(unittest.TestCase):
         import re
         patch_ids = re.findall(r'\("([a-z0-9_]+)",\s*"', manifest_body)
         readme_ids = re.findall(r"^\|\s*`([a-z0-9_]+)`\s*\|", readme, re.MULTILINE)
-        self.assertEqual(len(patch_ids), 43)
+        self.assertEqual(len(patch_ids), 45)
         self.assertEqual(set(patch_ids), set(readme_ids), "Build manifest and Customizations/README.md must match bidirectionally")
         patch_titles = re.findall(r'\("[a-z0-9_]+",\s*"([^"]+)"', manifest_body)
         zh_next = json.loads((repo_root / "Customizations/Localization/zh-Hans-hermesnext.json").read_text(encoding="utf-8"))
@@ -508,6 +508,91 @@ class CustomizationsTests(unittest.TestCase):
             self.assertFalse(overlay.apply_bot_model_controls(root))
             self.assertFalse((root / "App/HermesNext/HermesNextBotModelControls.swift").exists())
             self.assertEqual((root / "App/Model/ConversationModel.swift").read_text(encoding="utf-8"), orig_cm)
+
+
+    def test_share_catalog_injection_and_format_specifiers(self):
+        import re
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "Share").mkdir(parents=True)
+            self.assertTrue(overlay.apply_share_catalog(root))
+            catalog_path = root / "Share/Localizable.xcstrings"
+            self.assertTrue(catalog_path.is_file())
+            data = json.loads(catalog_path.read_text(encoding="utf-8"))
+            strings = data["strings"]
+            self.assertEqual(len(strings), 26)
+            spec_re = re.compile(r"%(?:\d+\$)?(lld|ld|d|@|f)")
+            for key, entry in strings.items():
+                zh = entry["localizations"]["zh-Hans"]["stringUnit"]["value"]
+                self.assertTrue(zh.strip(), f"empty translation for {key}")
+                self.assertEqual(
+                    sorted(spec_re.findall(key)),
+                    sorted(spec_re.findall(zh)),
+                    f"format specifier mismatch for {key}: {zh}",
+                )
+
+    def test_changelog_overlay_numeric_sort_and_atomic_rollback(self):
+        rel_files = [
+            "CHANGELOG.md",
+            "Customizations/CHANGELOG-hermesnext.md",
+            "Packages/HermesKit/Sources/HermesKit/Support/Changelog.swift",
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            for rel in rel_files:
+                dst = root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / rel, dst)
+            self.assertTrue(overlay.apply_changelog_overlay(root))
+            merged = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+            swift = (root / "Packages/HermesKit/Sources/HermesKit/Support/Changelog.swift").read_text(encoding="utf-8")
+            self.assertIn("## HermesNext 1.0", merged)
+            self.assertLess(merged.index("## HermesNext 1.0"), merged.index("## 1.0 beta"))
+            self.assertIn('lhs.version.hasPrefix("HermesNext")', swift)
+            self.assertIn("Int(lhs.number)", swift)
+            # Idempotent second run
+            self.assertTrue(overlay.apply_changelog_overlay(root))
+            self.assertEqual((root / "CHANGELOG.md").read_text(encoding="utf-8"), merged)
+
+        # Anchor mismatch in Changelog.swift must roll back CHANGELOG.md atomically
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            for rel in rel_files:
+                dst = root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / rel, dst)
+            orig_md = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+            (root / "Packages/HermesKit/Sources/HermesKit/Support/Changelog.swift").write_text("// broken\n", encoding="utf-8")
+            self.assertFalse(overlay.apply_changelog_overlay(root))
+            self.assertEqual((root / "CHANGELOG.md").read_text(encoding="utf-8"), orig_md)
+
+    def test_badge_quick_actions_supports_bot_chat_keys(self):
+        src = (ROOT / "Customizations/Components/HermesNextBadgeQuickActions.swift").read_text(encoding="utf-8")
+        self.assertIn("case botChat", src)
+        self.assertIn("BotChats.parse(key: key)", src)
+        self.assertIn("workspace.roster?.otherChats[parsed.bot]", src)
+        self.assertIn("workspace.pick(.botChat(parsed.bot, parsed.chatID))", src)
+
+    def test_prepare_hermesnext_routes_mac_share_url_scheme(self):
+        import subprocess, sys
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            shutil.copyfile(ROOT / "project.yml", root / "project.yml")
+            shutil.copyfile(ROOT / "CHANGELOG.md", root / "CHANGELOG.md")
+            for rel_dir in ["Scripts", "Customizations", "App", "Packages", "Push", "Share"]:
+                shutil.copytree(ROOT / rel_dir, root / rel_dir)
+            res = subprocess.run(
+                [sys.executable, str(root / "Scripts/prepare-hermesnext.py")],
+                cwd=str(root),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            self.assertEqual(res.returncode, 0, msg=res.stderr or res.stdout)
+            proj = (root / "project.yml").read_text(encoding="utf-8")
+            mac_share = proj.split("  HermesMacShare:", 1)[1].split("  HermesUITests:", 1)[0]
+            self.assertEqual(mac_share.count("HERMES_URL_SCHEME: hermesnext"), 2)
+            self.assertNotIn("HERMES_URL_SCHEME: hermes\n", mac_share)
 
 if __name__ == "__main__":
     unittest.main()

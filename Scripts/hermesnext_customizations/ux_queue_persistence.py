@@ -279,6 +279,16 @@ def apply_persist_queue_paused(root):
             "            self.queuePaused = Self.loadQueuePaused(key: botQueueKey)\n"
             "        }",
         ),
+        (
+            '        queue = FollowUpQueueStore.load(key: "bot-\\(roster.botID.uuidString)-\\(key)")\n'
+            '        keptFromBefore = FollowUpQueueStore.loadOutbox(key: "bot-\\(roster.botID.uuidString)-\\(key)")\n'
+            "    }",
+            '        let otherQueueKey = "bot-\\(roster.botID.uuidString)-\\(key)"\n'
+            "        queue = FollowUpQueueStore.load(key: otherQueueKey)\n"
+            "        keptFromBefore = FollowUpQueueStore.loadOutbox(key: otherQueueKey)\n"
+            "        queuePaused = queue.isEmpty ? false : Self.loadQueuePaused(key: otherQueueKey)\n"
+            "    }",
+        ),
     ]
 
     ws_patches = [

@@ -32,6 +32,63 @@ def apply_about_customizations(root):
     return ok
 
 
+def apply_changelog_overlay(root):
+    """Prepend Customizations/CHANGELOG-hermesnext.md onto CHANGELOG.md and fix Build 100+ sort in Changelog.swift (#131)."""
+    hn_changelog = root / "Customizations/CHANGELOG-hermesnext.md"
+    upstream_changelog = root / "CHANGELOG.md"
+    changelog_swift = root / "Packages/HermesKit/Sources/HermesKit/Support/Changelog.swift"
+    if not hn_changelog.is_file() or not upstream_changelog.is_file() or not changelog_swift.is_file():
+        warning("changelog overlay: source missing; keeping upstream")
+        return False
+
+    up_text = upstream_changelog.read_text(encoding="utf-8")
+    hn_text = hn_changelog.read_text(encoding="utf-8").strip()
+    swift_text = changelog_swift.read_text(encoding="utf-8")
+
+    marker = "\n## 1.0 beta\n"
+    swift_expected = (
+        "    public var builds: [ChangelogBuild] {\n"
+        "        versions.flatMap(\\.builds).sorted { $0.number > $1.number }\n"
+        "    }"
+    )
+    swift_replacement = (
+        "    public var builds: [ChangelogBuild] {\n"
+        "        versions.flatMap(\\.builds).sorted { lhs, rhs in\n"
+        '            let lNext = lhs.version.hasPrefix("HermesNext")\n'
+        '            let rNext = rhs.version.hasPrefix("HermesNext")\n'
+        "            if lNext != rNext { return lNext }\n"
+        "            let lNum = Int(lhs.number) ?? 0\n"
+        "            let rNum = Int(rhs.number) ?? 0\n"
+        "            if lNum != rNum { return lNum > rNum }\n"
+        "            return lhs.number > rhs.number\n"
+        "        }\n"
+        "    }"
+    )
+
+    already_prepended = "## HermesNext " in up_text
+    already_patched_swift = 'lhs.version.hasPrefix("HermesNext")' in swift_text
+    if already_prepended and already_patched_swift:
+        return True
+    if not already_prepended and up_text.count(marker) != 1:
+        warning("changelog overlay: CHANGELOG.md marker changed; keeping upstream")
+        return False
+    if not already_patched_swift and swift_text.count(swift_expected) != 1:
+        warning("changelog overlay: Changelog.swift builds sort anchor changed; keeping upstream")
+        return False
+
+    if not already_prepended:
+        upstream_changelog.write_text(
+            up_text.replace(marker, "\n" + hn_text + "\n" + marker, 1),
+            encoding="utf-8",
+        )
+    if not already_patched_swift:
+        changelog_swift.write_text(
+            swift_text.replace(swift_expected, swift_replacement, 1),
+            encoding="utf-8",
+        )
+    return True
+
+
 def _status_bool(value):
     if isinstance(value, dict):
         return bool(value) and all(bool(v) for v in value.values())
@@ -56,6 +113,7 @@ def write_build_manifest(root, result):
         ("hermespush_catalog", "HermesPush Chinese Catalog", "HermesPush/Resources", _status_bool(result.get("hermespush_catalog"))),
         ("widgets_catalog", "Dynamic Island & Lock Screen Catalog", "Push/Widgets/Localizable.xcstrings", _status_bool(result.get("widgets_catalog"))),
         ("notification_content_catalog", "Notification Content Chinese Catalog", "Push/NotificationContent/Localizable.xcstrings", _status_bool(result.get("notification_content_catalog"))),
+        ("share_catalog", "Share Extension Chinese Catalog", "Share/Localizable.xcstrings", _status_bool(result.get("share_catalog"))),
         ("infoplist_catalog", "System Permission Prompts Localization", "App/Resources/InfoPlist.xcstrings", _status_bool(result.get("infoplist_catalog"))),
         ("native_language_settings", "iOS Settings Language Entry", "App/Resources/Info.plist", _status_bool(result.get("native_language_settings"))),
         ("theme", "Theme Color Palette Overlay", "App/Design/Theme.swift", _status_bool(result.get("theme"))),
@@ -73,6 +131,7 @@ def write_build_manifest(root, result):
         ("badge_quick_actions", "Badge Unread & Needs-You Quick Actions", "BotQuickActions · HermesApp · RootView · PushCenter", _status_bool(result.get("badge_quick_actions"))),
         ("bot_model_controls", "Bot Chat Model Switch & Edit Bot Default Model", "ConversationModel · SlashCatalog · ChatScreen · BotSheet", _status_bool(result.get("bot_model_controls"))),
         ("about_customizations", "About Customizations Center & Bark Helper", "App/Views/Settings/SettingsView.swift", _status_bool(result.get("about_customizations"))),
+        ("changelog_overlay", "Overlaid Version History & Build 100+ Sort", "CHANGELOG.md · Changelog.swift", _status_bool(result.get("changelog_overlay"))),
     ]
 
     stability_report = root / ".hermesnext-stability-report.json"

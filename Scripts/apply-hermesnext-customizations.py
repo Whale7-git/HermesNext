@@ -28,6 +28,7 @@ from hermesnext_customizations.catalogs import (
     apply_hermespush_catalog,
     apply_infoplist_catalog,
     apply_notification_content_catalog,
+    apply_share_catalog,
     apply_tool_descriptor_localization,
     apply_widgets_catalog,
 )
@@ -36,6 +37,7 @@ from hermesnext_customizations.live_activity import apply_local_live_activity
 from hermesnext_customizations.manifest import (
     _status_bool,
     apply_about_customizations,
+    apply_changelog_overlay,
     write_build_manifest,
 )
 from hermesnext_customizations.quick_actions_and_console import (
@@ -58,6 +60,7 @@ def apply(root):
     hermespush_catalog = apply_hermespush_catalog(root)
     widgets_catalog = apply_widgets_catalog(root)
     notification_content_catalog = apply_notification_content_catalog(root)
+    share_catalog = apply_share_catalog(root)
     infoplist_catalog = apply_infoplist_catalog(root)
     plist_path = root / "App/Resources/Info.plist"
     with plist_path.open("rb") as f:
@@ -70,6 +73,7 @@ def apply(root):
         "hermespush_catalog": hermespush_catalog,
         "widgets_catalog": widgets_catalog,
         "notification_content_catalog": notification_content_catalog,
+        "share_catalog": share_catalog,
         "infoplist_catalog": infoplist_catalog,
         "native_language_settings": True,
         "theme": apply_theme(root),
@@ -87,6 +91,7 @@ def apply(root):
         "badge_quick_actions": apply_badge_quick_actions(root),
         "bot_model_controls": apply_bot_model_controls(root),
         "about_customizations": apply_about_customizations(root),
+        "changelog_overlay": apply_changelog_overlay(root),
     }
     if result["about_customizations"]:
         result["build_manifest"] = write_build_manifest(root, result)

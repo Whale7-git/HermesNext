@@ -146,6 +146,7 @@ def apply_widgets_catalog(root):
         "Starts a call with Hermes.": "与 Hermes 发起通话。",
         "Talk to Hermes": "与 Hermes 通话",
         "Talk to ${bot}": "与 ${bot} 通话",
+        "Chat with %@": "与 %@ 聊天",
     }
     local = {
         "sourceLanguage": "en",
@@ -201,6 +202,60 @@ def apply_notification_content_catalog(root):
         },
     }
     return _merge_or_write_catalog(local, notif_dir, notif_dir / "Localizable.xcstrings", "Localizable", root)
+
+
+def apply_share_catalog(root):
+    """Inject Chinese string catalog into Share/ so HermesShare.appex localizes cleanly (#128)."""
+    share_dir = root / "Share"
+    if not share_dir.is_dir():
+        warning("Share dir missing; skipping share extension catalog")
+        return None
+    translations = {
+        "Add a note": "添加备注",
+        "Connect Hermes first": "请先连接 Hermes",
+        "Contact card": "联系人名片",
+        "Files go through a gateway. Connect one in Hermes, then share again.": "文件需要通过网关发送。请先在 Hermes 中连接网关，然后再重新分享。",
+        "Hermes can’t take contact cards": "Hermes 暂不支持接收联系人名片",
+        "Hermes takes files up to %@. Share a smaller copy, or a link to it.": "Hermes 支持最大 %@ 的文件。请分享更小的副本或文件链接。",
+        "Hermes takes up to %lld photos in one message. The first %lld go.": "Hermes 单条消息最多支持 %1$lld 张照片，将发送前 %2$lld 张。",
+        "More Bots and chats": "更多 Bot 与聊天",
+        "No Bot or chat here can read photos": "这里没有支持查看照片的 Bot 或聊天",
+        "No Bot or chat here can take files": "这里没有支持接收文件的 Bot 或聊天",
+        "No Bots or chats match “%@”": "没有匹配「%@」的 Bot 或聊天",
+        "Note, optional": "备注（可选）",
+        "Open Hermes": "打开 Hermes",
+        "Open Hermes and connect it to your gateway. Then share this again.": "请打开 Hermes 并连接到你的网关，然后再重新分享。",
+        "Open in Hermes": "在 Hermes 中打开",
+        "Recent chats": "最近聊天",
+        "Search Bots and chats": "搜索 Bot 和聊天",
+        "Share a link, text, photos or a file up to %@.": "分享链接、文本、照片或最大 %@ 的文件。",
+        "Sharing": "分享",
+        "Text · %@": "文本 · %@",
+        "Text, %@": "文本，%@",
+        "The app you shared from didn’t hand it over. Share it again.": "来源应用未能传递该内容，请重新分享。",
+        "Their models take text only. Choose a model that reads images in Hermes, then share again.": "它们的模型仅支持文本。请在 Hermes 中切换支持识图的模型后再重新分享。",
+        "Too large": "文件过大",
+        "Try a different word. New chats start in Hermes.": "请换个关键词试试；新聊天请在 Hermes 中发起。",
+        "“%@” couldn’t be read": "无法读取「%@」",
+    }
+    local = {
+        "sourceLanguage": "en",
+        "version": "1.0",
+        "strings": {
+            key: {
+                "localizations": {
+                    "zh-Hans": {
+                        "stringUnit": {
+                            "state": "translated",
+                            "value": value,
+                        }
+                    }
+                }
+            }
+            for key, value in translations.items()
+        },
+    }
+    return _merge_or_write_catalog(local, share_dir, share_dir / "Localizable.xcstrings", "Localizable", root)
 
 
 def apply_infoplist_catalog(root):
