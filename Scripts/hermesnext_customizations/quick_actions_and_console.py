@@ -92,7 +92,7 @@ def apply_badge_quick_actions(root):
                 (
                     "        #if os(iOS) && HERMES_PUSH\n"
                     "        .task(id: quickActionScene.request) { await openBotShortcut(quickActionScene.request) }\n"
-                    "        #endif\n",
+                    "        .task(id: TalkCenter.shared.widgetRequest) {\n",
                     "        #if os(iOS) && HERMES_PUSH\n"
                     "        .task(id: quickActionScene.request) { await openBotShortcut(quickActionScene.request) }\n"
                     "        .task(id: quickActionScene.badgeRequest) {\n"
@@ -100,7 +100,7 @@ def apply_badge_quick_actions(root):
                     "            await HermesNextBadgeQuickActions.open(req, app: app, windowID: router.windowID, currentGatewayID: gatewayID)\n"
                     "            quickActionScene.badgeRequest = nil\n"
                     "        }\n"
-                    "        #endif\n",
+                    "        .task(id: TalkCenter.shared.widgetRequest) {\n",
                 ),
             ],
         ),

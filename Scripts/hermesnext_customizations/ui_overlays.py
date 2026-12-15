@@ -37,8 +37,8 @@ def apply_language_entry(root):
     results = {}
     a = "            Form {\n                GatewaysSection(editing: $editing, isAddingBot: $isAddingBot)"
     results["phone_settings"] = patch(root, settings, a, a.replace("                GatewaysSection", "                HermesNextLanguageSection()\n                GatewaysSection"), "iPhone Settings")
-    a = "        default:\n            Form {\n                AppearanceSection()\n                AboutSection()"
-    results["split_settings"] = patch(root, settings, a, a.replace("                AppearanceSection()", "                HermesNextLanguageSection()\n                AppearanceSection()"), "split Settings")
+    a = "        Form {\n            AppearanceSection()\n            AboutSection()\n        }"
+    results["split_settings"] = patch(root, settings, a, a.replace("            AppearanceSection()", "            HermesNextLanguageSection()\n            AppearanceSection()"), "split Settings")
     a = '        Form {\n            Section {\n                Picker("Appearance", selection: $appearance) {'
     results["mac_settings"] = patch(root, "App/Views/Settings/MacSettingsView.swift", a, a.replace("            Section {", "            HermesNextLanguageSection()\n            Section {", 1), "Mac Settings")
     welcome = "App/Views/Welcome/WelcomeTour.swift"

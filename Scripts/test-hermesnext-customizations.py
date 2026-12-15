@@ -136,6 +136,8 @@ class CustomizationsTests(unittest.TestCase):
                 "App/Resources/Info.plist",
                 "Packages/HermesKit/Sources/HermesKit/Storage/PairingLink.swift",
                 "App/Model/BoardModel.swift",
+                "Push/Widgets/HermesWidgets.swift",
+                "Share/ShareSession.swift",
             ):
                 dst = root / rel
                 dst.parent.mkdir(parents=True, exist_ok=True)
@@ -144,8 +146,12 @@ class CustomizationsTests(unittest.TestCase):
             self.assertTrue(overlay.apply_url_scheme(root))
             pairing = (root / "Packages/HermesKit/Sources/HermesKit/Storage/PairingLink.swift").read_text()
             board = (root / "App/Model/BoardModel.swift").read_text()
+            widget = (root / "Push/Widgets/HermesWidgets.swift").read_text()
+            share = (root / "Share/ShareSession.swift").read_text()
             self.assertIn('"hermesnext"', pairing)
             self.assertIn('components.scheme = "hermesnext"', board)
+            self.assertIn('"hermesnext"\n        #endif\n    }', widget)
+            self.assertIn('?? "hermesnext"', share)
             with (root / "App/Resources/Info.plist").open("rb") as f:
                 plist = plistlib.load(f)
             schemes = plist["CFBundleURLTypes"][0]["CFBundleURLSchemes"]
@@ -198,7 +204,7 @@ class CustomizationsTests(unittest.TestCase):
             self.assertIn("NSLocationAlwaysAndWhenInUseUsageDescription", plist)
             self.assertIn("Local Live Activity", plist["NSLocationAlwaysAndWhenInUseUsageDescription"])
             push_center = (root / "Push/App/PushCenter.swift").read_text()
-            self.assertIn("notice.gateway.flatMap({ UUID(uuidString: $0.id) })", push_center)
+            self.assertIn("return NoticeGateway.resolve(", push_center)
             self.assertIn("HermesNextLocalNotification.postNeedsYou", controller)
             self.assertIn("Task { await Self.update(id, to: next, localMode: localMode) }", controller)
             self.assertIn("pruneAndCheckActiveTurns()", controller)

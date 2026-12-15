@@ -17,10 +17,12 @@ def apply_about_customizations(root):
     shutil.copyfile(source, destination)
     expected = (
         "            AboutVersionRow(version: SettingsView.versionString)\n"
+        "            VersionHistoryRow()\n"
         '            AboutLinkRow(title: "Source code on GitHub",'
     )
     replacement = (
         "            AboutVersionRow(version: SettingsView.versionString)\n"
+        "            VersionHistoryRow()\n"
         "            HermesNextAboutEntryRow()\n"
         '            AboutLinkRow(title: "Source code on GitHub",'
     )

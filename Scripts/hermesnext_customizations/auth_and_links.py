@@ -273,10 +273,12 @@ def apply_bot_reconnect_refresh(root):
 
 
 def apply_url_scheme(root):
-    """Append hermesnext:// URL scheme alongside upstream hermesapp:// for exclusive deep-link routing (including Board Copy Link)."""
+    """Append hermesnext:// URL scheme alongside upstream hermesapp:// for exclusive deep-link routing (Board, BotWidget, Share)."""
     plist_path = root / "App/Resources/Info.plist"
     pairing_path = root / "Packages/HermesKit/Sources/HermesKit/Storage/PairingLink.swift"
     board_path = root / "App/Model/BoardModel.swift"
+    widget_path = root / "Push/Widgets/HermesWidgets.swift"
+    share_path = root / "Share/ShareSession.swift"
     if not plist_path.is_file() or not pairing_path.is_file() or not board_path.is_file():
         warning("url scheme: source missing; keeping upstream")
         return False
@@ -296,11 +298,43 @@ def apply_url_scheme(root):
         '        components.scheme = "hermesnext"\n'
         "        #endif"
     )
+    bot_widget_expected = (
+        "    private static var scheme: String {\n"
+        "        #if DEBUG\n"
+        '        "hermesapp-dev"\n'
+        "        #else\n"
+        '        "hermesapp"\n'
+        "        #endif\n"
+        "    }"
+    )
+    bot_widget_replacement = (
+        "    private static var scheme: String {\n"
+        "        #if DEBUG\n"
+        '        "hermesapp-dev"\n'
+        "        #else\n"
+        '        "hermesnext"\n'
+        "        #endif\n"
+        "    }"
+    )
+    share_expected = '            .flatMap { $0.isEmpty ? nil : $0 } ?? "hermesapp"'
+    share_replacement = '            .flatMap { $0.isEmpty ? nil : $0 } ?? "hermesnext"'
+
     p_text = pairing_path.read_text()
     b_text = board_path.read_text()
     if p_text.count(expected) != 1 or b_text.count(board_expected) != 1:
         warning("url scheme: anchor changed; keeping upstream")
         return False
+
+    w_text = widget_path.read_text() if widget_path.is_file() else None
+    if w_text is not None and w_text.count(bot_widget_expected) != 1:
+        warning("url scheme: BotWidget scheme anchor changed; keeping upstream")
+        return False
+
+    s_text = share_path.read_text() if share_path.is_file() else None
+    if s_text is not None and s_text.count(share_expected) != 1:
+        warning("url scheme: ShareSession fallback anchor changed; keeping upstream")
+        return False
+
     with plist_path.open("rb") as f:
         plist = plistlib.load(f)
     url_types = plist.get("CFBundleURLTypes")
@@ -309,6 +343,10 @@ def apply_url_scheme(root):
         return False
     pairing_path.write_text(p_text.replace(expected, replacement, 1))
     board_path.write_text(b_text.replace(board_expected, board_replacement, 1))
+    if w_text is not None:
+        widget_path.write_text(w_text.replace(bot_widget_expected, bot_widget_replacement, 1))
+    if s_text is not None:
+        share_path.write_text(s_text.replace(share_expected, share_replacement, 1))
     schemes = url_types[0]["CFBundleURLSchemes"]
     if "hermesnext" not in schemes:
         schemes.append("hermesnext")
