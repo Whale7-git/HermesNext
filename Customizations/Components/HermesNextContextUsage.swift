@@ -19,7 +19,7 @@ nonisolated struct HermesNextContextBreakdown: Sendable {
 
     var remainingTokens: Int? {
         guard let used = contextUsed, let max = contextMax, max > 0 else { return nil }
-        return Swift.max(0, max - used)
+        return HermesNextPureLogic.remainingTokens(used: used, max: max)
     }
 
     var effectivePercent: Double? {
@@ -100,22 +100,11 @@ nonisolated struct HermesNextContextBreakdown: Sendable {
 
 enum HermesNextContextFormatters {
     static func tokens(_ count: Int) -> String {
-        let value = Swift.max(0, count)
-        if value >= 1_000_000 {
-            return String(format: "%.1fM", Double(value) / 1_000_000.0)
-        }
-        if value >= 1_000 {
-            return String(format: "%.1fK", Double(value) / 1_000.0)
-        }
-        return "\(value)"
+        HermesNextPureLogic.formatTokens(count)
     }
 
     static func percent(_ value: Double) -> String {
-        let clamped = Swift.min(Swift.max(value, 0), 100)
-        if clamped < 10 && clamped > 0 {
-            return String(format: "%.1f%%", clamped)
-        }
-        return String(format: "%.0f%%", clamped.rounded())
+        HermesNextPureLogic.formatPercent(value)
     }
 
     /// Resolves the effective model name for a chat (explicit session override first, else BotProfile default).
@@ -131,18 +120,23 @@ enum HermesNextContextFormatters {
         return nil
     }
 
-    /// Returns only context window usage matching the current model (if reported); never substitutes cumulative totalTokens.
+    /// Returns context window usage preferring turns matching the current model (allowing provider-prefix
+    /// and versioned-alias equivalence, #114), falling back to the latest turn with context usage rather
+    /// than hiding the ring on opaque aliases; never substitutes cumulative totalTokens.
     static func latestContextUsage(in conversation: ConversationModel) -> TokenUsage? {
         let currentModel = effectiveModelName(for: conversation)
+        var latestAny: TokenUsage?
         for item in conversation.rows.reversed() {
             guard case .assistant(let turn) = item, let usage = turn.usage else { continue }
             guard usage.contextUsed != nil || usage.contextPercent != nil else { continue }
-            if let currentModel, let usageModel = usage.model, !usageModel.isEmpty, usageModel != currentModel {
+            if latestAny == nil { latestAny = usage }
+            if let currentModel, let usageModel = usage.model, !usageModel.isEmpty,
+               !HermesNextPureLogic.modelsMatch(usageModel, currentModel) {
                 continue
             }
             return usage
         }
-        return nil
+        return latestAny
     }
 
     static func ringPercent(for usage: TokenUsage?) -> Double? {
@@ -301,7 +295,9 @@ final class HermesNextContextUsageStore {
 
     func prefetchIfNeeded(for conversation: ConversationModel) async {
         guard !conversation.isWorking, !isCompacting(conversation) else { return }
-        guard let sessionID = conversation.runtimeSessionID ?? conversation.sessionID, !sessionID.isEmpty else { return }
+        // Background ring prefetch only queries an already-attached runtime session (#114),
+        // avoiding cold 4001 RPC errors before the user opens the detail sheet.
+        guard let sessionID = conversation.runtimeSessionID, !sessionID.isEmpty else { return }
         guard let roster = conversation.gatewayRosterForCheckpoints, roster.state.isOnline else { return }
         guard let key = cacheKey(for: conversation) else { return }
 
@@ -713,7 +709,7 @@ struct HermesNextContextUsageSheet: View {
         }
         let fallbackUsage = store.freshness(for: conversation) == 0
             ? HermesNextContextFormatters.latestContextUsage(in: conversation) : nil
-        guard let sessionID = conversation.runtimeSessionID ?? conversation.sessionID, !sessionID.isEmpty else {
+        guard let chatKey = conversation.sessionID ?? conversation.runtimeSessionID, !chatKey.isEmpty else {
             loadState = .fallback(nil, .noSession)
             return
         }
@@ -730,18 +726,38 @@ struct HermesNextContextUsageSheet: View {
             requestID: UUID(),
             compactionGeneration: store.freshness(for: conversation),
             gatewayID: conversation.workspace?.bot.id,
-            sessionID: sessionID,
+            sessionID: chatKey,
             model: HermesNextContextFormatters.effectiveModelName(for: conversation)
         )
         loadState = .loading
 
-        var params: [String: JSONValue] = ["session_id": .string(sessionID)]
-        if let profile = conversation.gatewayProfileForCheckpoints, !profile.isEmpty {
-            params["profile"] = .string(profile)
+        func makeParams(runtimeID: String) -> [String: JSONValue] {
+            var params: [String: JSONValue] = ["session_id": .string(runtimeID)]
+            if let profile = conversation.gatewayProfileForCheckpoints, !profile.isEmpty {
+                params["profile"] = .string(profile)
+            }
+            return params
         }
 
         do {
-            let result = try await Self.requestWithBoundedTimeout(roster: roster, params: params, seconds: 10)
+            // Cold-opened historical chats have `sessionID` without a live runtime yet (#114);
+            // attach via `ensureRuntime()` before querying `context.breakdown`.
+            let runtimeID: String
+            if let existing = conversation.runtimeSessionID, !existing.isEmpty {
+                runtimeID = existing
+            } else {
+                runtimeID = try await conversation.hermesNextEnsureRuntime()
+            }
+            guard !Task.isCancelled, isCurrentToken(token) else { return }
+
+            let result: JSONValue
+            do {
+                result = try await Self.requestWithBoundedTimeout(roster: roster, params: makeParams(runtimeID: runtimeID), seconds: 10)
+            } catch let rpcError as GatewayRPCError where rpcError.code == 4001 {
+                let refreshed = try await conversation.hermesNextEnsureRuntime()
+                guard !Task.isCancelled, isCurrentToken(token) else { return }
+                result = try await Self.requestWithBoundedTimeout(roster: roster, params: makeParams(runtimeID: refreshed), seconds: 10)
+            }
             guard !Task.isCancelled, isCurrentToken(token) else { return }
             let breakdown = HermesNextContextBreakdown.parse(result)
             HermesNextContextUsageStore.shared.record(breakdown, for: conversation)
@@ -754,7 +770,7 @@ struct HermesNextContextUsageSheet: View {
         } catch let rpcError as GatewayRPCError {
             guard isCurrentToken(token) else { return }
             let desc = rpcError.localizedDescription
-            if desc.contains("-32601") || desc.localizedCaseInsensitiveContains("method not found") {
+            if rpcError.code == -32601 || desc.contains("-32601") || desc.localizedCaseInsensitiveContains("method not found") {
                 loadState = .fallback(fallbackUsage, .unsupportedRPC)
             } else {
                 loadState = .fallback(fallbackUsage, .failed(desc))
@@ -767,7 +783,7 @@ struct HermesNextContextUsageSheet: View {
 
     private func isCurrentToken(_ token: RequestToken) -> Bool {
         let currentGW = conversation.workspace?.bot.id
-        let currentSID = conversation.runtimeSessionID ?? conversation.sessionID
+        let currentSID = conversation.sessionID ?? conversation.runtimeSessionID
         let currentModel = HermesNextContextFormatters.effectiveModelName(for: conversation)
         let store = HermesNextContextUsageStore.shared
         return currentGW == token.gatewayID && currentSID == token.sessionID && currentModel == token.model

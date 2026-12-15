@@ -78,8 +78,17 @@ if chat_tools_apply.is_file():
     subprocess.run([sys.executable, str(chat_tools_apply), "--report", str(root / ".hermesnext-chat-tools-report.json")], check=True)
 
 swift_logic_test = root / "Scripts/test-hermesnext-swift-logic.swift"
-if swift_logic_test.is_file() and shutil.which("swift"):
-    subprocess.run(["swift", str(swift_logic_test)], check=True)
+if swift_logic_test.is_file() and shutil.which("swiftc"):
+    import tempfile
+    pure_components = [
+        root / "Customizations/Components/HermesNextPureLogic.swift",
+        root / "Customizations/Components/HermesNextImageOwnership.swift",
+    ]
+    existing_components = [str(p) for p in pure_components if p.is_file()]
+    with tempfile.TemporaryDirectory(prefix="hermesnext-swift-logic-") as tmp_dir:
+        bin_path = str(pathlib.Path(tmp_dir) / "hermesnext-swift-logic-tests")
+        subprocess.run(["swiftc", "-O", *existing_components, str(swift_logic_test), "-o", bin_path], check=True)
+        subprocess.run([bin_path], check=True)
 
 waiting_migration_test = root / "Scripts/test-hermesnext-waiting-queue-migration.py"
 if waiting_migration_test.is_file() and shutil.which("swift"):

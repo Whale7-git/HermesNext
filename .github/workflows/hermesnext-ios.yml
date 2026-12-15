@@ -25,6 +25,11 @@ on:
           - ''
           - incremental
           - wmo
+      allow_degraded_overlays:
+        description: Allow build to proceed even if a build-time overlay degraded (diagnostic only; default false)
+        required: false
+        default: false
+        type: boolean
 permissions:
   contents: read
 concurrency:
@@ -135,6 +140,11 @@ jobs:
           set -euo pipefail
           python3 Scripts/prepare-hermesnext.py
           python3 Scripts/apply-hermesnext-customizations.py --report "$RUNNER_TEMP/hermesnext-customizations.json"
+          if [ "${{ inputs.allow_degraded_overlays }}" = "true" ]; then
+            python3 Scripts/check-hermesnext-overlays.py --customizations "$RUNNER_TEMP/hermesnext-customizations.json" --allow-degraded
+          else
+            python3 Scripts/check-hermesnext-overlays.py --customizations "$RUNNER_TEMP/hermesnext-customizations.json"
+          fi
           xcodegen generate
       - name: Resolve dependencies (timed)
         run: |

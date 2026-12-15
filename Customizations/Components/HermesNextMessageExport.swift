@@ -163,48 +163,15 @@ enum HermesNextExportFormatter {
     }
 
     static func sanitizeFilename(_ raw: String, now: Date = .now) -> String {
-        let invalid = CharacterSet(charactersIn: "/\\:*?\"<>|\n\r\t")
-        let cleaned = raw
-            .components(separatedBy: invalid)
-            .joined(separator: " ")
-            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
         let dateTag = now.formatted(.dateTime.year().month(.twoDigits).day(.twoDigits))
             .replacingOccurrences(of: "/", with: "")
             .replacingOccurrences(of: "-", with: "")
-        guard !cleaned.isEmpty else { return "HermesNext-Export-\(dateTag)" }
-        let truncated = String(cleaned.prefix(48)).trimmingCharacters(in: .whitespacesAndNewlines)
-        return "\(truncated)-\(dateTag)"
+        return HermesNextPureLogic.sanitizeFilename(raw, dateTag: dateTag)
     }
 
     /// Strips `MEDIA:` internal audio lines only outside fenced code blocks (` ``` ` / `~~~`).
     static func stripMediaLinesOutsideCodeFences(_ text: String) -> String {
-        let lines = text.components(separatedBy: "\n")
-        var inFence = false
-        var fenceChar: Character = "`"
-        var fenceCount = 0
-        var kept: [String] = []
-
-        for line in lines {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if let first = trimmed.first, first == "`" || first == "~" {
-                let runCount = trimmed.prefix(while: { $0 == first }).count
-                if runCount >= 3 {
-                    if !inFence {
-                        inFence = true
-                        fenceChar = first
-                        fenceCount = runCount
-                    } else if first == fenceChar && runCount >= fenceCount && trimmed.dropFirst(runCount).trimmingCharacters(in: .whitespaces).isEmpty {
-                        inFence = false
-                    }
-                }
-            }
-            if !inFence && trimmed.hasPrefix("MEDIA:") {
-                continue
-            }
-            kept.append(line)
-        }
-        return kept.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        HermesNextPureLogic.stripMediaLinesOutsideCodeFences(text)
     }
 
     private static func userMarkdown(for entry: UserEntry) -> String {
