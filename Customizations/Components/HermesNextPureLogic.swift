@@ -356,12 +356,14 @@ nonisolated enum HermesNextPureLogic {
     /// Orders windows so shorter horizons (e.g. 5 hours) appear before longer horizons (e.g. 7 days).
     static func sortMagpieWindows(_ windows: [HermesNextMagpieQuotaWindow]) -> [HermesNextMagpieQuotaWindow] {
         func rank(_ name: String) -> Int {
-            let lower = name.lowercased()
-            if lower.contains("minute") || lower.contains("min") { return 0 }
-            if lower.contains("hour") || lower.contains("5h") { return 1 }
-            if lower.contains("day") || lower.contains("24h") { return 2 }
-            if lower.contains("week") || lower.contains("7d") { return 3 }
-            if lower.contains("month") || lower.contains("30d") { return 4 }
+            let tail = (name.components(separatedBy: "·").last ?? name)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased()
+            if tail.contains("minute") || tail.hasSuffix("min") || tail.hasSuffix("m") { return 0 }
+            if tail.contains("hour") || tail.hasSuffix("h") { return 1 }
+            if tail.contains("day") || tail.hasSuffix("d") { return 2 }
+            if tail.contains("week") || tail.hasSuffix("w") { return 3 }
+            if tail.contains("month") || tail.hasSuffix("mo") { return 4 }
             return 5
         }
         return windows.enumerated().sorted { lhs, rhs in
