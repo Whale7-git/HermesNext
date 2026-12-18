@@ -123,7 +123,7 @@ class CustomizationsTests(unittest.TestCase):
             self.assertIn("bot.backend?.signIn != bots[index].backend?.signIn", app_model)
             self.assertIn("func clearBackendCredential(for botID: UUID)", app_model)
             self.assertIn("HermesNextBotPasswordStore.load(for: botID, url: link.url, username: username)", roster)
-            self.assertIn("client = Self.makeClient(botID: botID, link: link, credential: savedCredential(), store: store)", roster)
+            self.assertIn("client = Self.makeClient(botID: botID, link: link, credential: savedCredential(), store: store, gate: credentialGate, generation: generation)", roster)
             self.assertIn("credential = probe.credential", editor)
             self.assertIn("keepsBackendCredential && signIn != .automatic", editor)
             self.assertIn("app.clearBackendCredential(for: bot.id)", editor)
