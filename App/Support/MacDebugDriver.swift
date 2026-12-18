@@ -3,6 +3,7 @@ import AppKit
 import QuartzCore
 import HermesKit
 import HermesPush
+import OSLog
 
 /// Drives the Mac app from inside for checks, without touching the person's screen: a window on
 /// another Space can't take input from outside (cua-driver refuses it), but the app can press its
@@ -37,9 +38,11 @@ import HermesPush
 /// notification page does once confirmed, `setup gateway <name>` what Set Up… on its row does, and
 /// `checkagain gateway <name>` what Check Again on its row does, for a gateway on this Mac only;
 /// `push` logs each gateway's notification state, the badge's count and the Dock's label;
-/// `shares` publishes the Share menu's destinations and stages the shares waiting for Hermes. `look
-/// light|dark|system` sets the app's appearance for the run, without touching the Appearance
-/// setting; `light+contrast` and `dark+contrast` add Increase Contrast. Each step logs
+/// `send <text>` sends that text in the open chat, and `runtime` logs its session on the backend
+/// socket. The File tab's editor: `edittype <text>` types at its caret and `editcaret <offset>`
+/// moves the caret. `shares` publishes the Share menu's destinations and stages the shares waiting
+/// for Hermes. `look light|dark|system` sets the app's appearance for the run, without touching the
+/// Appearance setting; `light+contrast` and `dark+contrast` add Increase Contrast. Each step logs
 /// `HERMES_MAC_DRIVE` with its result and the Settings window's title, which is the page it shows,
 /// to `-HERMES_MAC_DRIVE_LOG <file>` too when it's given.
 ///
@@ -121,6 +124,7 @@ enum MacDebugDriver {
                 result = paletteDump()
             case "mark":
                 HangLog.shared.mark(argument)
+                result = "ok pid=\(ProcessInfo.processInfo.processIdentifier)"
             case "window":
                 // A covered window or one on another Space draws no frames, so a run there measures nothing.
                 result = mainWindow.map { window in
@@ -147,6 +151,20 @@ enum MacDebugDriver {
                 }
             case "cycle":
                 result = await cycle(argument, in: workspace())
+            case "cyclefast":
+                result = await cycleFast(argument, in: workspace())
+            case "botcache":
+                result = botCacheState(in: workspace())
+            case "deletebotchat":
+                result = await deleteBotChat(argument, in: workspace())
+            case "botprobe":
+                result = await probeBotIsolation(argument, in: workspace())
+            case "inspector":
+                result = inspectorAction(argument, in: workspace())
+            case "mutefor":
+                result = muteFor(argument, in: workspace())
+            case "mutestate":
+                result = muteState(argument, in: workspace())
             case "burst":
                 result = await burst(argument)
             case "sleepwake":
@@ -167,6 +185,18 @@ enum MacDebugDriver {
                 result = checkAgain(argument, in: app)
             case "push":
                 result = pushState(in: app)
+            case "send":
+                // Types the text into the open chat and sends it, as Return would.
+                if let conversation = workspace()?.currentConversation {
+                    conversation.draft = argument
+                    conversation.send()
+                    result = "sent"
+                } else {
+                    result = "no workspace"
+                }
+            case "runtime":
+                // The open chat's session on the backend socket, which a resume can move.
+                result = workspace()?.currentConversation.runtimeSessionID ?? "none"
             case "shares":
                 // What Hermes does with the Share menu's folder as it resigns and becomes active:
                 // publishes the destinations, then stages any share waiting there (composer.md §8.6).
@@ -174,6 +204,10 @@ enum MacDebugDriver {
                 ShareInbox.shared.drainPending(in: app)
             case "look":
                 result = look(argument)
+            case "edittype":
+                result = await editType(argument)
+            case "editcaret":
+                result = editCaret(argument)
             default:
                 result = "unknown step"
             }
@@ -235,6 +269,9 @@ enum MacDebugDriver {
         case "chat":
             let session = workspace.session(forKey: parts[1]) ?? workspace.sessions.first { $0.id == parts[1] }
             return session?.stableID
+        case "botchat":
+            guard let (name, id) = resolveBotChat(parts[1], in: workspace) else { return nil }
+            return BotChats.key(name, chatID: id)
         case "bot":
             let bots = (workspace.roster?.visibleBots ?? []) + (workspace.roster?.hiddenBots ?? [])
             return bots.contains(where: { $0.name == parts[1] }) ? UnreadStore.botKey(parts[1]) : nil
@@ -338,8 +375,15 @@ enum MacDebugDriver {
         guard let workspace else { return "no workspace" }
         if target == "bots" {
             workspace.selection = nil
+        } else if target.hasPrefix("chat:") {
+            return open(target, in: workspace) ? "selected" : "chat not found"
         } else if target.hasPrefix("group:") {
             workspace.selection = .group(String(target.dropFirst(6)))
+        } else if target.hasPrefix("botchat:") {
+            guard let (name, id) = resolveBotChat(String(target.dropFirst(8)), in: workspace) else {
+                return "botchat not found"
+            }
+            workspace.selection = .botChat(name, id)
         } else if target.hasPrefix("bot:") {
             workspace.selection = .bot(String(target.dropFirst(4)))
         } else {
@@ -401,6 +445,194 @@ enum MacDebugDriver {
         return missed.isEmpty ? "cycled" : "cycled, not found: \(missed.joined(separator: ","))"
     }
 
+    /// `cyclefast <rounds> <seconds> <target>,<target>…`: like `cycle` with a configurable dwell
+    /// (supports `botchat:<name>/#<n>` and `botchat:<name>/<id>` for LRU stress runs).
+    private static func cycleFast(_ argument: String, in workspace: BotWorkspace?) async -> String {
+        guard let workspace else { return "no workspace" }
+        let words = argument.split(separator: " ", maxSplits: 2).map(String.init)
+        guard words.count == 3, let rounds = Int(words[0]), let dwell = Double(words[1]) else {
+            return "cyclefast needs rounds seconds targets"
+        }
+        let targets = words[2].split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        var missed: [String] = []
+        var previous: String?
+        var switches = 0
+        for round in 1...max(rounds, 1) {
+            for target in targets {
+                let start = CACurrentMediaTime()
+                guard open(target, in: workspace) else {
+                    if round == 1 { missed.append(target) }
+                    continue
+                }
+                switches += 1
+                timeSwitch(from: previous, to: target, startedAt: start)
+                previous = target
+                try? await Task.sleep(for: .seconds(max(dwell, 0.2)))
+            }
+        }
+        let convs = workspace.debugLoadedConversationsCount
+        let botConvs = workspace.roster?.loadedChatConversations.count ?? 0
+        let summary = "cycled \(switches) switches · workspace=\(convs) botOtherChats=\(botConvs)"
+        return missed.isEmpty ? summary : "\(summary), not found: \(missed.joined(separator: ","))"
+    }
+
+    private static func resolveBotChat(_ spec: String, in workspace: BotWorkspace) -> (name: String, id: String)? {
+        let parts = spec.split(separator: "/", maxSplits: 1).map(String.init)
+        guard parts.count == 2, let roster = workspace.roster else { return nil }
+        let name = parts[0]
+        let selector = parts[1]
+        if selector.hasPrefix("#"), let place = Int(selector.dropFirst()) {
+            let chats = roster.chats(of: name)
+            guard chats.indices.contains(place) else { return nil }
+            return (name, chats[place].id)
+        }
+        return (name, selector)
+    }
+
+    /// Guards Debug commands that read or mutate mock workspace state: refuses any saved real or
+    /// nonlocal gateway, or any gateway whose origin does not match `-HERMES_BOOTSTRAP_*`.
+    private static func isLocalMock(_ workspace: BotWorkspace) -> Bool {
+        let defaults = UserDefaults.standard
+        let bootstrapGateway = defaults.string(forKey: "HERMES_BOOTSTRAP_URL").flatMap(URL.init(string:))
+        let bootstrapBackend = defaults.string(forKey: "HERMES_BOOTSTRAP_BACKEND").flatMap(URL.init(string:))
+        let mockToken = defaults.string(forKey: "HERMES_MOCK_TOKEN")
+        return LocalMockGuard.allows(
+            gatewayURL: workspace.bot.baseURL,
+            backendURL: workspace.bot.backend?.url,
+            bootstrapGatewayURL: bootstrapGateway,
+            bootstrapBackendURL: bootstrapBackend,
+            mockToken: mockToken
+        )
+    }
+
+    private static func botCacheState(in workspace: BotWorkspace?) -> String {
+        guard let workspace else { return "no workspace" }
+        guard isLocalMock(workspace) else { return "refused: not a local mock workspace" }
+        guard let roster = workspace.roster else { return "no workspace" }
+        let otherKeys = roster.loadedChatConversations.keys.sorted()
+        let listed = roster.chats(of: "researcher").count
+        return "workspace=\(workspace.debugLoadedConversationsCount) botOtherChats=\(otherKeys.count) researcherListed=\(listed) keys=[\(otherKeys.joined(separator: ","))]"
+    }
+
+    private static func deleteBotChat(_ spec: String, in workspace: BotWorkspace?) async -> String {
+        guard let workspace else { return "no workspace" }
+        guard isLocalMock(workspace) else { return "refused: not a local mock workspace" }
+        guard let roster = workspace.roster else { return "no workspace" }
+        guard let (name, id) = resolveBotChat(spec, in: workspace) else { return "botchat not found" }
+        let wasCached = roster.loadedChatConversations[BotChats.key(name, chatID: id)] != nil
+        do {
+            try await roster.deleteChat(name, id: id)
+            return "deleted \(name)/\(id) (wasCached=\(wasCached))"
+        } catch let error as NSError {
+            return "delete failed \(name)/\(id) (wasCached=\(wasCached)): \(error.domain) \(error.code)"
+        }
+    }
+
+    /// Drives single-Bot mutations on `target` (default `researcher`) while counting actual
+    /// SwiftUI `BotInboxRow` and `BotTile` body evaluations across every Bot.
+    private static func probeBotIsolation(_ argument: String, in workspace: BotWorkspace?) async -> String {
+        guard let workspace else { return "no workspace" }
+        guard isLocalMock(workspace) else { return "refused: not a local mock workspace" }
+        guard let roster = workspace.roster else { return "no workspace" }
+        let target = argument.isEmpty ? "researcher" : argument
+        let key = UnreadStore.botKey(target)
+        var lines: [String] = []
+        BotRenderProbe.isEnabled = true
+        defer { BotRenderProbe.isEnabled = false }
+
+        func measure(_ label: String, _ mutate: () -> Void) async {
+            try? await Task.sleep(for: .milliseconds(250))
+            BotRenderProbe.reset()
+            mutate()
+            try? await Task.sleep(for: .milliseconds(350))
+            let rows = BotRenderProbe.rowCounts.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ",")
+            let tiles = BotRenderProbe.tileCounts.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ",")
+            lines.append("\(label)[rows:{\(rows)} tiles:{\(tiles)}]")
+        }
+
+        // First on Bots home (shows both sidebar BotInboxRow and grid BotTile simultaneously).
+        workspace.sidebarMode = .bots
+        workspace.selection = nil
+        try? await Task.sleep(for: .milliseconds(600))
+
+        await measure("mute") { workspace.unread.mute(key, for: .untilTurnedOff) }
+        await measure("unmute") { workspace.unread.unmute(key) }
+        await measure("photo") { roster.debugMutateForProbe(bot: target, kind: "photo") }
+        await measure("chats") { roster.debugMutateForProbe(bot: target, kind: "chats") }
+        await measure("active") { roster.debugMutateForProbe(bot: target, kind: "active") }
+        await measure("profile") { roster.debugMutateForProbe(bot: target, kind: "profile") }
+        await measure("version") { roster.debugMutateForProbe(bot: target, kind: "version") }
+        // Clean up the probe chat entry so the sidebar returns to its mock state.
+        roster.debugMutateForProbe(bot: target, kind: "chats")
+        return lines.joined(separator: " | ")
+    }
+
+    /// `inspector browser|screen|page <url>|close|close-all`: drives real Inspector tabs on the
+    /// open chat for local-mock stress and leak verification.
+    private static func inspectorAction(_ argument: String, in workspace: BotWorkspace?) -> String {
+        guard let workspace else { return "no workspace" }
+        guard isLocalMock(workspace) else { return "refused: not a local mock workspace" }
+        let conversation = workspace.currentConversation
+        let parts = argument.split(separator: " ", maxSplits: 1).map(String.init)
+        let action = parts.first ?? ""
+        switch action {
+        case "browser":
+            let inspector = conversation.inspector
+            inspector.open(.browser)
+            return "inspector browser tabs=\(inspector.tabs.count) open=\(inspector.isPresented)"
+        case "screen":
+            let inspector = conversation.inspector
+            inspector.open(.screen)
+            return "inspector screen tabs=\(inspector.tabs.count) open=\(inspector.isPresented)"
+        case "page":
+            let raw = parts.count > 1 ? parts[1] : ""
+            guard let url = URL(string: raw), LocalMockGuard.isLoopback(url) else {
+                return "refused: page url must be local"
+            }
+            let inspector = conversation.inspector
+            inspector.openPage(url: url.absoluteString, label: "Mock")
+            return "inspector page tabs=\(inspector.tabs.count) open=\(inspector.isPresented)"
+        case "close":
+            guard let inspector = conversation.inspectorIfLoaded else { return "inspector not loaded" }
+            inspector.closeSelected()
+            if inspector.tabs.isEmpty, inspector.isPresented { inspector.toggle() }
+            return "inspector closed tabs=\(inspector.tabs.count) open=\(inspector.isPresented)"
+        case "close-all":
+            guard let inspector = conversation.inspectorIfLoaded else { return "inspector not loaded" }
+            for tab in inspector.tabs { inspector.close(tab.id) }
+            if inspector.isPresented { inspector.toggle() }
+            return "inspector closed-all tabs=\(inspector.tabs.count) open=\(inspector.isPresented)"
+        default:
+            return "unknown inspector action"
+        }
+    }
+
+    /// `mutefor <target> <seconds>`: sets a short timed mute and saves synchronously so a relaunch
+    /// check can observe restored expiry without another mute action.
+    private static func muteFor(_ argument: String, in workspace: BotWorkspace?) -> String {
+        guard let workspace else { return "no workspace" }
+        guard isLocalMock(workspace) else { return "refused: not a local mock workspace" }
+        let parts = argument.split(separator: " ", maxSplits: 1).map(String.init)
+        guard parts.count == 2, let seconds = Double(parts[1]), seconds > 0, seconds <= 3600 else {
+            return "mutefor needs <target> <seconds>"
+        }
+        guard let key = unreadKey(parts[0], in: workspace) else { return "unknown target" }
+        workspace.unread.debugMute(key, forSeconds: seconds)
+        return "muted \(key) for \(seconds)s"
+    }
+
+    /// `mutestate <target>`: reports the row slot's `isMuted`, `unread.isMuted(key)`, and menu end
+    /// (`unread.mutes.end(of: key)`), so a relaunch check proves both the row and its menu update.
+    private static func muteState(_ target: String, in workspace: BotWorkspace?) -> String {
+        guard let workspace else { return "no workspace" }
+        guard isLocalMock(workspace) else { return "refused: not a local mock workspace" }
+        guard let key = unreadKey(target, in: workspace) else { return "unknown target" }
+        let slotMuted = workspace.unread.slot(for: key).isMuted
+        let apiMuted = workspace.unread.isMuted(key)
+        let menuShowsUnmute = workspace.unread.mutes.end(of: key) != nil
+        return "key=\(key) slotMuted=\(slotMuted) apiMuted=\(apiMuted) menuUnmute=\(menuShowsUnmute)"
+    }
+
     /// Logs how long a switch took as the person sees it: from the moment the drive makes it to
     /// the end of the first display cycle that commits after it, as `switch <previous> → <target>
     /// in <ms> ms`, with both ends in the hang log's time. The end is a one-shot observer of the
@@ -438,6 +670,10 @@ enum MacDebugDriver {
             guard let session else { return false }
             workspace.sidebarMode = .chats
             workspace.open(session)
+        case "botchat":
+            guard let (name, id) = resolveBotChat(parts[1], in: workspace) else { return false }
+            workspace.sidebarMode = .bots
+            workspace.selection = .botChat(name, id)
         case "bot":
             let bots = workspace.roster?.visibleBots ?? []
             let name = place.map { bots.indices.contains($0) ? bots[$0].name : "" } ?? parts[1]
@@ -570,6 +806,43 @@ enum MacDebugDriver {
         frame.size = NSSize(width: numbers[0], height: numbers[1])
         window.setFrame(frame, display: true)
         return "frame \(window.frame.size)"
+    }
+
+    // MARK: The File tab's editor
+
+    /// The code editor in the chats window's Inspector.
+    private static var codeEditor: CodeNSTextView? {
+        func find(_ view: NSView) -> CodeNSTextView? {
+            if let editor = view as? CodeNSTextView { return editor }
+            for subview in view.subviews {
+                if let editor = find(subview) { return editor }
+            }
+            return nil
+        }
+        return mainWindow?.contentView.flatMap(find)
+    }
+
+    /// `edittype <text>`: types the text at the caret, a character every 40 ms, as the keyboard
+    /// would (through the text view's own insert, so its delegate and undo see each one).
+    private static func editType(_ text: String) async -> String {
+        guard let editor = codeEditor else { return "no code editor" }
+        guard editor.isEditable else { return "the code editor is read only" }
+        editor.window?.makeFirstResponder(editor)
+        for character in text {
+            editor.insertText(String(character), replacementRange: editor.selectedRange())
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        return "typed \(text.count) characters, \(editor.string.utf16.count) in the file"
+    }
+
+    /// `editcaret <offset>`: moves the caret to that character offset, as a click there would.
+    private static func editCaret(_ offset: String) -> String {
+        guard let editor = codeEditor else { return "no code editor" }
+        guard let offset = Int(offset) else { return "editcaret needs an offset" }
+        let location = min(max(offset, 0), editor.string.utf16.count)
+        editor.window?.makeFirstResponder(editor)
+        editor.setSelectedRange(NSRange(location: location, length: 0))
+        return "caret at \(location)"
     }
 
     private static func find(_ label: String, in element: any NSAccessibilityProtocol, depth: Int) -> (any NSAccessibilityProtocol)? {
@@ -900,9 +1173,13 @@ enum MacDebugDriver {
         return "at \(Int(clip.bounds.minY))"
     }
 
+    private static let frames = Logger(subsystem: "co.caffeinatedcode.hermes", category: "frames")
+
     private static func log(_ line: String) {
         print("HERMES_MAC_DRIVE \(line)")
         fflush(stdout)
+        // In the frames log too, timed, so a step can be matched with what the app did after it.
+        frames.debug("HERMES_MAC_DRIVE \(line, privacy: .public)")
         guard let path = UserDefaults.standard.string(forKey: "HERMES_MAC_DRIVE_LOG"),
               let data = "HERMES_MAC_DRIVE \(line)\n".data(using: .utf8)
         else { return }

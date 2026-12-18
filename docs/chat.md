@@ -825,8 +825,10 @@ of it is read from the reply alone, offline: nothing is fetched to draw it, and 
    (`SVGSanitizer`): only drawing elements and attributes stay, so scripts, event handlers, links,
    embedded pages and outside references go, and the block says "Scripts and links removed". It is
    then drawn in a page with scripts and every load turned off, Lockdown Mode, no storage and the
-   reply pages' blocked addresses (§3b), which takes no taps, so the chat scrolls over it. Show
-   Source swaps it for its XML.
+   reply pages' blocked addresses (§3b), which takes no taps, so the chat scrolls over it. The page
+   opens only once the block is on screen, never while the reply is only measured. A still SVG (no
+   animation) is kept as an image once drawn, for its appearance and contrast, and its page closes;
+   a change of light, dark or contrast draws it again. Show Source swaps it for its XML.
 4. **Each block** is a card (code radius, 14 pt in, 10 above, 14 below) with its name ("Math",
    "Diagram", "SVG") and 28 pt buttons: Show Source (diagram and SVG), Copy Source, and Open Full
    Size, a sheet (on the Mac a window-sized sheet, at least 640 by 440 pt) with the drawing larger,
@@ -953,8 +955,15 @@ what a chat shows: each point says what it does instead of the work it once did 
    48 pt steps, and the transcript's and composer bar's heights as whole points. Read point by
    point, each one redrew the chat, its toolbar or the composer on every frame of a resize. The
    Mac skips what only iPhone and iPad use (the cards panel under the bar and its measurements).
-   iPhone and iPad keep exact widths: the iPad's Inspector placement compares the window's width
-   with the sidebar's.
+   On iPhone and iPad the window's size, the chat's, Talk's, the Inspector column's and
+   Passwords' move in 16 or 32 pt steps (`LayoutBucket.moves`), but at once whenever a step would
+   change a decision: crossing the sidebar's 700 pt cutoff, the cards' 824 and 948 pt, the
+   Inspector's 585 pt fold or Passwords' 760 pt columns, or turning wider than tall. So a Stage
+   Manager resize or a keyboard's slide no longer redraws the split view and the chat on every
+   frame, and narrow, compact and portrait switches happen at the same point as before. One
+   comparison can lag: the chat compares the window's width with its own height, so a window
+   within a toolbar's height of square can move the Inspector between column and form sheet up
+   to 16 pt of resize late.
 4. **A writing reply redraws the turn, not the chat.** The words of a reply, and the thinking
    that comes before it, go into the turn as they arrive and redraw it at most 15 times a second
    (§3); the rows and receipts around it are worked out again only when something other than the
@@ -965,8 +974,12 @@ what a chat shows: each point says what it does instead of the work it once did 
    it loads again from Hermes when it's opened. A chat never goes while it's open, shown, the last
    one shown, or has anything under way (`ConversationModel.canEvictFromCache`): a Talk call in
    it, a turn running or finishing, an approval or a question waiting, queued or held messages, a half-written draft
-   or attachments, a running process, or an Inspector window of its own. Bots' chats waiting for
-   their first message stay too.
+   or attachments, unsaved file edits in its Inspector, a running process, or an Inspector window of its own. Bots' chats waiting for
+   their first message stay too. A Bot's other chats (`BotRoster`) keep a dozen of their own by
+   the same rule, the open one always among them. A chat read in the background to keep it
+   current (`docs/notifications.md` §2) doesn't count as opened: a loaded chat keeps its place,
+   and one loaded for the read is the first to go. A chat that goes closes its Inspector's pages,
+   watches and connections with it ([inspector.md](inspector.md) §3.2).
 6. **Typing redraws the composer, not the chat.** Nothing outside the composer reads the draft
    while you type: the Bot's cards close on a keystroke through a watcher that exists only while
    they're open (`DraftWatcher`), and what the transcript's rows get from the chat (the Team's
@@ -976,6 +989,45 @@ what a chat shows: each point says what it does instead of the work it once did 
    opens in it, when the chat kept tabs from before or the Bot pins some ([inspector.md](inspector.md)
    §1). Flicking through chats with it closed makes none, reads and writes nothing for it, and
    asks no Bot Screen status (§2.6 there waits a second).
+8. **The last chat shown stays built (iPad).** Going back to a chat shown a moment ago doesn't
+   build its transcript and replies again: an iPad keeps the last one (none in a narrow window),
+   and iPhone none, even in a wide window, where memory is tightest (`WarmPool`). The Mac keeps
+   none either: a hidden chat still lays out with the window on every switch, and measured on the
+   switching bench three hidden chats more than doubled the switches over 100 ms and made going
+   back to a kept chat slower than building it again (about 70 ms against 52 ms). Kept chats stay
+   under the chat on screen, hidden as in §3c.2: no clicks, keys, swipes, focus or VoiceOver, no
+   announcements or ticks of their own, and no decorative motion. A hidden one goes when it's let
+   go (§3c.5) or deleted, when the app switches to another gateway, and when the system runs low on
+   memory. Showing one more chat lets the oldest one go.
+9. **A chat starts its work once per visit.** Showing a chat runs one task for it, which loads
+   it, tells its Inspector it's on screen and starts a Talk asked for elsewhere. It ran three, so
+   each switch started and cancelled three.
+10. **A redraw doesn't do the same work again (every platform).** What a view drew from the same
+    input is kept and reused, so scrolling past a reply, a card or an inbox row costs its layout,
+    not its maths. Each cache is small and keeps the most recently used entries (`RecentCache`,
+    `Memo` in HermesKit). None of it changes what is shown or spoken.
+    - Formulas, diagrams and SVG pictures (§3a) are drawn once per source and size; a diagram's
+      labels are measured once. A formula or diagram that fails keeps failing without trying
+      again. Formulas still render on the main actor.
+    - Widget cards work out their models once: a calendar's grid and marks, an agenda's order and
+      overlaps, a timeline's now line, a chart's segments and callout, a pass's barcode image (one
+      shared Core Image context), and a diff card's word changes.
+    - A file change's diff measures its gutter once, and a group chat finds its "new messages"
+      divider once, not once per row.
+    - The transcript works out its separators, Team claims, spoken and delivered replies and the
+      latest stored reply once per change to its rows, and the references vocabulary once per
+      change to the Bots, projects and chats behind it. Quotes kept for a chat are read from disk
+      once.
+    - Opening a chat prepares its newest eight replies first and the older ones after, at low
+      priority.
+    - On iPhone and iPad a writing reply moves the transcript to its end at most 15 times a
+      second; a jump of 600 pt or more moves at once.
+    - An inbox row's time, its words and its spoken words are worked out once each time its
+      clock ticks, not on every redraw of the list ([inbox.md](inbox.md) §2), and again when the
+      language, time zone or 12- or 24-hour setting changes. Every row's label keeps its time,
+      for VoiceOver, Speak Screen, Hover Text and Full Keyboard Access alike. The transcript's
+      VoiceOver landing point exists only while VoiceOver is on, and appears as soon as it's
+      turned on.
 
 ## 4. Interaction
 

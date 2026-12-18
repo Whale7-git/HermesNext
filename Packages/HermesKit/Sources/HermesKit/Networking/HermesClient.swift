@@ -19,10 +19,19 @@ public struct HermesClient: Sendable {
         return URLSession(configuration: configuration, delegate: SameOriginRedirects.shared, delegateQueue: nil)
     }()
 
+    /// A pooled session dedicated to `/health` probes: keeps TLS connections warm across 30 s
+    /// liveness checks without queuing behind slow chat requests on `defaultSession`, while still
+    /// enforcing `SameOriginRedirects`.
+    public static let healthSession: URLSession = {
+        let configuration = configured(.default)
+        configuration.httpMaximumConnectionsPerHost = 2
+        return URLSession(configuration: configuration, delegate: SameOriginRedirects.shared, delegateQueue: nil)
+    }()
+
     /// A session for one check, nothing pooled or cached, which the caller invalidates once it's
-    /// over: a health check, or settings tried before they're saved. On the live session's pooled
-    /// connection the handshake is long done, so a proxy would never ask for the certificate
-    /// being tried (`docs/connecting-and-voice.md` §11.9).
+    /// over: settings tried before they're saved, or a fresh liveness retry after a reused pooled
+    /// link died. On the live session's pooled connection the handshake is long done, so a proxy
+    /// would never ask for the certificate being tried (`docs/connecting-and-voice.md` §11.9).
     public static func checkingSession() -> URLSession {
         URLSession(configuration: configured(.ephemeral), delegate: SameOriginRedirects.shared, delegateQueue: nil)
     }
@@ -43,6 +52,7 @@ public struct HermesClient: Sendable {
     /// of failing on a dead socket ("The network connection was lost").
     public static func recycleConnections() async {
         await defaultSession.flush()
+        await healthSession.flush()
     }
 
     /// Loads a request. A read that lost its connection before the answer came (a pooled socket the
@@ -83,16 +93,50 @@ public struct HermesClient: Sendable {
     public static let healthTimeout: TimeInterval = 15
 
     /// The health check, told apart by how it failed (`GatewayLiveness`): a gateway that took the
-    /// connection and didn't answer in time is busy, not offline. Each check has a session, and so a
-    /// connection, of its own: a timeout never comes from a pooled link that died while nobody used
-    /// it (HTTP/2 would share one whatever the request said), nor waits behind another check for
-    /// one. Throws only when cancelled.
+    /// connection and didn't answer in time is busy, not offline. Reuses `healthSession` so steady
+    /// periodic probes skip cold TCP + TLS handshakes; if a reused idle connection fails, retries
+    /// once on a fresh `checkingSession()` so a dead pooled socket never misclassifies the gateway.
+    /// Throws only when cancelled.
     public func liveness(timeout: TimeInterval = HermesClient.healthTimeout) async throws(CancellationError) -> GatewayLiveness {
+        try await liveness(
+            timeout: timeout,
+            primarySession: Self.healthSession,
+            makeRetrySession: Self.checkingSession
+        )
+    }
+
+    /// Runs the liveness probe on `primarySession` and retries once on a fresh session from
+    /// `makeRetrySession` when a reused pooled connection fails with a transport error.
+    func liveness(
+        timeout: TimeInterval = HermesClient.healthTimeout,
+        primarySession: URLSession,
+        makeRetrySession: @Sendable () -> URLSession,
+        assumePrimaryConnectionReused: Bool = false
+    ) async throws(CancellationError) -> GatewayLiveness {
         var request = makeRequest("GET", ["health"], authenticated: false)
         request.timeoutInterval = timeout
+        if let result = try await probeLiveness(
+            request,
+            in: primarySession,
+            retryOnStaleReuse: true,
+            assumeReusedConnection: assumePrimaryConnectionReused
+        ) {
+            return result
+        }
+        let fresh = makeRetrySession()
+        defer { fresh.finishTasksAndInvalidate() }
+        return try await probeLiveness(request, in: fresh, retryOnStaleReuse: false) ?? .unreachable(.unreachable(host: host, reason: .timedOut))
+    }
+
+    /// Runs one `/health` probe on `session`. Returns `nil` only when `retryOnStaleReuse` is true
+    /// and a reused pooled connection failed with a transport error, signalling a fresh retry.
+    private func probeLiveness(
+        _ request: URLRequest,
+        in session: URLSession,
+        retryOnStaleReuse: Bool,
+        assumeReusedConnection: Bool = false
+    ) async throws(CancellationError) -> GatewayLiveness? {
         let witness = ConnectionWitness()
-        let session = Self.checkingSession()
-        defer { session.finishTasksAndInvalidate() }
         do {
             let (data, response) = try await session.data(for: request, delegate: witness)
             guard let http = response as? HTTPURLResponse else { return .unreachable(.invalidResponse("not HTTP")) }
@@ -102,6 +146,7 @@ public struct HermesClient: Sendable {
             return .answering
         } catch let error as URLError {
             if error.code == .cancelled || Task.isCancelled { throw CancellationError() }
+            if retryOnStaleReuse, assumeReusedConnection || witness.reusedConnection { return nil }
             return GatewayLiveness.after(error, connection: witness.reached, host: host)
         } catch {
             if Task.isCancelled { throw CancellationError() }
@@ -468,24 +513,26 @@ public struct HermesClient: Sendable {
             let task = Task {
                 var answered = false
                 do {
-                    let (bytes, response) = try await Self.bytes(for: request, in: session)
+                    let download = try await Self.download(request, in: session)
+                    defer { download.cancel() }
                     answered = true
-                    guard let http = response as? HTTPURLResponse else {
+                    guard let http = download.response as? HTTPURLResponse else {
                         throw HermesError.invalidResponse("not HTTP")
                     }
                     guard (200..<300).contains(http.statusCode) else {
                         var body = Data()
-                        for try await byte in bytes {
-                            body.append(byte)
+                        for try await chunk in download.body {
+                            body.append(chunk)
                             if body.count > 64_000 { break }
                         }
-                        throw HermesError.from(http, body: body, url: request.url)
+                        throw HermesError.from(http, body: body.prefix(64_001), url: request.url)
                     }
                     var parser = ServerSentEventParser()
-                    for try await byte in bytes {
-                        guard let frame = parser.consume(byte) else { continue }
-                        for event in decode(frame) {
-                            continuation.yield(event)
+                    for try await chunk in download.body {
+                        for frame in parser.consume(chunk) {
+                            for event in decode(frame) {
+                                continuation.yield(event)
+                            }
                         }
                     }
                     continuation.finish()
@@ -502,13 +549,13 @@ public struct HermesClient: Sendable {
     }
 
     /// Opens a stream, once more on a fresh connection if a read lost its pooled one (`load`).
-    private static func bytes(for request: URLRequest, in session: URLSession) async throws -> (URLSession.AsyncBytes, URLResponse) {
+    private static func download(_ request: URLRequest, in session: URLSession) async throws -> ChunkedDownload {
         do {
-            return try await session.bytes(for: request)
+            return try await ChunkedDownload.open(request, in: session)
         } catch let error as URLError {
             guard let pause = retryPause(after: error, for: request) else { throw error }
             try await Task.sleep(for: pause)
-            return try await session.bytes(for: request)
+            return try await ChunkedDownload.open(request, in: session)
         }
     }
 

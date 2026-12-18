@@ -120,6 +120,9 @@ struct TranscriptView: View {
     /// With VoiceOver on, nearing the top may be VoiceOver's own scroll to the loading row
     /// (`showEarlierAfterVoiceOver`).
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    /// False while the chat is kept hidden behind the shown one (`docs/chat.md` §3c.8) or behind
+    /// another place: it stays silent then, with no announcements or ticks of its own.
+    @Environment(\.isEnabled) private var isEnabled
     #if os(macOS)
     /// Only the window in front reads: a chat in a window behind another isn't being read.
     @Environment(\.controlActiveState) private var windowState
@@ -169,17 +172,28 @@ struct TranscriptView: View {
         let first = firstShownIndex(in: all)
         let end = windowEnd(in: all, from: first)
         let reachesEnd = end == all.count
-        let separators = Self.separators(in: all, from: first, datesOpening: conversation.openedWithHistory)
+        // What the whole chat decides is worked out once per change of its rows (`Facts`), not
+        // on every redraw (a scroll, a step starting), `docs/chat.md` §3c.10.
+        let version = conversation.rowsVersion
+        let separators = conversation.transcriptFacts.separators.value(for: .init(
+            version: version, first: first, datesOpening: conversation.openedWithHistory,
+            today: Calendar.current.startOfDay(for: .now)
+        )) { Self.separators(in: all, from: first, datesOpening: conversation.openedWithHistory) }
         let rows = all[first..<end].map { DisplayRow(key: conversation.displayID(for: $0), item: $0) }
         // Calls that ended fold into their card (`callSummary`, `docs/voice.md` §4.3).
         let calls = TalkCenter.shared.records(for: conversation.sessionID)
         let folds = CallFolding.folds(Array(all[first..<end]), spans: calls.map { .init(id: $0.id, start: $0.startedAt, end: $0.endedAt) })
-        let unclaimed = Self.unclaimedTeams(in: all, store: conversation.helpers)
+        let unclaimed = Self.unclaimedTeams(in: all, store: conversation.helpers, facts: &conversation.transcriptFacts, version: version)
         // Replies to a voice message open with the Bot's voice (`docs/voice.md` §2).
-        let spokenReplies = VoiceReplies.turns(in: all, setting: VoiceRepliesSetting.shared.setting)
-        let latestReply = all.last { if case .assistant = $0 { true } else { false } }?.id
+        let voiceSetting = VoiceRepliesSetting.shared.setting
+        let spokenReplies = conversation.transcriptFacts.spokenReplies.value(for: .init(version: version, setting: voiceSetting)) {
+            VoiceReplies.turns(in: all, setting: voiceSetting)
+        }
+        let latestReply = conversation.transcriptFacts.latestReply.value(for: version) {
+            all.last { if case .assistant = $0 { true } else { false } }?.id
+        }
         // A reply to a routine's or a script's delivery, or to another Bot, says so (`docs/chat.md` §2a).
-        let deliveryReplies = Delivery.answering(in: all)
+        let deliveryReplies = conversation.transcriptFacts.deliveryReplies.value(for: version) { Delivery.answering(in: all) }
         ScrollView {
             VStack(alignment: .leading, spacing: Self.rowSpacing) {
                 if showsLoadingRow(first: first) {
@@ -250,6 +264,11 @@ struct TranscriptView: View {
                                     .onDisappear {
                                         guard anchorKey == shown.key else { return }
                                         edge.anchorTop = nil
+                                        #if DEBUG
+                                        if SendFrameTiming.enabled, case .anchor = edge.sendTarget {
+                                            edge.clearSendLanding()
+                                        }
+                                        #endif
                                         updateRunway()
                                     }
                             }
@@ -291,6 +310,11 @@ struct TranscriptView: View {
                     // The room after a sent message is in: the glide can reach it.
                     if edge.landing, edge.landingArmed { land() }
                     updateRunway()
+                    #if DEBUG
+                    if SendFrameTiming.enabled, case .bottom = edge.sendTarget {
+                        recordBottomTailMeasured(edge.tailEnd)
+                    }
+                    #endif
                 }
             }
             .scrollTargetLayout()
@@ -386,6 +410,12 @@ struct TranscriptView: View {
                 edge.room = room
                 updateRunway()
             }
+            #if DEBUG
+            if SendFrameTiming.enabled, edge.sendTarget != .none {
+                recordSendScrollGeometry(contentHeight: new.height, distance: distance)
+                confirmSendSettledIfReached()
+            }
+            #endif
             // The message held at the top was pulled down anyway (the view grew with nothing to
             // warn of it: the composer losing a line, the keyboard dragged away): back up it goes.
             if edge.pinned, holdsTurn, runway > 0, !isScrolledByHand, !edge.landing, let anchor = edge.anchorTop,
@@ -435,9 +465,13 @@ struct TranscriptView: View {
             now.disablesAnimations = true
             withTransaction(now) { scrollToLatest() }
             #else
-            if abs(distance) < 600, !followsAtOnce {
-                withAnimation(.easeOut(duration: 0.24)) { scrollToLatest() }
+            if abs(distance) < 600 {
+                // A streaming reply grows many times a second: follow it at most 15 times a
+                // second, the last change caught up by a follow at the end of the interval
+                // (`docs/chat.md` §3c.10). A big change still goes at once.
+                followSoon()
             } else {
+                edge.lastFollow = .now
                 scrollToLatest()
             }
             #endif
@@ -473,7 +507,12 @@ struct TranscriptView: View {
         }
         // Sending turns the page: the message glides up to the top (unless the chat is kept at
         // the bottom, `beginLanding`).
-        .onChange(of: conversation.sentTurns) { beginLanding() }
+        .onChange(of: conversation.sentTurns) {
+            #if DEBUG
+            if SendFrameTiming.enabled { recordSendAccepted() }
+            #endif
+            beginLanding()
+        }
         // Only coming onto the loading row or leaving it counts; a swipe between other elements
         // leaves the state nil and redraws nothing.
         .onChange(of: voiceOverOn) { old, new in
@@ -505,7 +544,12 @@ struct TranscriptView: View {
         .animation(Theme.snappy, value: isFollowing)
         .onAppear {
             // The chat's first message (the transcript appears with it): it goes to the top too.
-            if conversation.pendingUser != nil, conversation.isWorking { beginLanding() }
+            if conversation.pendingUser != nil, conversation.isWorking {
+                #if DEBUG
+                if SendFrameTiming.enabled { recordSendAccepted() }
+                #endif
+                beginLanding()
+            }
         }
         .task {
             LoadTrace.mark(conversation.stableKey, "transcript appeared (\(conversation.rows.count) rows)")
@@ -639,6 +683,9 @@ struct TranscriptView: View {
         case .tracking, .interacting, .decelerating:
             if !isScrolledByHand { isScrolledByHand = true }
             edge.pinned = false // where the person scrolls it, it stays
+            #if DEBUG
+            if SendFrameTiming.enabled { recordSendUserTakeover() }
+            #endif
             if edge.landing || isGliding { abandonGlide() }
         case .idle:
             // (The end of the window isn't the end of the chat while reading far back.)
@@ -1221,20 +1268,58 @@ struct TranscriptView: View {
     /// Helper teams no `delegate_task` in the chat claims (seen before the call returned, or a chat
     /// opened mid-run), for the latest reply. Reads only the store's team list, which changes when
     /// a team comes or goes, not on every helper event.
-    static func unclaimedTeams(in rows: [TranscriptItem], store: HelperStore) -> (turnID: String?, teams: [String]) {
+    /// The walk over the rows is kept in `facts` until they change; the store is asked every time,
+    /// so the transcript keeps observing its team list.
+    static func unclaimedTeams(in rows: [TranscriptItem], store: HelperStore, facts: inout Facts, version: Int) -> (turnID: String?, teams: [String]) {
         guard !store.teamKeys.isEmpty else { return (nil, []) }
-        var claimed = Set<String>()
-        var latest: String?
+        let claims = facts.claims.value(for: version) { Self.claims(in: rows) }
+        return (claims.latest, store.unanchoredTeamIDs(claimed: claims.claimed))
+    }
+
+    /// The chat's latest reply, and every helper team its `delegate_task` calls claim.
+    static func claims(in rows: [TranscriptItem]) -> Facts.Claims {
+        var claims = Facts.Claims()
         for item in rows {
             guard case .assistant(let turn) = item else { continue }
-            latest = turn.id
+            claims.latest = turn.id
             for step in turn.steps {
                 guard case .tool(let tool) = step, tool.name == "delegate_task" else { continue }
-                if let call = tool.callID { claimed.insert(call) }
-                if let stored = StoredDelegation(tool: tool) { claimed.insert(stored.delegationID) }
+                if let call = tool.callID { claims.claimed.insert(call) }
+                if let stored = StoredDelegation(tool: tool) { claims.claimed.insert(stored.delegationID) }
             }
         }
-        return (latest, store.unanchoredTeamIDs(claimed: claimed))
+        return claims
+    }
+
+    /// What a body pass works out from the whole chat, kept by the chat until its rows change
+    /// (`ConversationModel.rowsVersion`, `docs/chat.md` §3c.10). Each is worked out from the same
+    /// rows as before; only how often changes.
+    struct Facts {
+        struct SeparatorKey: Equatable {
+            var version: Int
+            var first: Int
+            var datesOpening: Bool
+            /// Today's line depends on what today is.
+            var today: Date
+        }
+
+        struct SpokenKey: Equatable {
+            var version: Int
+            var setting: VoiceReplies.Setting
+        }
+
+        struct Claims {
+            var latest: String?
+            var claimed: Set<String> = []
+        }
+
+        var separators = Memo<SeparatorKey, [String: Date]>()
+        var claims = Memo<Int, Claims>()
+        var spokenReplies = Memo<SpokenKey, Set<String>>()
+        var latestReply = Memo<Int, String?>()
+        /// The latest stored reply (not the running one), which Branch treats as the chat's end.
+        var latestStoredReply = Memo<Int, String?>()
+        var deliveryReplies = Memo<Int, [String: Answering]>()
     }
 
     /// Where the end of the chat is, and what moves it.
@@ -1281,6 +1366,10 @@ struct TranscriptView: View {
         var distance: CGFloat = .greatestFiniteMagnitude
         var flip = false
         var settle: Task<Void, Never>?
+        /// When the chat last followed its growing end, and the follow waiting for the interval
+        /// after it to pass (iPhone and iPad).
+        var lastFollow: ContinuousClock.Instant?
+        var pendingFollow: Task<Void, Never>?
         /// Where the newest turn's message starts and the chat's content ends, in the content's
         /// own coordinates.
         var anchorTop: CGFloat?
@@ -1333,6 +1422,61 @@ struct TranscriptView: View {
         var visibleKeys: [String] = []
         /// The window's next trim (`trimWindow`), once rows stop coming.
         var trim: Task<Void, Never>?
+        #if DEBUG
+        struct BottomFollow: Equatable {
+            /// Bottom edge (`maxY` in `contentSpace`) of the current send's live turn row,
+            /// populated by `SendLiveProbe` for `edge.timedTurnID`. `nil` until this send's
+            /// own rows have laid out.
+            var liveRowMaxY: CGFloat?
+            /// `tailEnd` reported by `TranscriptEnd` after this send began (`nil` until
+            /// `TranscriptEnd` updates after `beginBottomFollowTiming`).
+            var tailEnd: CGFloat?
+            /// Latest `ScrollEdge` snapshot (`contentSize.height`, `distance`) observed
+            /// after this send began; never carries pre-send values from a previous message.
+            var scrollContentHeight: CGFloat?
+            var scrollDistance: CGFloat?
+            var layoutRecorded = false
+        }
+
+        enum SendTarget: Equatable {
+            case none
+            /// Page-turn landing toward `anchorTop - landingGap`; `ready` turns true once the
+            /// anchor scroll is requested (Reduce Motion) or the landing glide pins, and
+            /// `requestedTop` stores the scroll target passed to `scrollToAnchor()`.
+            case anchor(ready: Bool, requestedTop: CGFloat?)
+            /// Bottom-follow send (`keepsAtBottom` or no pending user bubble): waits for a
+            /// measurement of this send's own rows and a consistent post-send `ScrollEdge`
+            /// bottom position before recording `send.layout` and `send.settled`.
+            case bottom(BottomFollow)
+        }
+
+        /// Shared `SendFrameTiming` generation owned by this transcript's active send (`0` = none).
+        /// Kept out of SwiftUI state so recording milestones never redraws the transcript.
+        var sendGeneration: UInt64 = 0
+        /// Live turn id paired with `sendGeneration` so `firstWork`/`firstProse` fire only for
+        /// that turn while `sendGeneration` remains the current global send.
+        var timedTurnID: String?
+        /// True while automatic landing or post-send follow is active and can be cancelled by
+        /// manual drag/scroll (`send.userTakeover`).
+        var sendAutoMoving = false
+        /// Geometry target required before emitting `send.settled`.
+        var sendTarget: SendTarget = .none
+
+        func clearSendLanding() {
+            sendAutoMoving = false
+            sendTarget = .none
+        }
+
+        func recordFirstWork(for turnID: String) {
+            guard timedTurnID == turnID else { return }
+            SendFrameTiming.recordPhase(.firstWork, generation: sendGeneration)
+        }
+
+        func recordFirstProse(for turnID: String) {
+            guard timedTurnID == turnID else { return }
+            SendFrameTiming.recordPhase(.firstProse, generation: sendGeneration)
+        }
+        #endif
     }
 
     /// A row and the identity it's drawn under (`ConversationModel.displayID(for:)`).
@@ -1401,7 +1545,7 @@ struct TranscriptView: View {
     /// What this chat's text can name: its gateway's Bots, files, and the skills and commands
     /// it knows. Drawn as pills and cards.
     private var references: ReferenceContext {
-        conversation.stableReferences(ReferenceContext(workspace: workspace, conversation: conversation, catalog: conversation.slashCatalog))
+        conversation.references(in: workspace)
     }
 
     private static let endID = "transcript-end"
@@ -1478,7 +1622,11 @@ struct TranscriptView: View {
             // Sent from far back in the chat: the end's page, at its end.
             if lastShownKey != nil {
                 isFollowing = true
-                return showEndPage()
+                showEndPage()
+                #if DEBUG
+                if SendFrameTiming.enabled { beginBottomFollowTiming() }
+                #endif
+                return
             }
         }
         isFollowing = true
@@ -1497,12 +1645,21 @@ struct TranscriptView: View {
         } else {
             withAnimation(Self.rowsAnimation) { scrollToLatest() }
         }
+        #if DEBUG
+        if SendFrameTiming.enabled { beginBottomFollowTiming() }
+        #endif
     }
 
     private func land() {
         cancelLanding()
-        guard anchorKey != nil else { return endGlide() }
+        guard anchorKey != nil else {
+            #if DEBUG
+            if SendFrameTiming.enabled { edge.clearSendLanding() }
+            #endif
+            return endGlide()
+        }
         #if DEBUG
+        if SendFrameTiming.enabled { recordAnchorLayoutIfMeasured() }
         if UserDefaults.standard.bool(forKey: "HERMES_SCROLL_LOG") {
             // (Formatted, not `Int(_:)`: the smallest inset is infinite until one is seen.)
             let numbers = [edge.anchorTop ?? -1, edge.tailEnd ?? -1, runway, edge.viewport, edge.minInset].map { String(format: "%.0f", Double($0)) }
@@ -1510,8 +1667,14 @@ struct TranscriptView: View {
         }
         #endif
         if reduceMotion {
+            #if DEBUG
+            let requestedTop = SendFrameTiming.enabled ? edge.anchorTop.map { max(0, $0 - Self.landingGap) } : nil
+            #endif
             scrollToAnchor()
             edge.pinned = true
+            #if DEBUG
+            if SendFrameTiming.enabled { armAnchorSettleCheck(glide: edge.glide, requestedTop: requestedTop) }
+            #endif
             return
         }
         // The send's first frame (the message, the reply's row, the emptied composer) is its
@@ -1522,9 +1685,19 @@ struct TranscriptView: View {
         let glide = edge.glide
         NextFrame.run {
             guard edge.glide == glide else { return }
-            guard anchorKey != nil, !isScrolledByHand else { return endGlide() }
+            guard anchorKey != nil, !isScrolledByHand else {
+                #if DEBUG
+                if SendFrameTiming.enabled {
+                    if isScrolledByHand { recordSendUserTakeover() } else { edge.clearSendLanding() }
+                }
+                #endif
+                return endGlide()
+            }
             #if DEBUG && os(iOS)
             FrameMonitor.shared.mark("send: glide starts")
+            #endif
+            #if DEBUG
+            let requestedTop = SendFrameTiming.enabled ? edge.anchorTop.map { max(0, $0 - Self.landingGap) } : nil
             #endif
             withAnimation(Self.landingMotion) { scrollToAnchor() }
             Task { @MainActor in
@@ -1532,9 +1705,148 @@ struct TranscriptView: View {
                 guard edge.glide == glide else { return }
                 endGlide()
                 edge.pinned = true
+                #if DEBUG
+                if SendFrameTiming.enabled { armAnchorSettleCheck(glide: glide, requestedTop: requestedTop) }
+                #endif
             }
         }
     }
+
+    #if DEBUG
+    private func recordSendAccepted() {
+        guard isEnabled else { return }
+        guard let claimed = SendFrameTiming.claimAcceptance(for: conversation) else {
+            edge.sendGeneration = 0
+            edge.timedTurnID = nil
+            edge.clearSendLanding()
+            return
+        }
+        edge.sendGeneration = claimed.generation
+        edge.timedTurnID = claimed.turnID
+        edge.sendAutoMoving = true
+        edge.sendTarget = .none
+    }
+
+    private func recordAnchorLayoutIfMeasured() {
+        guard isEnabled, SendFrameTiming.isCurrent(edge.sendGeneration), edge.sendAutoMoving else { return }
+        // Only confirm layout when both anchor row and tail/runway geometry were measured for this
+        // send (`tailEnd > anchorTop` rejects stale pre-send tail geometry). If the 300 ms
+        // fallback fires without a measured anchor, suppress layout and settlement.
+        guard let anchorTop = edge.anchorTop, let tailEnd = edge.tailEnd, tailEnd > anchorTop else {
+            edge.clearSendLanding()
+            return
+        }
+        SendFrameTiming.recordPhase(.layout, generation: edge.sendGeneration)
+        edge.sendTarget = .anchor(ready: false, requestedTop: nil)
+    }
+
+    private func armAnchorSettleCheck(glide: Int, requestedTop: CGFloat?) {
+        guard isEnabled,
+              SendFrameTiming.isCurrent(edge.sendGeneration),
+              edge.sendAutoMoving,
+              case .anchor = edge.sendTarget
+        else { return }
+        edge.sendTarget = .anchor(ready: true, requestedTop: requestedTop)
+        let gen = edge.sendGeneration
+        NextFrame.run {
+            guard edge.glide == glide, SendFrameTiming.isCurrent(gen) else { return }
+            confirmSendSettledIfReached()
+        }
+    }
+
+    private func beginBottomFollowTiming() {
+        guard isEnabled, SendFrameTiming.isCurrent(edge.sendGeneration), edge.sendAutoMoving else { return }
+        // Start with no geometry carried over from the previous message; `send.layout` and
+        // `send.settled` wait for this send's own row layout and a consistent ScrollEdge snapshot.
+        edge.sendTarget = .bottom(.init())
+    }
+
+    private func recordBottomLiveRowMeasured(_ frame: CGRect, for turnID: String) {
+        guard isEnabled,
+              SendFrameTiming.isCurrent(edge.sendGeneration),
+              edge.sendAutoMoving,
+              edge.timedTurnID == turnID,
+              frame.height > 0,
+              frame.maxY > 0,
+              case .bottom(var bottom) = edge.sendTarget
+        else { return }
+        bottom.liveRowMaxY = frame.maxY
+        if !bottom.layoutRecorded {
+            bottom.layoutRecorded = true
+            edge.sendTarget = .bottom(bottom)
+            SendFrameTiming.recordPhase(.layout, generation: edge.sendGeneration)
+        } else {
+            edge.sendTarget = .bottom(bottom)
+        }
+        confirmSendSettledIfReached()
+    }
+
+    private func recordBottomTailMeasured(_ tailEnd: CGFloat?) {
+        guard isEnabled,
+              SendFrameTiming.isCurrent(edge.sendGeneration),
+              edge.sendAutoMoving,
+              let tailEnd,
+              case .bottom(var bottom) = edge.sendTarget
+        else { return }
+        bottom.tailEnd = tailEnd
+        edge.sendTarget = .bottom(bottom)
+        confirmSendSettledIfReached()
+    }
+
+    private func recordSendScrollGeometry(contentHeight: CGFloat, distance: CGFloat) {
+        guard isEnabled, SendFrameTiming.isCurrent(edge.sendGeneration), edge.sendAutoMoving else { return }
+        if case .bottom(var bottom) = edge.sendTarget {
+            bottom.scrollContentHeight = contentHeight
+            bottom.scrollDistance = distance
+            edge.sendTarget = .bottom(bottom)
+        }
+    }
+
+    private func confirmSendSettledIfReached() {
+        guard isEnabled, SendFrameTiming.isCurrent(edge.sendGeneration), edge.sendAutoMoving else {
+            edge.clearSendLanding()
+            return
+        }
+        guard !isScrolledByHand else { return }
+        switch edge.sendTarget {
+        case .none:
+            return
+        case .anchor(let ready, let requestedTop):
+            guard ready, edge.pinned, holdsTurn, anchorKey != nil, let anchorTop = edge.anchorTop else { return }
+            let currentTop = max(0, anchorTop - Self.landingGap)
+            let targetTop = requestedTop ?? currentTop
+            let reachedAnchor = abs(edge.top - targetTop) <= 4
+                || abs(edge.top - currentTop) <= 4
+                || (edge.top <= max(targetTop, currentTop) + 4 && (edge.distance + runway) <= 4)
+            guard reachedAnchor else { return }
+            let gen = edge.sendGeneration
+            edge.clearSendLanding()
+            SendFrameTiming.recordPhase(.settled, generation: gen)
+        case .bottom(let bottom):
+            guard bottom.layoutRecorded,
+                  let liveRowMaxY = bottom.liveRowMaxY,
+                  let contentHeight = bottom.scrollContentHeight,
+                  let scrollDistance = bottom.scrollDistance,
+                  isFollowing, !holdsTurn, lastShownKey == nil
+            else { return }
+            let requiredTail = max(liveRowMaxY, bottom.tailEnd ?? 0)
+            let requiredHeight = requiredTail + runway + Self.bottomPadding - 2
+            guard contentHeight >= requiredHeight, scrollDistance <= 4 else { return }
+            let gen = edge.sendGeneration
+            edge.clearSendLanding()
+            SendFrameTiming.recordPhase(.settled, generation: gen)
+        }
+    }
+
+    private func recordSendUserTakeover() {
+        guard isEnabled, SendFrameTiming.isCurrent(edge.sendGeneration) else { return }
+        let activeFollow = !holdsTurn && isFollowing && conversation.isWorking && edge.timedTurnID == conversation.liveTurnID
+        guard edge.sendAutoMoving || activeFollow else { return }
+        let gen = edge.sendGeneration
+        edge.clearSendLanding()
+        SendFrameTiming.recordPhase(.userTakeover, generation: gen)
+    }
+    #endif
 
     /// The message is at the top (or the person took over): the loops move again.
     private func endGlide() {
@@ -1605,6 +1917,38 @@ struct TranscriptView: View {
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled, isFollowing, !isScrolledByHand, !keepsTop, !holdsTurn, !edge.landing, abs(edge.distance) > 1 else { return }
             withAnimation(followsAtOnce ? nil : .easeOut(duration: 0.24)) { scrollToLatest() }
+        }
+    }
+
+    /// The shortest time between two follows of a growing reply: 15 a second.
+    private static let followInterval = Duration.milliseconds(66)
+
+    /// Follows the end now, or once the follow interval since the last one has passed. Changes in
+    /// between are caught up by that one follow, which reads the end as it is then.
+    private func followSoon() {
+        let since = edge.lastFollow.map { ContinuousClock.now - $0 } ?? Self.followInterval
+        guard since < Self.followInterval else {
+            edge.pendingFollow?.cancel()
+            edge.pendingFollow = nil
+            follow()
+            return
+        }
+        guard edge.pendingFollow == nil else { return }
+        edge.pendingFollow = Task { @MainActor in
+            try? await Task.sleep(for: Self.followInterval - since)
+            guard !Task.isCancelled else { return }
+            edge.pendingFollow = nil
+            guard isFollowing, !isScrolledByHand, !keepsTop, !holdsTurn, !edge.landing, abs(edge.distance) > 0.5 else { return }
+            follow()
+        }
+    }
+
+    private func follow() {
+        edge.lastFollow = .now
+        if followsAtOnce {
+            scrollToLatest()
+        } else {
+            withAnimation(.easeOut(duration: 0.24)) { scrollToLatest() }
         }
     }
 
@@ -1686,7 +2030,7 @@ struct TranscriptView: View {
             let note = conversation.deliveryNote
             let runWaits = conversation.runWaitsInQueue
             let isLive = turn.id == conversation.liveOutline?.id
-            TurnRow(
+            let row = TurnRow(
                 listed: turn,
                 conversation: conversation,
                 isLive: isLive,
@@ -1699,6 +2043,21 @@ struct TranscriptView: View {
                 runWaitsInQueue: isLive && runWaits
             )
             .equatable()
+            #if DEBUG
+            if SendFrameTiming.enabled {
+                row.background {
+                    if isLive, isEnabled {
+                        SendLiveProbe(conversation: conversation, turnID: turn.id, edge: edge) { frame in
+                            recordBottomLiveRowMeasured(frame, for: turn.id)
+                        }
+                    }
+                }
+            } else {
+                row
+            }
+            #else
+            row
+            #endif
         case .notice(let notice) where notice.kind == "background-sent":
             if let caption = FollowUpRecord(text: notice.text, state: .background(answer: ""), turnID: nil).caption {
                 FollowUpBubble(text: notice.text, caption: caption)
@@ -1849,7 +2208,11 @@ struct TranscriptView: View {
         guard let key = conversation.stableKey, workspace.session(forKey: key) != nil,
               workspace.capabilities?.features.sessionFork != false || conversation.canBranchFromPoint
         else { return nil }
-        let latest = conversation.items.last { if case .assistant = $0 { true } else { false } }?.id
+        // Asked for every reply on screen: the stored rows are walked once per change of them.
+        let items = conversation.items
+        let latest = conversation.transcriptFacts.latestStoredReply.value(for: conversation.rowsVersion) {
+            items.last { if case .assistant = $0 { true } else { false } }?.id
+        }
         return BranchAction(conversation: conversation, itemID: itemID, isLatest: latest == itemID)
     }
 }
@@ -1882,7 +2245,7 @@ extension TranscriptView {
     fileprivate func inbox(_ content: some View, rowCount: Int, rowsChange: RowsChange) -> some View {
         content
             // A tick when messages arrive below, never as they're seen (`docs/inbox.md` §4).
-            .sensoryFeedback(.selection, trigger: below.arrivals) { old, new in new > old }
+            .sensoryFeedback(.selection, trigger: below.arrivals) { old, new in isEnabled && new > old }
             .sensoryFeedback(.impact(weight: .light), trigger: jumps)
             // The rows changed while the reader is up in the history: the pill counts every new
             // message below, however many came at once and in whatever order their replies ended.
@@ -1912,7 +2275,9 @@ extension TranscriptView {
             // VoiceOver hears the turn three times: "Ada is thinking", "Replying", "Reply finished".
             // Never each step, never the words as they stream (`docs/chat.md` §4a).
             .onChange(of: replyPhase) { old, new in
-                guard let words = ReplyPhase.announcement(from: old, to: new, name: botTitle ?? "Hermes") else { return }
+                guard isEnabled, let words = ReplyPhase.announcement(from: old, to: new, name: botTitle ?? "Hermes") else { return }
+                // `-HERMES_LOAD_LOG` lists what each chat said, so a hidden one shows it said nothing.
+                LoadTrace.mark(conversation.stableKey, "announced \(words)")
                 AccessibilityNotification.Announcement(words).post()
             }
             .onChange(of: conversation.flashRequest) { _, request in
@@ -2485,6 +2850,9 @@ struct VoiceOverLandingTarget: ViewModifier {
     var isLast = true
     @Environment(\.voiceOverLandingEnds) private var ends
     @Environment(\.voiceOverLanding) private var cue
+    /// Only VoiceOver lands on a row, so without it the element doesn't track where it sits:
+    /// every row's last element did, on every scroll (`docs/chat.md` §3c.10).
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var bound: Bound?
     @AccessibilityFocusState private var unbound: VoiceOverSpot?
     /// Where the element starts in the transcript's content, kept out of the view's state so a
@@ -2501,7 +2869,7 @@ struct VoiceOverLandingTarget: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        if ends && isLast {
+        if ends && isLast && voiceOver {
             content
                 .accessibilityFocused(bound?.focus ?? $unbound, equals: .row(bound?.key ?? ""))
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(TranscriptView.contentSpace)).minY } action: { [top] in
@@ -2547,24 +2915,35 @@ struct VoiceOverLandingTarget: ViewModifier {
 private nonisolated struct RowEdges: Layout {
     var spacing: CGFloat
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    /// Several views' sizes as `sizeThatFits` measured them, by the width they were given, so
+    /// placing them doesn't measure the reply again. One view is measured only for its size.
+    typealias Cache = LayoutMemo<CGFloat?, [CGSize]>
+
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        cache.removeAll()
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
         guard let first = subviews.first else { return CGSize(width: 0, height: -spacing) }
         guard subviews.count > 1 else { return first.sizeThatFits(proposal) }
-        let sizes = subviews.map { $0.sizeThatFits(Self.stacked(proposal)) }
+        let sizes = cache.keep(subviews.map { $0.sizeThatFits(Self.stacked(proposal)) }, for: proposal.width)
         let height = sizes.reduce(0) { $0 + $1.height } + spacing * CGFloat(sizes.count - 1)
         return CGSize(width: sizes.map(\.width).max() ?? 0, height: height)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         guard subviews.count > 1 else {
             subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: proposal)
             return
         }
         let stacked = Self.stacked(proposal)
+        let measured = cache.kept(for: proposal.width).flatMap { $0.count == subviews.count ? $0 : nil }
         var top = bounds.minY
-        for subview in subviews {
+        for (index, subview) in subviews.enumerated() {
             subview.place(at: CGPoint(x: bounds.minX, y: top), anchor: .topLeading, proposal: stacked)
-            top += subview.sizeThatFits(stacked).height + spacing
+            top += (measured?[index] ?? subview.sizeThatFits(stacked)).height + spacing
         }
     }
 
@@ -2573,11 +2952,11 @@ private nonisolated struct RowEdges: Layout {
         ProposedViewSize(width: proposal.width, height: nil)
     }
 
-    func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
+    func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGFloat? {
         nil
     }
 
-    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGFloat? {
         nil
     }
 }
@@ -2703,6 +3082,40 @@ extension ScrollHoldFinder: NSViewRepresentable {
         }
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
+#endif
+
+#if DEBUG
+/// Observes only the active live turn when `-HERMES_FRAME_LOG YES` is on, emitting anonymous
+/// `send.firstWork` and `send.firstProse` milestones and reporting the live row's frame for
+/// bottom-follow measurement without reading live words in `TranscriptView.body` or modifying any
+/// row's view hierarchy when frame logging is off.
+private struct SendLiveProbe: View {
+    let conversation: ConversationModel
+    let turnID: String
+    let edge: TranscriptView.EdgeTracker
+    let onMeasure: (CGRect) -> Void
+
+    var body: some View {
+        let turn = conversation.liveTurn
+        let hasWork = turn.map {
+            $0.id == turnID && (
+                !$0.steps.isEmpty || !$0.plan.isEmpty || $0.models != nil
+                    || $0.state == .waitingForApproval || conversation.live?.status != nil
+            )
+        } ?? false
+        let hasProse = turn.map { $0.id == turnID && !$0.answer.isEmpty } ?? false
+        Color.clear
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(TranscriptView.contentSpace)) } action: { frame in
+                onMeasure(frame)
+            }
+            .onChange(of: hasWork, initial: true) { _, arrived in
+                if arrived { edge.recordFirstWork(for: turnID) }
+            }
+            .onChange(of: hasProse, initial: true) { _, arrived in
+                if arrived { edge.recordFirstProse(for: turnID) }
+            }
     }
 }
 #endif

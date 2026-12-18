@@ -1,6 +1,9 @@
 import Foundation
 import HermesKit
 import Observation
+import Synchronization
+import struct SwiftUI.Transaction
+import func SwiftUI.withTransaction
 
 /// Everything the app knows about one Hermes gateway.
 @MainActor
@@ -126,6 +129,9 @@ final class BotWorkspace: Identifiable {
     let activity = LiveActivity()
     /// Agent widgets in this gateway's chats (`docs/widgets.md` §4).
     let widgets: WidgetStore
+    /// This gateway's scheduled tasks (`docs/tasks.md` §1). Kept here, not in Tasks, so opening
+    /// Tasks again shows the list it had at once while it reads again.
+    let tasks = TasksModel()
     /// Whether this Hermes keeps a Bot's message to another Bot going when the sender's chat
     /// closes, as its deliveries showed (`DeliveryProtection`, Settings → Setup): nil until a
     /// delivery has been seen on the current version. Kept per gateway on the device.
@@ -621,6 +627,9 @@ final class BotWorkspace: Identifiable {
     private(set) var preferredEffort: ReasoningEffort?
 
     @ObservationIgnored private var conversations: [String: ConversationModel] = [:]
+    #if DEBUG
+    var debugLoadedConversationsCount: Int { conversations.count }
+    #endif
     /// The chats opened through `conversation(forKey:)`, least recently used first: the ones that
     /// go when there are too many (`docs/chat.md` §3c).
     @ObservationIgnored private var recentChats: [String] = []
@@ -632,7 +641,9 @@ final class BotWorkspace: Identifiable {
     /// Reads this gateway's key and Bot Mode sign-in later, for the addresses they were saved for.
     @ObservationIgnored weak var app: AppModel?
 
-    init(bot: BotConfiguration, apiKey: String?, backendCredential: BackendCredential? = nil, store: BotStore) {
+    init(bot: BotConfiguration, apiKey: String?, backendCredential: BackendCredential? = nil, store: BotStore,
+         saved: SavedChats? = nil) {
+        let saved = saved ?? SavedChats(gateway: bot.id)
         self.id = bot.id
         self.bot = bot
         self.store = store
@@ -660,9 +671,31 @@ final class BotWorkspace: Identifiable {
         unread.workspace = self
         activity.workspace = self
         widgets.workspace = self
-        restoreCachedSessions()
         restoreCachedModels()
-        restoreWaitingChats()
+        restore(saved)
+    }
+
+    /// Applies what a previous run left on the device once it is read: right away when the read
+    /// is already done, so the rows are in the first frame, else as soon as it lands.
+    private func restore(_ saved: SavedChats) {
+        if let contents = saved.contents {
+            restore(contents)
+            return
+        }
+        let endpoint = bot.baseURL
+        Task { [weak self] in
+            let contents = await saved.read.value
+            guard let self, self.bot.baseURL == endpoint else { return }
+            // Without animation: the rows join the list as they were, not as one sliding insert.
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { self.restore(contents) }
+        }
+    }
+
+    private func restore(_ contents: SavedChats.Contents) {
+        if let cached = contents.sessions { restoreCachedSessions(cached) }
+        restoreWaitingChats(contents.waiting)
     }
 
     /// The model list this device saw last: the model picker opens on it instead of "Loading
@@ -670,7 +703,7 @@ final class BotWorkspace: Identifiable {
     private func restoreCachedModels() {
         let endpoint = bot.baseURL
         Task { [weak self, id] in
-            guard let data = await ModelOptionsCache.load(id), let options = try? ModelOptions.read(data), let self,
+            guard let options = await ModelOptionsCache.read(id), let self,
                   self.modelOptions == nil, self.bot.baseURL == endpoint else { return }
             self.modelOptions = options
         }
@@ -678,10 +711,11 @@ final class BotWorkspace: Identifiable {
 
     /// The chat list this device saw last, shown until the gateway's arrives: a busy Mac can take
     /// minutes over it, and a cold launch meanwhile showed an empty sidebar (`SessionsCache`). It's
-    /// read here, before the first frame, so the rows are in the window when it shows rather than
-    /// sliding in after it as one animated insert.
-    private func restoreCachedSessions() {
-        guard let cached = SessionsCache.load(id) else { return }
+    /// read before the first frame (`SavedChats`), so the rows are in the window when it shows
+    /// rather than sliding in after it as one animated insert. Once the gateway's list is in, or a
+    /// chat started meanwhile, the device's copy is out of date and stays out.
+    private func restoreCachedSessions(_ cached: [HermesSession]) {
+        guard !hasFetchedSessions, allSessions.isEmpty else { return }
         allSessions = ScheduledRuns.kept(cached)
         nextSessionOffset = cached.count
         LaunchTrace.mark("cached chats shown (\(cached.count))", id: "cached chats")
@@ -839,7 +873,18 @@ final class BotWorkspace: Identifiable {
     /// opened.
     private func keepRecent(_ key: String) {
         recentChats = ConversationCacheEviction.touching(key, in: recentChats.filter { conversations[$0] != nil })
-        var pinned: Set<String> = [key]
+        evictExcessChats(pinning: key)
+    }
+
+    /// Rechecks capacity after a pending `session.resume` finishes and applies its state.
+    func recheckChatCacheCapacity() {
+        evictExcessChats()
+    }
+
+    private func evictExcessChats(pinning extraPinned: String? = nil) {
+        recentChats = recentChats.filter { conversations[$0] != nil }
+        var pinned: Set<String> = []
+        if let extraPinned { pinned.insert(extraPinned) }
         if case .session(let shown)? = selection { pinned.insert(shown) }
         if let lastChatKey { pinned.insert(lastChatKey) }
         let victims = ConversationCacheEviction.victims(
@@ -889,10 +934,16 @@ final class BotWorkspace: Identifiable {
         }
         let listed = !allSessions.isEmpty
         if !listed { await refreshSessions() }
-        var seen: Set<ObjectIdentifier> = []
-        let models = chats.compactMap(conversationToKeepCurrent).filter { seen.insert(ObjectIdentifier($0)).inserted }
+        let targets = syncTargetsToKeepCurrent(chats)
+        // Transient background models write to `TranscriptCache` and tear down as soon as sync
+        // ends (or times out), so repeated background refreshes never grow `conversations` past
+        // its bound or disturb foreground recency (`docs/chat.md` §3c).
+        defer {
+            for target in targets where target.transient { target.model.cancelAll() }
+        }
         await withTaskGroup(of: Void.self) { group in
-            for model in models {
+            for target in targets {
+                let model = target.model
                 group.addTask { await model.readForSync() }
             }
             if listed { group.addTask { await self.refreshSessions() } }
@@ -901,12 +952,43 @@ final class BotWorkspace: Identifiable {
         }
     }
 
-    /// A Bot's own chat, a chat open here, or one in the list; never a new one for an id it can't place.
-    private func conversationToKeepCurrent(_ chat: String) -> ConversationModel? {
-        if let roster, let bot = roster.botChats[chat] { return roster.conversation(for: bot) }
-        if let open = conversations.values.first(where: { $0.sessionID == chat }) { return open }
-        guard let session = allSessions.first(where: { $0.id == chat || $0.stableID == chat }) else { return nil }
-        return conversation(forKey: session.stableID)
+    /// Resolves `chats` into existing Bot/cached models or transient background models without
+    /// inserting uncached sessions into `conversations` or mutating `recentChats`.
+    private func syncTargetsToKeepCurrent(_ chats: [String]) -> [(model: ConversationModel, transient: Bool)] {
+        var resolved: [(model: ConversationModel, transient: Bool)] = []
+        var seen: Set<ObjectIdentifier> = []
+        var sessionKeys: [String] = []
+        var sessionsByStableID: [String: HermesSession] = [:]
+        for chat in chats {
+            if let roster, let bot = roster.botChats[chat] {
+                let model = roster.conversation(for: bot)
+                if seen.insert(ObjectIdentifier(model)).inserted { resolved.append((model, false)) }
+                continue
+            }
+            if let open = conversations.values.first(where: { $0.sessionID == chat }) {
+                if seen.insert(ObjectIdentifier(open)).inserted { resolved.append((open, false)) }
+                continue
+            }
+            guard let session = allSessions.first(where: { $0.id == chat || $0.stableID == chat }) else { continue }
+            sessionKeys.append(session.stableID)
+            sessionsByStableID[session.stableID] = session
+        }
+        for target in ConversationCacheEviction.syncTargets(for: sessionKeys, cached: Set(conversations.keys)) {
+            switch target {
+            case .cached(let key):
+                if let existing = conversations[key], seen.insert(ObjectIdentifier(existing)).inserted {
+                    resolved.append((existing, false))
+                }
+            case .transient(let key):
+                if let session = sessionsByStableID[key] {
+                    let transient = ConversationModel(workspace: self, session: session)
+                    if seen.insert(ObjectIdentifier(transient)).inserted {
+                        resolved.append((transient, true))
+                    }
+                }
+            }
+        }
+        return resolved
     }
 
     func session(forKey key: String) -> HermesSession? {
@@ -1198,12 +1280,14 @@ final class BotWorkspace: Identifiable {
     /// The chats a previous run of the app kept waiting. One whose message never left goes again
     /// by itself; one whose message went out is looked for in the chat Hermes made, and a message
     /// that isn't there waits in Up Next for a Send.
-    private func restoreWaitingChats() {
-        let kept = WaitingChatStore.load(gateway: id)
+    private func restoreWaitingChats(_ kept: [WaitingChat]) {
         guard !kept.isEmpty else { return }
+        // The device's copy can land after the first frame, and a chat started meanwhile is
+        // already listed (and saved over the copy): that one stays, and the kept ones join it.
+        let current = Set(waitingChats.map(\.key))
         var restored: [WaitingChat] = []
         var sends: [(ConversationModel, QueuedFollowUp)] = []
-        for chat in kept {
+        for chat in kept where !current.contains(chat.key) {
             switch chat.resume {
             case .send:
                 guard let message = FollowUpQueueStore.loadOutbox(key: chat.outboxKey).first?.message else { continue }
@@ -1229,8 +1313,9 @@ final class BotWorkspace: Identifiable {
                 conversation.loadIfNeeded()
             }
         }
-        waitingChats = restored
-        WaitingChatStore.save(restored, gateway: id)
+        // Saved even when none came back, so ones that can't be sent again leave the device.
+        waitingChats += restored
+        WaitingChatStore.save(waitingChats, gateway: id)
         ConnectionLog.logger.notice("chat: \(restored.count) new chat(s) kept from before a relaunch, \(sends.count) sent again")
         // Once the workspace is set up: the sends wait for the gateway like any other.
         Task { @MainActor in
@@ -1789,7 +1874,7 @@ final class BotWorkspace: Identifiable {
 
     func keepConnected() {
         if route == nil {
-            route = RouteWatcher(label: "hermes.gateway.network") { [weak self] cameBack in
+            route = RouteWatcher { [weak self] cameBack in
                 self?.routeChanged(cameBack: cameBack)
             }
         }
@@ -2096,5 +2181,35 @@ final class SelectionTracker {
         case .group(let id): UnreadStore.groupKey(id)
         default: nil
         }
+    }
+}
+
+/// What a gateway's workspace restores from the device at launch, the chat list and the chats a
+/// previous run kept waiting, read and decoded off the main thread. Started before the gateway's
+/// secrets are read, so it is usually done by the time the workspace is built.
+nonisolated final class SavedChats: Sendable {
+    struct Contents: Sendable {
+        var sessions: [HermesSession]?
+        var waiting: [WaitingChat]
+    }
+
+    let read: Task<Contents, Never>
+    private let done: Done
+
+    init(gateway: UUID) {
+        let done = Done()
+        self.done = done
+        read = Task.detached(priority: .userInitiated) {
+            let contents = Contents(sessions: SessionsCache.load(gateway), waiting: WaitingChatStore.load(gateway: gateway))
+            done.value.withLock { $0 = contents }
+            return contents
+        }
+    }
+
+    /// The contents once read; nil while the read is still going.
+    var contents: Contents? { done.value.withLock { $0 } }
+
+    private final class Done: Sendable {
+        let value = Mutex<Contents?>(nil)
     }
 }

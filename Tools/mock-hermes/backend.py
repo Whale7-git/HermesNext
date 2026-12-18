@@ -38,6 +38,7 @@ import hmac
 import importlib.util
 import itertools
 import json
+import os
 import pathlib
 import re
 import secrets
@@ -239,20 +240,48 @@ CONFIG = {"token": secrets.token_urlsafe(24), "password": None, "username": "adm
 WEBAPP = {"gateway": None, "token": secrets.token_urlsafe(24), "sent": None}
 
 
+def write_rendezvous_files():
+    """Writes `host-serve.json` and mode-0600 `host-serve.token` when `--rendezvous-dir` is set,
+    matching `hermes-agent`'s `gateway/host_rendezvous.py` for loopback recovery testing."""
+    directory = CONFIG.get("rendezvous_dir")
+    port = CONFIG.get("port")
+    if not directory or not port:
+        return
+    base = pathlib.Path(directory)
+    base.mkdir(parents=True, exist_ok=True)
+    record_tmp = base / "host-serve.json.tmp"
+    record_tmp.write_text(json.dumps({"pid": os.getpid(), "port": int(port), "role": "serve"}) + "\n", encoding="utf-8")
+    os.replace(record_tmp, base / "host-serve.json")
+    token_tmp = base / "host-serve.token.tmp"
+    fd = os.open(str(token_tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+        os.write(fd, (CONFIG["token"] + "\n").encode("utf-8"))
+    finally:
+        os.close(fd)
+    os.replace(token_tmp, base / "host-serve.token")
+
+
 def rotate_token(body):
     """`POST /api/mock/rotate-token`: a backend that restarted with a new session token (`{}`,
-    or `{"token": "..."}` for a chosen one), a passing hiccup that refuses the next `blips`
-    signed-in calls even with the right token, or one that refuses every token (`{"refuse": true}`,
-    `false` to stop). The answer never carries the token."""
+    or `{"token": "..."}` for a chosen one; optional `{"close": true}` drops open sockets), a
+    passing hiccup that refuses the next `blips` signed-in calls even with the right token, or one
+    that refuses every token (`{"refuse": true}`, `false` to stop). The answer never carries the
+    token."""
     with LOCK:
         if "blips" not in body and "refuse" not in body:
             CONFIG["token"] = str(body.get("token") or secrets.token_urlsafe(24))
+            write_rendezvous_files()
         if "blips" in body:
             ROTATION["blips"] = max(0, int(body["blips"]))
         if "refuse" in body:
             ROTATION["refuse"] = bool(body["refuse"])
         ROTATION["log"] = True
-        return {"ok": True, "blips": ROTATION["blips"], "refuse": ROTATION["refuse"]}
+        peers = list(CLIENTS) if body.get("close") else []
+        answer = {"ok": True, "blips": ROTATION["blips"], "refuse": ROTATION["refuse"]}
+    for peer in peers:
+        peer.cut()
+    return answer
 
 
 # `POST /api/mock/fail {status, reason, message, page, slow, close, path, seconds}`: the backend
@@ -545,7 +574,7 @@ def seed():
     if CONFIG.get("roster_sections"):
         file_into_sections()
     if CONFIG.get("bot_chats"):
-        seed_bot_chats()
+        seed_bot_chats(extra=CONFIG.get("bot_chats_extra", 0))
 
 
 # Roster sections as Hermes Desktop files them (`apps/desktop/src/plugins/hermes-bots/user-sections.ts`):
@@ -2969,9 +2998,10 @@ def method_session_delete(params):
         return {"deleted": stored}
 
 
-def seed_bot_chats():
+def seed_bot_chats(extra=0):
     """`--bot-chats`: Research Buddy keeps six chats beside its Bot Chat, one of them working now,
-    and Ada one (docs/development.md)."""
+    and Ada one (docs/development.md). With `--bot-chats-extra N`, N additional idle chats are
+    added to Research Buddy for cache-eviction stress runs."""
     topics = [
         ("KV cache papers", "Compare the three KV cache papers from this week", "All three keep quality at 32k; the 4-bit one halves memory.", 20 * 60),
         ("MLX vs llama.cpp", "Benchmark MLX against llama.cpp on an M4", "MLX is 1.4× faster on prompt processing, even on generation.", 3 * HOUR),
@@ -2980,6 +3010,8 @@ def seed_bot_chats():
         ("Agent memory survey", "Summarize the agent memory survey", "Episodic memory wins on long tasks; retrieval wins on cost.", 4 * DAY),
         ("Citation check", "Check the citations in my draft", "Two citations point at preprints that were since withdrawn.", 6 * DAY),
     ]
+    for i in range(max(0, extra)):
+        topics.append((f"Bench topic {i + 1}", f"Summarize topic {i + 1}", f"Summary for topic {i + 1}.", (7 + i) * DAY))
     for title, asked, answered, ago in topics:
         chat = add_session("researcher", title, source="tui", started=NOW - ago - 60)
         add_message(chat, "user", asked, NOW - ago - 60)
@@ -4468,8 +4500,13 @@ class Handler(BaseHTTPRequestHandler):
         key = self.headers.get("Sec-WebSocket-Key")
         if not key or (self.headers.get("Upgrade") or "").lower() != "websocket":
             return self.send_json(400, {"detail": "Expected a WebSocket upgrade"})
-        accept = base64.b64encode(hashlib.sha1((key + WS_GUID).encode()).digest()).decode()
         authorized = self.authorized(query)
+        if not authorized and CONFIG.get("ws_reject_pre_accept"):
+            # Hermes Agent 1.0+ (`web_routers/chat_ws.py`) calls `ws.close(code=4401)` before
+            # `ws.accept()`, so Starlette/Uvicorn rejects the HTTP upgrade with 403.
+            print("[backend] socket refused 403 (pre-accept 4401)", flush=True)
+            return self.send_json(403, {"detail": "Forbidden"})
+        accept = base64.b64encode(hashlib.sha1((key + WS_GUID).encode()).digest()).decode()
         self.wfile.write((f"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                           f"Sec-WebSocket-Accept: {accept}\r\n\r\n").encode())
         self.wfile.flush()
@@ -4618,11 +4655,17 @@ def main():
                         help="with --password: sign in as the gateway's Webapp does (0.23.0 on), cookies "
                              "named `<name>_<ID>` (16 lowercase hex) and a `hermes_webapp_signin` binding")
     parser.add_argument("--withhold-token", choices=["page", "unbuilt", "stale"],
-                        help="serve Bot Mode as the gateway's own Webapp listener does (Hermes 0.23 on, "
-                             "gateway/run_api.py@v0.23.6 `withhold_session_token`): ungated, but GET / never "
+                        help="serve Bot Mode as the gateway's own Webapp listener or Hermes 1.0+ does "
+                             "(html_token=False / `withhold_session_token`): ungated, but GET / never "
                              "carries the session token (page: the page without it; unbuilt: the 404 of a "
                              "Webapp not built yet; stale: the 503 of one `hermes update` couldn't rebuild). "
                              "--token still signs in, in the session header and on the socket")
+    parser.add_argument("--ws-reject-pre-accept", action="store_true",
+                        help="reject unauthorized /api/ws upgrades with HTTP 403 before 101 Switching Protocols, "
+                             "matching Hermes Agent 1.0+'s pre-accept `ws.close(code=4401)`")
+    parser.add_argument("--rendezvous-dir", metavar="DIR",
+                        help="write `host-serve.json` and mode-0600 `host-serve.token` here (updated on "
+                             "`POST /api/mock/rotate-token`) for loopback rendezvous token testing")
     parser.add_argument("--hermes-version", default="0.21.6",
                         help="the version /api/status reports; before 0.23.1 the socket closes on a message over 16 MiB")
     parser.add_argument("--session-authority", action="store_true",
@@ -4655,6 +4698,8 @@ def main():
                              "Research Buddy in Research, Scout shown with none")
     parser.add_argument("--bot-chats", action="store_true",
                         help="give Research Buddy six chats beside its Bot Chat, one working now, and Ada one")
+    parser.add_argument("--bot-chats-extra", type=int, default=0,
+                        help="with --bot-chats: add N extra idle other chats to Research Buddy")
     parser.add_argument("--older-hermes-chats", action="store_true",
                         help="a Hermes without the cross-profile session list: a Bot's other chats can't be listed")
     parser.add_argument("--seed-bot-chat", metavar="JSON", help="load Ops's Bot Chat from a local export of message rows")
@@ -4665,6 +4710,9 @@ def main():
     parser.add_argument("--skills-500", action="store_true",
                         help="with --gateway-port: the gateway's GET /v1/skills fails with 500, as some Hermes "
                              "before 0.23.6 does; /api/skills here still lists them (skills.py)")
+    parser.add_argument("--skills-empty", action="store_true",
+                        help="no skills installed: /api/skills lists none for every profile, and with --gateway-port "
+                             "neither does the gateway's /v1/skills (skills.py)")
     parser.add_argument("--bandwidth", type=int, default=0, metavar="KBPS",
                         help="answer HTTP like a phone over the network at this many kbit/s (0: localhost speed)")
     parser.add_argument("--long-chat", action="store_true", help="seed 'Homelab rebuild', a chat as big as a long real one, and the chats "
@@ -4761,6 +4809,8 @@ def main():
     WEBAPP["gateway"] = args.webapp_gateway
     CONFIG["api_server_only"] = args.api_server_only
     CONFIG["withhold_token"] = args.withhold_token
+    CONFIG["ws_reject_pre_accept"] = args.ws_reject_pre_accept
+    CONFIG["rendezvous_dir"] = args.rendezvous_dir
     CONFIG["gateway_key"] = args.gateway_key
     if args.auth_providers:
         CONFIG["auth_providers"] = [name.strip() for name in args.auth_providers.split(",") if name.strip()]
@@ -4799,11 +4849,15 @@ def main():
     CONFIG["long_bot_chats"] = args.long_bot_chats
     CONFIG["roster_sections"] = args.roster_sections
     CONFIG["bot_chats"] = args.bot_chats
+    CONFIG["bot_chats_extra"] = max(0, args.bot_chats_extra)
     # An older Hermes answers its `/api/*` catch-all instead (hermes_cli/web_server.py).
     HTTP_ROUTES[("GET", "/api/profiles/sessions")] = (
         (lambda query, body: (404, {"detail": "No such API endpoint: /api/profiles/sessions"}))
         if args.older_hermes_chats else profile_sessions)
     CONFIG["seed_bot_chat"] = args.seed_bot_chat
+    # --quiet-world stops the modules' demo turns as well as the ambient routines, so a test that counts
+    # running turns (active_agents) sees only its own.
+    CONFIG["quiet_world"] = args.quiet_world
     CONFIG["group_counts"] = args.group_counts
     if args.token:
         CONFIG["token"] = args.token
@@ -4937,6 +4991,7 @@ def main():
     _skills.install(globals(), gateway if args.gateway_port else None)
     if args.skills_500 and args.gateway_port:
         gateway.SKILLS_FAIL["on"] = True
+    _skills.EMPTY["on"] = args.skills_empty
     # Passwords (docs/web.md §3): the vault.* methods on the socket.
     _spec = _util.spec_from_file_location("mock_vault", _pathlib.Path(__file__).resolve().parent / "vault.py")
     _vault = _util.module_from_spec(_spec)
@@ -4988,8 +5043,9 @@ def main():
         install_authority_dispatch()  # after every plugin, so it sees each one's commands
     if not args.quiet_world:
         threading.Thread(target=ambient, daemon=True).start()
-    CONFIG["port"] = args.port
     server = ThreadingHTTPServer((args.host, args.port), Handler)
+    CONFIG["port"] = server.server_address[1]
+    write_rendezvous_files()
     server.daemon_threads = True
     mode = f"gated (admin / {args.password})" if args.password else f"ungated (token {CONFIG['token']})"
     if args.webapp_gateway:
