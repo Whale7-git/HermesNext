@@ -79,6 +79,7 @@ func exercise() throws {
     let gateway = UUID()
     check(WaitingChatStore.save([WaitingChat(key: "old")], gateway: gateway), "seed waiting index")
 
+    try fs.createDirectory(at: path("Outbox"), withIntermediateDirectories: true)
     try Data([9]).write(to: path("Outbox/new")) // parent path is a file: fails after saving the new queue
     check(!FollowUpQueueStore.stageWaitingMigration([message], outbox: [item], to: "new"),
           "outbox write fault cannot report success")
