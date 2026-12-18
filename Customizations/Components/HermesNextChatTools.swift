@@ -204,7 +204,7 @@ struct HermesNextChatToolsPresenter: ViewModifier {
             .task(id: quotaPrefetchTaskID) {
                 guard magpie.isEnabled,
                       let base = magpie.normalizedBaseURL,
-                      HermesNextMagpieKeyStore.hasStoredKey(for: base) else {
+                      quotaStore.hasStoredKey(for: base) else {
                     return
                 }
                 await quotaStore.refreshIfNeeded(baseURL: base, force: false)

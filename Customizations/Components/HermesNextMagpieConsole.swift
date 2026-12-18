@@ -795,6 +795,11 @@ private final class HermesNextMagpieWebViewCoordinator: NSObject, WKNavigationDe
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+        if let target = navigationAction.request.url,
+           let scheme = target.scheme?.lowercased(),
+           scheme != "http" && scheme != "https" && scheme != "about" {
+            return .cancel
+        }
         if navigationAction.navigationType == .linkActivated,
            let target = navigationAction.request.url,
            isExternalHTTPURL(target) {
@@ -828,9 +833,11 @@ private final class HermesNextMagpieWebViewCoordinator: NSObject, WKNavigationDe
     }
 
     private func isSameOrigin(_ lhs: URL, as rhs: URL) -> Bool {
-        lhs.scheme?.lowercased() == rhs.scheme?.lowercased()
-            && lhs.host?.lowercased() == rhs.host?.lowercased()
-            && lhs.port == rhs.port
+        guard let leftOrigin = HermesNextPureLogic.magpieOriginKey(for: lhs),
+              let rightOrigin = HermesNextPureLogic.magpieOriginKey(for: rhs) else {
+            return false
+        }
+        return leftOrigin == rightOrigin
     }
 }
 

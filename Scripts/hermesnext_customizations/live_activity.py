@@ -242,6 +242,7 @@ def apply_local_live_activity(root):
         (
             "    private func forget(_ activity: Activity<TurnActivityAttributes>) {\n"
             "        tokenTasks.removeValue(forKey: activity.id)?.cancel()\n"
+            "        stateTasks.removeValue(forKey: activity.id)?.cancel()\n"
             "        guard let workspace = center.model?.workspaces[activity.attributes.gatewayID] else { return }",
             "    private func buildLocalState(for conversation: ConversationModel, workspace: BotWorkspace, gatewayID: UUID, startedAt: Date, title: String, stepOverride: String? = nil) -> TurnActivityState {\n"
             "        let otherRunning = running.values.filter { $0.gatewayID == gatewayID && $0.conversation !== conversation && $0.conversation?.isWorking == true }.count\n"
@@ -392,21 +393,22 @@ def apply_local_live_activity(root):
             "    }\n\n"
             "    private func forget(_ activity: Activity<TurnActivityAttributes>) {\n"
             "        tokenTasks.removeValue(forKey: activity.id)?.cancel()\n"
+            "        stateTasks.removeValue(forKey: activity.id)?.cancel()\n"
             "        localSyncTasks.removeValue(forKey: activity.id)?.cancel()\n"
             "        if usesLocalFallback { return }\n"
             "        guard let workspace = center.model?.workspaces[activity.attributes.gatewayID] else { return }",
         ),
         (
-            "    nonisolated private static func end(_ id: String, with state: TurnActivityState?, dismissal: ActivityUIDismissalPolicy) async {\n"
+            "    @concurrent nonisolated private static func end(_ id: String, with state: TurnActivityState?, dismissal: ActivityUIDismissalPolicy) async {\n"
             "        await activity(id)?.end(state.map { .init(state: .init($0, token: token), staleDate: nil) }, dismissalPolicy: dismissal)\n"
             "    }\n\n"
-            "    nonisolated private static func update(_ id: String, to state: TurnActivityState) async {\n"
+            "    @concurrent nonisolated private static func update(_ id: String, to state: TurnActivityState) async {\n"
             "        await activity(id)?.update(.init(state: .init(state, token: token), staleDate: nil))\n"
             "    }",
-            "    nonisolated private static func end(_ id: String, with state: TurnActivityState?, dismissal: ActivityUIDismissalPolicy, localMode: Bool = false) async {\n"
+            "    @concurrent nonisolated private static func end(_ id: String, with state: TurnActivityState?, dismissal: ActivityUIDismissalPolicy, localMode: Bool = false) async {\n"
             "        await activity(id)?.end(state.map { .init(state: .init($0, token: localMode ? nil : token), staleDate: nil) }, dismissalPolicy: dismissal)\n"
             "    }\n\n"
-            "    nonisolated private static func update(_ id: String, to state: TurnActivityState, localMode: Bool = false) async {\n"
+            "    @concurrent nonisolated private static func update(_ id: String, to state: TurnActivityState, localMode: Bool = false) async {\n"
             "        await activity(id)?.update(.init(state: .init(state, token: localMode ? nil : token), staleDate: nil))\n"
             "    }",
         ),
