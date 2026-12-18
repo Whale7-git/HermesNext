@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.61",
-          "buildVersion": "61",
-          "date": "2026-12-15T13:19:22Z",
-          "localizedDescription": "HermesNext 1.0.61 / build61. HermesNext 1.0.61 (Build 61) — 同步上游 vburojevic/hermes 至 a13a06d：引入 Inbox 按行订阅与隔离重绘、输入框打字不触发整屏重绘以及 Inspector 懒加载优化，适配 chat_list_style 与 bot_model_controls 补丁锚点；同时优化原生 Magpie 额度缺 Key 跳转设置后的回跳路径并修正定制清单计数。上游源码保持 0 diff。\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build61)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build61/HermesNext-build61-unsigned.ipa",
-          "size": 39217408,
+          "version": "1.0.63",
+          "buildVersion": "63",
+          "date": "2026-12-18T17:19:01Z",
+          "localizedDescription": "HermesNext 1.0.63 / build63. HermesNext 1.0.63 (Build 63) — 修复多 Profile 插件巡检体验缺陷（#139）：保持串行请求避免后端 Python GIL 竞争，新增逐 Profile 增量合并与实时进度提示；单张红卡「重新检查」改为定向重查目标 Profile 并补齐加载旋转与防连点反馈；遇 WebSocket 断连立即熔断止损并保留已校验条目，重连后自动定向补检未完成与失败 Profile。基于上游 vburojevic/hermes@2f91a8e，上游源码保持 0 diff。\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build63)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build63/HermesNext-build63-unsigned.ipa",
+          "size": 39946032,
           "minOSVersion": "26.0",
-          "sha256": "8e6bf03b9f73348c11fa4ecb569e75f84444a6bc55ad9393906754cf828ebef6"
+          "sha256": "cc3956942121938f7a4f721f70f7d1a15adcc9ab2b7bc13152cdf521bae3de26"
         }
       ]
     }
