@@ -420,12 +420,17 @@ struct RootView: View {
     }
 
     /// `hermesapp://chat?gateway=<id>&session=<id>` (a Live Activity's tap, `docs/notifications.md`
-    /// §4): opens that chat on that gateway, a Bot's own chat as its Bot Chat. Any app can send it,
-    /// so it only shows a chat the app knows; an unknown gateway or chat lands on the chat list.
+    /// §4): opens that chat on that gateway, a Bot's own chat as its Bot Chat and its other chats in
+    /// the Bot. Any app can send it, so it only shows a chat the app knows; an unknown gateway or
+    /// chat lands on the chat list, or leaves a window on Bots where it is.
     private func openChatLink(_ url: URL) -> Bool {
         guard let link = ChatLink(url: url, acceptedSchemes: PairingLink.acceptedSchemes) else { return false }
         guard app.workspaces[link.gateway] != nil else {
+            #if HERMES_PUSH
+            if let windowWorkspace { PushCenter.shared.showUnknownLink(in: windowWorkspace) }
+            #else
             windowWorkspace?.showChatList()
+            #endif
             return true
         }
         app.select(link.gateway, in: router.windowID)
@@ -920,6 +925,10 @@ struct MainView: View {
     /// The window's width: the Inspector's widest panel, and on the Mac collapsing the sidebar
     /// when the Inspector opens.
     @State private var windowWidth: CGFloat = 0
+    #if os(iOS)
+    /// The window's size as last shown, which `windowWidth` follows (`LayoutBucket.moves`).
+    @State private var windowSize = CGSize.zero
+    #endif
     @State private var boardHidesSidebar = false
     /// A window taller than wide or under 700 pt (an iPad, or the iPhone Duo's inner display, in
     /// portrait): the sidebar rests hidden so the detail runs full width; the system's sidebar
@@ -1010,7 +1019,12 @@ struct MainView: View {
     private func reopen(_ stored: String) {
         // A notice or link tapped while the app started wins over where the window was.
         guard !workspace.keepsOutsideChoice, let item = SidebarItem(storedValue: stored) else { return }
-        if case .project = item { workspace.sidebarMode = .chats }
+        // The list the item lives in, since the window may have been on the other one.
+        switch item {
+        case .project: workspace.sidebarMode = .chats
+        case .bot, .botChat, .group: if workspace.roster != nil { workspace.sidebarMode = .bots }
+        default: break
+        }
         workspace.openAtLaunch(item, pushed: !(horizontalSizeClass == .compact && storedOnList))
     }
 
@@ -1054,18 +1068,25 @@ struct MainView: View {
         // Measured around the columns, not inside one: a column's limits taken from its own width
         // kept the Mac's split view resizing it in a loop until AppKit gave up and crashed.
         .environment(\.windowWidth, windowWidth)
+        #if os(macOS)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-            #if os(macOS)
             // The Mac reads it only for the Inspector's 60% limit, so it moves in 32 pt steps:
             // every point of a live resize redrew the whole split view (`docs/chat.md` §3c).
-            // iPad compares the exact width with the sidebar's cutoff, so it keeps it.
             let shown = LayoutBucket.rounded(width, step: 32)
             if shown != windowWidth { windowWidth = shown }
             router?.layout.resize(to: Double(width))
-            #else
-            windowWidth = width
-            #endif
         }
+        #else
+        // iPad compares the width with the sidebar's cutoff and the window's height, so it moves
+        // in 16 pt steps but at once across the cutoff or when the window turns: every point of a
+        // Stage Manager resize or a keyboard's slide redrew the whole split view.
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+            guard LayoutBucket.moves(windowSize, to: size, step: 16, widthMarks: [WindowLayout.sidebarCutoff])
+            else { return }
+            windowSize = size
+            windowWidth = size.width
+        }
+        #endif
         #if os(macOS)
         .modifier(NarrowWindow(workspace: workspace, columnVisibility: $columnVisibility))
         #endif

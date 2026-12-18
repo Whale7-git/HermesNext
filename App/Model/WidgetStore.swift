@@ -5,6 +5,8 @@ import Observation
 import os
 #if os(iOS)
 import UIKit
+#elseif os(macOS)
+import AppKit
 #endif
 
 /// One gateway's widgets (`docs/widgets.md` §4): the newest revision of each, what this device
@@ -46,8 +48,13 @@ final class WidgetStore {
     private(set) var ticks: [String: ChecklistTicks] = [:]
     /// Ratings of a flashcard session in progress, by widget id.
     private(set) var ratings: [String: [(card: String, rating: WidgetAnswer.Rating)]] = [:]
-    /// Local interactions (sort, filter, a guide's step…), by widget id.
-    private(set) var views: [String: WidgetViewState] = [:]
+    /// Local interactions (sort, filter, a guide's step…), by widget id: what's saved. Cards read
+    /// them through `slots`, so a change redraws only the card it belongs to.
+    @ObservationIgnored private var views: [String: WidgetViewState] = [:]
+    @ObservationIgnored private var slots: [String: WidgetViewBox] = [:]
+    /// A save of `views` waiting for changes to settle.
+    @ObservationIgnored private var pendingSave: Task<Void, Never>?
+    @ObservationIgnored private var lifecycle: [any NSObjectProtocol] = []
     /// Widgets hidden on this device (the widget menu's Hide).
     private(set) var hidden: Set<String> = []
 
@@ -70,7 +77,44 @@ final class WidgetStore {
     init(gatewayID: UUID) {
         self.gatewayID = gatewayID
         mine = WidgetCache.loadMine(gateway: gatewayID)
-        views = WidgetCache.loadViews(gateway: gatewayID)
+        // Unsealing the saved view state reads the Keychain: off the main thread, after launch.
+        WidgetCache.loadViewsInBackground(gateway: gatewayID) { [weak self] saved in
+            Task { @MainActor in self?.restoreViews(saved) }
+        }
+        // A save still waiting goes before the app leaves the screen or quits.
+        #if os(iOS)
+        let leaving = [UIApplication.didEnterBackgroundNotification, UIApplication.willTerminateNotification]
+        let quitting = UIApplication.willTerminateNotification
+        #else
+        let leaving = [NSApplication.willTerminateNotification]
+        let quitting = NSApplication.willTerminateNotification
+        #endif
+        lifecycle = leaving.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.flushViews(wait: name == quitting) }
+            }
+        }
+    }
+
+    /// The saved view state is still being read in the background (`restoreViews`).
+    @ObservationIgnored private var viewsPending = true
+    /// Views forgotten before the saved ones were read, so they don't come back with them.
+    @ObservationIgnored private var forgottenEarly: Set<String> = []
+
+    /// What this run changed before the saved view state was read wins over it.
+    private func restoreViews(_ saved: [String: WidgetViewState]) {
+        guard viewsPending else { return }
+        viewsPending = false
+        let earlier = views
+        let restored = saved.filter { !forgottenEarly.contains($0.key) }.merging(earlier) { _, current in current }
+        forgottenEarly = []
+        guard restored != earlier else { return }
+        views = restored
+        for (id, slot) in slots {
+            let state = views[id] ?? WidgetViewState()
+            if slot.state != state { slot.state = state }
+        }
+        if !earlier.isEmpty || restored.count != saved.count { saveViewsSoon() }
     }
 
     // MARK: - Payloads
@@ -259,6 +303,9 @@ final class WidgetStore {
 
     /// The gateway is being removed from the app: its plugin forgets this device's key.
     func forgetDevice() {
+        // The gateway is going: a view-state save still waiting would bring its folder back.
+        pendingSave?.cancel()
+        pendingSave = nil
         guard registeredGeneration != nil, let client = pluginClient() else { return }
         let deviceID = PushShared.current.deviceID
         Task {
@@ -493,7 +540,16 @@ final class WidgetStore {
     // MARK: - View state
 
     func view(_ id: String) -> WidgetViewState {
-        views[id] ?? WidgetViewState()
+        slot(id).state
+    }
+
+    /// The card's own box: made on first read, so a card drawn before its saved state arrives
+    /// still redraws when it does.
+    private func slot(_ id: String) -> WidgetViewBox {
+        if let slot = slots[id] { return slot }
+        let slot = WidgetViewBox(state: views[id] ?? WidgetViewState())
+        slots[id] = slot
+        return slot
     }
 
     func updateView(_ id: String, _ change: (inout WidgetViewState) -> Void) {
@@ -501,14 +557,39 @@ final class WidgetStore {
         change(&state)
         guard state != views[id] else { return }
         views[id] = state
-        WidgetCache.saveViews(views, gateway: gatewayID)
+        slot(id).state = state
+        saveViewsSoon()
     }
 
     /// A chat's cache was dropped: its widgets' view state goes with it.
     func forgetViews(_ ids: some Sequence<String>) {
         var changed = false
-        for id in ids where views.removeValue(forKey: id) != nil { changed = true }
-        if changed { WidgetCache.saveViews(views, gateway: gatewayID) }
+        let ids = Array(ids)
+        if viewsPending { forgottenEarly.formUnion(ids) }
+        for id in ids where views.removeValue(forKey: id) != nil {
+            changed = true
+            if let slot = slots[id], slot.state != WidgetViewState() { slot.state = WidgetViewState() }
+        }
+        if changed { saveViewsSoon() }
+    }
+
+    /// Saves the view state once changes stop for a moment: a run of taps writes once. The
+    /// encoding and sealing happen on `WidgetCache`'s queue, behind the read of the saved state.
+    private func saveViewsSoon() {
+        pendingSave?.cancel()
+        pendingSave = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            self?.flushViews(wait: false)
+        }
+    }
+
+    /// Writes a waiting save now; `wait` holds until it's on disk, for an app about to quit.
+    private func flushViews(wait: Bool) {
+        guard let pendingSave else { return }
+        pendingSave.cancel()
+        self.pendingSave = nil
+        WidgetCache.saveViews(views, gateway: gatewayID, wait: wait)
     }
 
     func hide(_ id: String) {
@@ -516,10 +597,25 @@ final class WidgetStore {
     }
 
     func tearDown() {
+        flushViews(wait: false)
+        lifecycle.forEach { NotificationCenter.default.removeObserver($0) }
+        lifecycle = []
+        viewsPending = false
         bulkMarking?.cancel()
         bulkMarking = nil
         flushes.values.forEach { $0.cancel() }
         flushes.removeAll()
+    }
+}
+
+/// One widget's view state, observed on its own: a tap in one card redraws only that card, not
+/// every card of the gateway.
+@Observable
+final class WidgetViewBox {
+    var state: WidgetViewState
+
+    init(state: WidgetViewState) {
+        self.state = state
     }
 }
 

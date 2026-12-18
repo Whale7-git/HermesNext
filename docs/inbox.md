@@ -182,6 +182,10 @@ Two lines: 62 pt on iPhone and iPad, 46 pt on the Mac with 13 pt type (`InboxMet
   hands every row its room afresh; the row keeps only what it shows of it (name, members), and
   reads the room's time from its own entry, only before the first message and while a turn runs,
   so a poll that moved a room's log without changing what its row shows leaves every row alone.
+  A Bot's row and its tile read what they show of the roster (photo, other chats and their read
+  marks, the open chat, work elsewhere, active, new, hidden) from that Bot's own entry
+  (`BotRoster.botSlot(_:)`, `BotChats.share`), written only when it changes, so another Bot's
+  photo, chats or work redraws neither.
   The hidden Bots under "Hidden · N" read their list on their own, so a roster read that re-sorts
   them redraws none of the rows above. The last lines read at launch land together, at most once
   a frame. Entries for chats that left the list go.
@@ -219,12 +223,14 @@ Activity's first state.
 - `session.active_list` lists the live sessions in the dashboard's gateway process (Bot Chats,
   chats run over Bot Mode, Hermes Desktop). Turns run on the API server (`/v1/runs`) by other
   devices don't appear; this device's own runs come from the chat itself. It's asked every 5 s
-  while a list is on screen and 0.5 s after a `sessions.changed` tick (see below). One answer
+  while active with a list on screen (backing off exponentially to 15 s, 30 s, then 60 s when idle,
+  and resetting on activity or 0.5 s after a `sessions.changed` tick). One answer
   serves the chat list and the projects' running chats (`ProjectsModel.activeSessions`: a
-  request under way is joined, an answer under 2 s old reused). A Mac app behind other apps asks
-  every 30 s and not on changes (its list never leaves the screen, and the dashboard is often the
-  busy process on that Mac); coming to the front asks at once. Hermes' `preview` is the prompt
-  until the first words, then the reply; `ActivityTracker` tells them apart by watching it move.
+  request under way is joined, a recent answer reused). A Mac app behind other apps asks at most
+  every 30 s (backing off to 60 s when idle) and not on changes (its list never leaves the screen,
+  and the dashboard is often the busy process on that Mac); coming to the front asks at once.
+  Hermes' `preview` is the prompt until the first words, then the reply; `ActivityTracker` tells
+  them apart by watching it move.
 - There is no `tool.progress` event and no step counts in Hermes' events: "212 of 240" isn't
   available; the plan's progress is.
 - Attached chats update at most 4 times a second.
@@ -234,8 +240,8 @@ Activity's first state.
 
 Quiet and quick; with Reduce Motion only cross-fades. Only one thing moves in a row: the activity
 line's shimmer (`ShimmerText`, [chat.md](chat.md) §4a); waiting for you and stopped are solid and
-still. Decorative loops hold still when the window is behind, off screen and in Low Power Mode
-(`pausesDecorativeMotion`). The shimmer is a Core Animation layer (`ShimmerLayer`): with a Bot
+still. Decorative loops hold still when the window is behind, occluded, screen-locked, hidden in a
+sidebar list (`KeptList`), off screen, or in Low Power Mode (`pausesDecorativeMotion`). The shimmer is a Core Animation layer (`ShimmerLayer`): with a Bot
 working and the list on screen the app's CPU went from about 8% of a core to 1%. Its moving part
 exists only while it moves (`DecorativeLoop`):
 a `repeatForever` doesn't stop when its value is set back without an animation, and a pulsing dot

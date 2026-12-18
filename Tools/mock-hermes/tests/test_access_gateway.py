@@ -36,6 +36,54 @@ def free_port():
         return probe.getsockname()[1]
 
 
+def read_status_line(sock, limit=1024):
+    """Reads a complete CRLF-terminated HTTP status line from a socket within `limit` bytes."""
+    if limit < 2:
+        raise ValueError("limit must be at least 2 bytes")
+    data = bytearray()
+    while True:
+        newline = data.find(b"\r\n")
+        if newline != -1:
+            if newline + 2 > limit:
+                raise ValueError(f"HTTP status line exceeded {limit} bytes")
+            return bytes(data[:newline])
+        if len(data) >= limit:
+            raise ValueError(f"HTTP status line exceeded {limit} bytes")
+        chunk = sock.recv(min(256, limit - len(data)))
+        if not chunk:
+            raise EOFError(f"socket closed before HTTP status line completed: {bytes(data)!r}")
+        data.extend(chunk)
+
+
+def read_http_headers(sock, limit=8192):
+    """Reads an HTTP response header block through CRLFCRLF within `limit` bytes."""
+    if limit < 4:
+        raise ValueError("limit must be at least 4 bytes")
+    data = bytearray()
+    while not data.endswith(b"\r\n\r\n"):
+        if len(data) >= limit:
+            raise ValueError(f"HTTP response headers exceeded {limit} bytes")
+        # Read one byte at a time so post-upgrade payload bytes remain unread on the socket.
+        chunk = sock.recv(1)
+        if not chunk:
+            raise EOFError(f"socket closed before HTTP headers completed: {bytes(data)!r}")
+        data.extend(chunk)
+    return bytes(data)
+
+
+def read_exact(sock, count):
+    """Reads exactly `count` bytes from a socket, failing immediately on premature EOF."""
+    if count < 0:
+        raise ValueError("count must be non-negative")
+    data = bytearray()
+    while len(data) < count:
+        chunk = sock.recv(count - len(data))
+        if not chunk:
+            raise EOFError(f"socket closed after {len(data)} of {count} bytes: {bytes(data)!r}")
+        data.extend(chunk)
+    return bytes(data)
+
+
 class Upstream(http.server.BaseHTTPRequestHandler):
     """Stands in for Hermes: echoes what reached it, streams events, takes uploads, serves files and
     upgrades sockets that echo."""
@@ -171,7 +219,8 @@ class GatewayTestCase(unittest.TestCase):
         return response.getheader("Set-Cookie")
 
     def log_text(self):
-        time.sleep(0.2)
+        if not os.path.exists(self.log_path):
+            return ""
         with open(self.log_path, encoding="utf-8") as log:
             return log.read()
 
@@ -225,25 +274,20 @@ class AccessGatewayTests(GatewayTestCase):
         self.assertEqual(body, bytes(range(256)) * 400)
 
     def test_upgrades_a_socket_and_passes_its_bytes(self):
-        sock = socket.create_connection(("127.0.0.1", self.port), timeout=10)
-        sock.sendall(("GET /socket HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                      f"CF-Access-Client-Id: {CLIENT_ID}\r\nCF-Access-Client-Secret: {CLIENT_SECRET}\r\n\r\n").encode())
-        head = b""
-        while b"\r\n\r\n" not in head:
-            head += sock.recv(1)
-        self.assertIn(b" 101 ", head)
-        sock.sendall(b"ping")
-        echoed = b""
-        while len(echoed) < 4:
-            echoed += sock.recv(4)
-        self.assertEqual(echoed, b"ping")
-        sock.close()
+        with socket.create_connection(("127.0.0.1", self.port), timeout=10) as sock:
+            sock.sendall(("GET /socket HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                          f"CF-Access-Client-Id: {CLIENT_ID}\r\nCF-Access-Client-Secret: {CLIENT_SECRET}\r\n\r\n").encode())
+            head = read_http_headers(sock)
+            self.assertIn(b" 101 ", head.split(b"\r\n", 1)[0])
+            sock.sendall(b"ping")
+            echoed = read_exact(sock, 4)
+            self.assertEqual(echoed, b"ping")
 
     def test_refuses_a_socket_without_the_token(self):
-        sock = socket.create_connection(("127.0.0.1", self.port), timeout=10)
-        sock.sendall(b"GET /socket HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
-        self.assertIn(b" 403 ", sock.recv(64))
-        sock.close()
+        with socket.create_connection(("127.0.0.1", self.port), timeout=10) as sock:
+            sock.sendall(b"GET /socket HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
+            status_line = read_status_line(sock)
+        self.assertIn(b" 403 ", status_line)
 
     def test_a_token_pass_sets_a_cookie_that_lets_later_requests_in(self):
         response, _ = self.request("GET", "/v1/models", TOKEN)
@@ -255,8 +299,7 @@ class AccessGatewayTests(GatewayTestCase):
         self.assertEqual(response.status, 200)
         response, _ = self.request("GET", "/picture.png", {"Cookie": "CF_Authorization=made-up"})
         self.assertEqual(response.status, 403)
-        with open(self.log_path, encoding="utf-8") as log:
-            text = log.read()
+        text = self.log_text()
         self.assertIn("cookie=[redacted] (ok)", text)
         self.assertIn("cookie=[redacted] (wrong)", text)
         self.assertNotIn(value.split("=", 1)[1], text)
@@ -272,9 +315,7 @@ class AccessGatewayTests(GatewayTestCase):
             page.request("GET", "/__mock/left", headers=headers)
             self.assertEqual(page.getresponse().status, 200)
             page.close()
-        time.sleep(0.2)
-        with open(self.log_path, encoding="utf-8") as log:
-            lines = [line for line in log if "/__mock/left" in line]
+        lines = [line for line in self.log_text().splitlines() if "/__mock/left" in line]
         self.assertIn("sign-in page token=none -> 200", lines[0])
         self.assertIn("sign-in page token=id:[redacted] secret:[redacted] (ok) -> 200", lines[1])
         self.assertNotIn(CLIENT_SECRET, "".join(lines))
@@ -282,15 +323,79 @@ class AccessGatewayTests(GatewayTestCase):
     def test_the_log_names_every_request_and_holds_no_secret(self):
         self.request("GET", "/v1/models?api_key=hidden-value", {**TOKEN, "Authorization": f"Bearer {KEY}"})
         self.request("GET", "/v1/models", {"Authorization": f"Bearer {KEY}"})
-        time.sleep(0.2)
-        with open(self.log_path, encoding="utf-8") as log:
-            text = log.read()
+        text = self.log_text()
         self.assertIn("token=id:[redacted] secret:[redacted] (ok)", text)
         self.assertIn("token=none key -> 403", text)
         self.assertIn("api_key=[redacted]", text)
         for secret in (CLIENT_ID, CLIENT_SECRET, KEY, "hidden-value"):
             self.assertNotIn(secret, text)
 
+    def test_log_lines_are_visible_immediately_after_responses(self):
+        # Every response branch flushes its log line before sending HTTP bytes, so readers never race the server.
+        for i in range(10):
+            before_malformed = self.log_text().count(f"malformed request :{self.port} -> 400")
+            with socket.create_connection(("127.0.0.1", self.port), timeout=10) as raw:
+                raw.sendall(b"GET /?token=malformed-secret\r\n\r\n")
+                status_line = read_status_line(raw)
+            self.assertIn(b" 400 ", status_line)
+            malformed_log = self.log_text()
+            self.assertEqual(malformed_log.count(f"malformed request :{self.port} -> 400"), before_malformed + 1)
+            self.assertNotIn("malformed-secret", malformed_log)
+
+            response, _ = self.request("GET", f"/immediate-403/{i}", {"Cookie": "CF_Authorization=made-up"})
+            self.assertEqual(response.status, 403)
+            self.assertIn(f"GET /immediate-403/{i} :{self.port} call token=none cookie=[redacted] (wrong) no key -> 403",
+                          self.log_text())
+
+            response, _ = self.request("GET", f"/immediate-302/{i}", {"Accept": "text/html"})
+            self.assertEqual(response.status, 302)
+            self.assertIn(f"GET /immediate-302/{i} :{self.port} page token=none no key -> 302 sign-in",
+                          self.log_text())
+
+            response, _ = self.request("GET", f"/__mock/leave?n={i}", {**TOKEN, "Accept": "text/html"})
+            self.assertEqual(response.status, 302)
+            self.assertIn(
+                f"GET /__mock/leave?n={i} :{self.port} page token=id:[redacted] secret:[redacted] (ok) no key -> 302 to the sign-in origin",
+                self.log_text(),
+            )
+
+            response, _ = self.request("GET", f"/cdn-cgi/access/authorized?token=made-up&n={i}")
+            self.assertEqual(response.status, 403)
+            self.assertIn(f"GET /cdn-cgi/access/authorized?token=[redacted]&n={i} :{self.port} page sign-in token wrong -> 403",
+                          self.log_text())
+
+            response, _ = self.sign_in_request("GET", f"/cdn-cgi/access/login?n={i}")
+            self.assertEqual(response.status, 200)
+            self.assertIn(f"GET /cdn-cgi/access/login?n={i} :{self.sign_in_port} sign-in page token=none -> 200",
+                          self.log_text())
+
+            form = urllib.parse.urlencode({"email": "person@example.com", "redirect_url": "http://evil.example.com/"})
+            response, _ = self.sign_in_request("POST", f"/cdn-cgi/access/login?route={i}", form)
+            self.assertEqual(response.status, 400)
+            self.assertIn(f"POST /cdn-cgi/access/login?route={i} :{self.sign_in_port} sign-in refused: not a route -> 400",
+                          self.log_text())
+
+            form = urllib.parse.urlencode({"email": "not-an-email", "redirect_url": f"http://127.0.0.1:{self.port}/"})
+            response, _ = self.sign_in_request("POST", f"/cdn-cgi/access/login?bad={i}", form)
+            self.assertEqual(response.status, 400)
+            self.assertIn(f"POST /cdn-cgi/access/login?bad={i} :{self.sign_in_port} sign-in refused: no email -> 400",
+                          self.log_text())
+
+            form = urllib.parse.urlencode({"email": "person@example.com",
+                                           "redirect_url": f"http://127.0.0.1:{self.port}/immediate-ok/{i}"})
+            response, _ = self.sign_in_request("POST", f"/cdn-cgi/access/login?ok={i}", form)
+            self.assertEqual(response.status, 302)
+            self.assertIn(
+                f"POST /cdn-cgi/access/login?ok={i} :{self.sign_in_port} signed in -> 302 to http://127.0.0.1:{self.port}/cdn-cgi/access/authorized",
+                self.log_text(),
+            )
+            authorized = response.getheader("Location").split(str(self.port), 1)[1]
+            response, _ = self.request("GET", authorized, {"Accept": "text/html"})
+            self.assertEqual(response.status, 302)
+            self.assertIn(
+                f"GET /cdn-cgi/access/authorized?token=[redacted]&redirect_url=%2Fimmediate-ok%2F{i} :{self.port} page sign-in -> 302 with cookie",
+                self.log_text(),
+            )
 
     def test_the_sign_in_page_is_a_form_that_carries_the_way_back(self):
         response, body = self.sign_in_request(
@@ -444,6 +549,176 @@ class HeadersOnlyTests(GatewayTestCase):
             response, body = self.request("GET", "/v1/models", headers)
             self.assertEqual(response.status, 403, headers)
             self.assertIn("text/html", response.getheader("Content-Type"))
+
+
+class ChunkedSocket:
+    """In-memory socket stand-in that yields fixed chunks and then EOF."""
+
+    def __init__(self, chunks):
+        self.chunks = list(chunks)
+        self.bytes_read = 0
+
+    def recv(self, size):
+        assert size > 0
+        if not self.chunks:
+            return b""
+        head = self.chunks[0]
+        if len(head) <= size:
+            self.chunks.pop(0)
+            self.bytes_read += len(head)
+            return head
+        self.chunks[0] = head[size:]
+        self.bytes_read += size
+        return head[:size]
+
+
+class ReadStatusLineTests(unittest.TestCase):
+    """Bounded status-line reads handle short TCP chunks, EOF and oversized lines."""
+
+    def test_reads_status_line_across_one_byte_and_split_chunks(self):
+        raw = b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"
+        one_byte = ChunkedSocket([bytes([b]) for b in raw])
+        self.assertEqual(read_status_line(one_byte), b"HTTP/1.1 403 Forbidden")
+        self.assertEqual(one_byte.bytes_read, len(b"HTTP/1.1 403 Forbidden\r\n"))
+
+        split = ChunkedSocket([b"HTTP/1.1 ", b"4", b"00", b" Bad Request\r", b"\nConnection: close\r\n\r\n"])
+        self.assertEqual(read_status_line(split), b"HTTP/1.1 400 Bad Request")
+
+    def test_raises_eof_when_socket_closes_before_crlf(self):
+        for chunks in ([], [b"HTTP/1.1 403"], [b"HTTP/1.1 403 Forbidden\r"], [b"HTTP/1.1 403\n"]):
+            with self.subTest(chunks=chunks):
+                with self.assertRaises(EOFError):
+                    read_status_line(ChunkedSocket(chunks))
+
+        left, right = socket.socketpair()
+        with left:
+            with right:
+                right.sendall(b"HTTP/1.1 400")
+            with self.assertRaises(EOFError):
+                read_status_line(left)
+
+    def test_enforces_size_limit_including_crlf(self):
+        exact = b"HTTP/1.1 200 OK\r\n"
+        self.assertEqual(read_status_line(ChunkedSocket([exact]), limit=len(exact)), b"HTTP/1.1 200 OK")
+
+        too_long = ChunkedSocket([exact])
+        with self.assertRaises(ValueError):
+            read_status_line(too_long, limit=len(exact) - 1)
+        self.assertEqual(too_long.bytes_read, len(exact) - 1)
+
+        unterminated = ChunkedSocket([b"A" * 512])
+        with self.assertRaises(ValueError):
+            read_status_line(unterminated, limit=32)
+        self.assertEqual(unterminated.bytes_read, 32)
+
+        with self.assertRaises(ValueError):
+            read_status_line(ChunkedSocket([exact]), limit=1)
+
+    def test_reads_status_line_from_real_socketpair(self):
+        left, right = socket.socketpair()
+        with left, right:
+            right.sendall(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n")
+            self.assertEqual(read_status_line(left), b"HTTP/1.1 400 Bad Request")
+
+
+class ReadUpgradeSocketTests(unittest.TestCase):
+    """Bounded upgrade-header and exact-byte reads fail cleanly on EOF and oversized headers."""
+
+    def test_reads_headers_across_split_chunks_without_consuming_body(self):
+        headers = b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n"
+        raw = headers + b"ping"
+
+        one_byte = ChunkedSocket([bytes([b]) for b in raw])
+        self.assertEqual(read_http_headers(one_byte), headers)
+        self.assertEqual(one_byte.bytes_read, len(headers))
+        self.assertEqual(read_exact(one_byte, 4), b"ping")
+
+        split = ChunkedSocket([
+            b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r",
+            b"\nConnection: Upgrade\r",
+            b"\n\r",
+            b"\nping",
+        ])
+        self.assertEqual(read_http_headers(split), headers)
+        self.assertEqual(read_exact(split, 4), b"ping")
+
+        left, right = socket.socketpair()
+        with left, right:
+            left.settimeout(5)
+            right.sendall(raw)
+            self.assertEqual(read_http_headers(left), headers)
+            self.assertEqual(read_exact(left, 4), b"ping")
+
+    def test_raises_eof_when_peer_closes_mid_header(self):
+        cases = (
+            [],
+            [b"HTTP/1.1 101"],
+            [b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: web"],
+            [b"HTTP/1.1 101 Switching Protocols\r\n\r"],
+            [b"HTTP/1.1 101 Switching Protocols\r\n\n"],
+        )
+        for chunks in cases:
+            with self.subTest(chunks=chunks):
+                with self.assertRaises(EOFError):
+                    read_http_headers(ChunkedSocket(chunks))
+
+        left, right = socket.socketpair()
+        with left:
+            left.settimeout(5)
+            with right:
+                right.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: web")
+            with self.assertRaises(EOFError):
+                read_http_headers(left)
+
+    def test_enforces_header_size_limit_including_terminator(self):
+        exact = b"HTTP/1.1 101 Switching Protocols\r\n\r\n"
+        self.assertEqual(read_http_headers(ChunkedSocket([exact]), limit=len(exact)), exact)
+
+        too_long = ChunkedSocket([exact])
+        with self.assertRaises(ValueError):
+            read_http_headers(too_long, limit=len(exact) - 1)
+        self.assertEqual(too_long.bytes_read, len(exact) - 1)
+
+        unterminated = ChunkedSocket([b"X-Pad: " + b"A" * 512])
+        with self.assertRaises(ValueError):
+            read_http_headers(unterminated, limit=64)
+        self.assertEqual(unterminated.bytes_read, 64)
+
+        left, right = socket.socketpair()
+        with left, right:
+            left.settimeout(5)
+            right.sendall(b"HTTP/1.1 101 Switching Protocols\r\nX-Pad: " + b"A" * 200 + b"\r\n\r\n")
+            with self.assertRaises(ValueError):
+                read_http_headers(left, limit=64)
+
+        with self.assertRaises(ValueError):
+            read_http_headers(ChunkedSocket([exact]), limit=3)
+
+    def test_reads_exact_bytes_and_raises_eof_mid_echo(self):
+        split = ChunkedSocket([b"p", b"in", b"g", b"extra"])
+        self.assertEqual(read_exact(split, 4), b"ping")
+        self.assertEqual(split.bytes_read, 4)
+
+        zero = ChunkedSocket([b"ping"])
+        self.assertEqual(read_exact(zero, 0), b"")
+        self.assertEqual(zero.bytes_read, 0)
+
+        with self.assertRaises(ValueError):
+            read_exact(ChunkedSocket([b"ping"]), -1)
+
+        for chunks in ([], [b"p"], [b"p", b"i"], [b"pin"]):
+            with self.subTest(chunks=chunks):
+                with self.assertRaises(EOFError):
+                    read_exact(ChunkedSocket(chunks), 4)
+
+        left, right = socket.socketpair()
+        with left:
+            left.settimeout(5)
+            with right:
+                right.sendall(b"HTTP/1.1 101 Switching Protocols\r\n\r\npi")
+            self.assertEqual(read_http_headers(left), b"HTTP/1.1 101 Switching Protocols\r\n\r\n")
+            with self.assertRaises(EOFError):
+                read_exact(left, 4)
 
 
 if __name__ == "__main__":

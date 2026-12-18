@@ -403,6 +403,37 @@ struct WidgetImage: View {
 }
 
 /// A map drawn on this device from coordinates (`MKMapSnapshotter`): no image from the payload.
+/// Recent snapshots stay in a cost-bounded cache so scrolling back doesn't ask MapKit again.
+private enum WidgetMapSnapshotCache {
+    nonisolated(unsafe) static let images: NSCache<NSString, PlatformImage> = {
+        let cache = NSCache<NSString, PlatformImage>()
+        cache.countLimit = 24
+        cache.totalCostLimit = 16 * 1024 * 1024
+        return cache
+    }()
+
+    static func key(points: [CLLocationCoordinate2D], size: CGSize, dark: Bool) -> String {
+        WidgetMapKey.key(
+            points: points.map { ($0.latitude, $0.longitude) },
+            width: Double(size.width),
+            height: Double(size.height),
+            dark: dark
+        )
+    }
+
+    static func cost(of image: PlatformImage, size: CGSize) -> Int {
+        #if os(iOS)
+        let pixels = Int(image.size.width * image.scale) * Int(image.size.height * image.scale)
+        return max(1, pixels * 4)
+        #else
+        if let rep = image.representations.first, rep.pixelsWide > 0, rep.pixelsHigh > 0 {
+            return max(1, rep.pixelsWide * rep.pixelsHigh * 4)
+        }
+        return max(1, Int(size.width * 2) * Int(size.height * 2) * 4)
+        #endif
+    }
+}
+
 struct WidgetMapSnapshot: View {
     let points: [CLLocationCoordinate2D]
     var label: String?
@@ -412,14 +443,18 @@ struct WidgetMapSnapshot: View {
 
     var body: some View {
         GeometryReader { proxy in
+            let renderSize = CGSize(width: proxy.size.width.rounded(), height: proxy.size.height.rounded())
+            let taskKey = WidgetMapSnapshotCache.key(points: points, size: renderSize, dark: colorScheme == .dark)
             ZStack {
                 Theme.controlFill
                 if let image {
                     Image(platformImage: image).resizable().scaledToFill()
                 }
             }
-            .task(id: "\(Int(proxy.size.width))-\(colorScheme == .dark)") {
-                image = await snapshot(size: proxy.size)
+            .task(id: taskKey) {
+                let rendered = await snapshot(size: renderSize, cacheKey: taskKey as NSString)
+                guard !Task.isCancelled else { return }
+                image = rendered
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: WidgetDensity.wellRadius, style: .continuous))
@@ -427,8 +462,9 @@ struct WidgetMapSnapshot: View {
         .accessibilityLabel(label.map { String(localized: "Map of \($0)") } ?? String(localized: "Map"))
     }
 
-    private func snapshot(size: CGSize) async -> PlatformImage? {
-        guard !points.isEmpty, size.width > 0 else { return nil }
+    private func snapshot(size: CGSize, cacheKey: NSString) async -> PlatformImage? {
+        guard !points.isEmpty, size.width > 0, size.height > 0 else { return nil }
+        if let cached = WidgetMapSnapshotCache.images.object(forKey: cacheKey) { return cached }
         let options = MKMapSnapshotter.Options()
         let lats = points.map(\.latitude), lons = points.map(\.longitude)
         let center = CLLocationCoordinate2D(latitude: (lats.min()! + lats.max()!) / 2, longitude: (lons.min()! + lons.max()!) / 2)
@@ -441,7 +477,9 @@ struct WidgetMapSnapshot: View {
         options.appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
         #endif
         guard let shot = try? await MKMapSnapshotter(options: options).start() else { return nil }
-        return Self.draw(shot, points: points, size: size)
+        let rendered = Self.draw(shot, points: points, size: size)
+        WidgetMapSnapshotCache.images.setObject(rendered, forKey: cacheKey, cost: WidgetMapSnapshotCache.cost(of: rendered, size: size))
+        return rendered
     }
 
     private static func draw(_ shot: MKMapSnapshotter.Snapshot, points: [CLLocationCoordinate2D], size: CGSize) -> PlatformImage {
@@ -1744,7 +1782,17 @@ private extension PassWidget.Code.Format {
 
 /// The scannable code, drawn on this device by Core Image; its value is never read aloud.
 enum PassCode {
+    /// One context for every code: making one is costly, and the card used to make one each time
+    /// it was drawn, on every scroll (`docs/chat.md` §3c.10).
+    private static let context = CIContext()
+    /// The codes drawn lately, so a card scrolling past draws its code once.
+    private static var drawn = RecentCache<PassWidget.Code, CGImage?>(capacity: 16)
+
     static func image(_ code: PassWidget.Code) -> CGImage? {
+        drawn.value(for: code) { draw(code) }
+    }
+
+    private static func draw(_ code: PassWidget.Code) -> CGImage? {
         let data = Data(code.value.utf8)
         let output: CIImage?
         switch code.format {
@@ -1769,7 +1817,7 @@ enum PassCode {
         }
         guard let output else { return nil }
         let scaled = output.transformed(by: CGAffineTransform(scaleX: 8, y: 8))
-        return CIContext().createCGImage(scaled, from: scaled.extent)
+        return context.createCGImage(scaled, from: scaled.extent)
     }
 }
 

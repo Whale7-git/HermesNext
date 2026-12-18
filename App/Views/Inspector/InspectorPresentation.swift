@@ -102,7 +102,11 @@ struct InspectorPresentation: ViewModifier {
                                    placement: sheetPlacement)
                 }
             }
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+            // Read only for whether the chat is wider than tall and 700 pt wide, so it moves in
+            // 16 pt steps but at once across either: every point of a resize redrew it.
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { new in
+                if LayoutBucket.moves(size, to: new, step: 16, widthMarks: [WindowLayout.sidebarCutoff]) { size = new }
+            }
             #endif
             .onChange(of: isPresented, initial: true) { _, _ in syncPlacement() }
             .onChange(of: opensOverChat, initial: true) { old, over in
@@ -130,7 +134,7 @@ struct InspectorPresentation: ViewModifier {
                 }
             }
             #if DEBUG
-            .task { await DebugInspectorFile.open(in: conversation) }
+            .task(id: ObjectIdentifier(conversation)) { await DebugInspectorFile.open(in: conversation) }
             #endif
     }
 
@@ -148,15 +152,17 @@ struct InspectorPresentation: ViewModifier {
 #if DEBUG
 /// `-HERMES_INSPECTOR_FILE <path>` opens that file (relative to the chat's folder) in the first
 /// chat's Inspector, `-HERMES_INSPECTOR_FILE_AFTER <s>` later, so a file's card can be seen on a
-/// Mac with no click (`docs/development.md`).
+/// Mac with no click (`docs/development.md`). The chat a launch flag opens replaces the first
+/// one in place, so the file goes to whichever chat is still shown when the wait ends.
 private enum DebugInspectorFile {
     private static var done = false
 
     static func open(in conversation: ConversationModel) async {
         guard !done, let path = UserDefaults.standard.string(forKey: "HERMES_INSPECTOR_FILE"), !path.isEmpty else { return }
-        done = true
         let after = UserDefaults.standard.double(forKey: "HERMES_INSPECTOR_FILE_AFTER")
         if after > 0 { try? await Task.sleep(for: .seconds(after)) }
+        guard !Task.isCancelled, !done else { return }
+        done = true
         conversation.inspector.openFile(path)
     }
 }
@@ -238,6 +244,10 @@ private struct InspectorSheet: View {
     private var isForm: Bool { placement == .formSheet }
     /// Full height with a title bar; the form sheet keeps the card and has no title bar.
     private var isLarge: Bool { !isForm && detent == .large }
+    private var cardShape: RoundedRectangle { RoundedRectangle(cornerRadius: 22, style: .continuous) }
+    /// How far the card's clip reaches past the tab at full height, where nothing is clipped:
+    /// further than any screen, so content drawn under the safe area still shows.
+    private static let unclipped: CGFloat = 10_000
 
     var body: some View {
         VStack(spacing: 0) {
@@ -252,21 +262,17 @@ private struct InspectorSheet: View {
                     .padding(.top, isLarge ? 0 : 14)
                     .padding(.bottom, 8)
                 if let tab = inspector.selected {
-                    if isLarge {
-                        // Full height: the sheet's own solid fill, down to the bottom edge.
-                        InspectorTabContent(tab: tab, inspector: inspector, conversation: conversation, workspace: workspace)
-                            .id(tab.id)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        // Medium: the sheet is glass and the content sits in a solid card.
-                        InspectorTabContent(tab: tab, inspector: inspector, conversation: conversation, workspace: workspace)
-                            .id(tab.id)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                            .padding(.horizontal, 10)
-                            .padding(.bottom, 10)
-                    }
+                    // Medium: the sheet is glass and the content sits in a solid card. Large: the
+                    // sheet's own solid fill, down to the bottom edge. One view for both, so a
+                    // detent change resizes the tab instead of building it again (its web view
+                    // and scroll place included); at large the card's clip grows past the edges.
+                    InspectorTabContent(tab: tab, inspector: inspector, conversation: conversation, workspace: workspace)
+                        .id(tab.id)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(isLarge ? Color.clear : Theme.canvas, in: cardShape)
+                        .clipShape(cardShape.inset(by: isLarge ? -Self.unclipped : 0))
+                        .padding(.horizontal, isLarge ? 0 : 10)
+                        .padding(.bottom, isLarge ? 0 : 10)
                 }
             }
         }
