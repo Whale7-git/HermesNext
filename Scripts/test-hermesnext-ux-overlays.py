@@ -164,8 +164,8 @@ class UXOverlayTests(unittest.TestCase):
 
             self.assertTrue(MOD.apply_queue_store_safe_write(root))
             patched = (root / "App/Model/FollowUps.swift").read_text()
-            self.assertIn("try image.jpegData.write(to: url, options: .atomic)", patched)
-            self.assertIn("try file.data.write(to: url, options: .atomic)", patched)
+            self.assertIn("try blob.data.write(to: url, options: .atomic)", patched)
+            self.assertIn("try data.write(to: folder.appending(path: \"queue.json\"), options: .atomic)", patched)
             self.assertIn("only pruned after blobs and queue.json commit cleanly", patched)
 
             target = root / "App/Model/FollowUps.swift"
@@ -322,7 +322,7 @@ class UXOverlayTests(unittest.TestCase):
             self.assertLess(migration.index("guard workspace.keepWaiting"), migration.index("save([], key: before)"))
             self.assertEqual(conv.count("try waitingChatLeft()"), 2)
             ws = (root / "App/Model/BotWorkspace.swift").read_text().split("private func restoreWaitingChats", 1)[1]
-            self.assertLess(ws.index("guard WaitingChatStore.save(restored"), ws.index("for key in oldKeysAfterCommit"))
+            self.assertLess(ws.index("guard WaitingChatStore.save(merged"), ws.index("for key in oldKeysAfterCommit"))
             self.assertLess(ws.index("for key in oldKeysAfterCommit"), ws.index("conversation.sendWaiting(message)"))
             store = (root / "App/Model/FollowUps.swift").read_text()
             self.assertIn("samePayload($0.0.message, $0.1.message)", store)

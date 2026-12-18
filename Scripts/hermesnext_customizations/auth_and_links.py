@@ -114,7 +114,8 @@ def apply_bot_reconnect_refresh(root):
         ),
         (
             "    func reconnectNow() async {\n"
-            "        if stop != nil {\n"
+            "        let refused = await client.isRefused\n"
+            "        if stop != nil || refused {\n"
             "            stop = nil\n"
             "            await client.allowRequests()\n"
             "        }\n"
@@ -124,7 +125,8 @@ def apply_bot_reconnect_refresh(root):
             "        await connectTask?.value\n"
             "    }",
             "    func reconnectNow() async {\n"
-            "        if stop != nil {\n"
+            "        let refused = await client.isRefused\n"
+            "        if stop != nil || refused {\n"
             "            stop = nil\n"
             "            await client.allowRequests()\n"
             "        }\n"

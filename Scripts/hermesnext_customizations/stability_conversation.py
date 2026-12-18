@@ -181,11 +181,11 @@ def apply_resting_and_local_items_fix(root):
             "        sentPast(passing)",
         ),
         (
-            "            runtimeSessionID = runtime\n"
-            "            if !isBotChat { roster.attach(self) }",
-            "            runtimeSessionID = runtime\n"
-            "            if isResting { isResting = false }\n"
-            "            if !isBotChat { roster.attach(self) }",
+            "        runtimeSessionID = runtime\n"
+            "        if !isBotChat { roster.attach(self) }",
+            "        runtimeSessionID = runtime\n"
+            "        if isResting { isResting = false }\n"
+            "        if !isBotChat { roster.attach(self) }",
         ),
         (
             """        if event.type == "session.reclaimed" {
