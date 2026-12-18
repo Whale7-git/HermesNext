@@ -48,12 +48,46 @@ jobs:
           HERMESNEXT_TRANSLATE: '1'
         run: python3 sync_source.py
       - name: Publish only changed feed metadata
+        id: publish
         run: |
           set -euo pipefail
           git add -- source.json
           if [ -f release-notes-auto-cache.json ]; then git add -- release-notes-auto-cache.json; fi
-          if git diff --cached --quiet; then exit 0; fi
+          if git diff --cached --quiet; then
+            echo "source_changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          SOURCE_CHANGED=false
+          if ! git diff --cached --quiet -- source.json; then
+            SOURCE_CHANGED=true
+          fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Refresh HermesNext SideStore feed'
           git push origin HEAD:refs/heads/sidestore-source
+          echo "source_changed=${SOURCE_CHANGED}" >> "$GITHUB_OUTPUT"
+          if [ "$SOURCE_CHANGED" = "true" ]; then
+            python3 - <<'PY' >> "$GITHUB_OUTPUT"
+            import json, pathlib
+            data = json.loads(pathlib.Path('source.json').read_text(encoding='utf-8'))
+            latest = data['apps'][0]['versions'][0]
+            print(f"version={latest['version']}")
+            print(f"build={latest['buildVersion']}")
+            PY
+          fi
+      - name: Optional Bark SideStore feed notification
+        if: steps.publish.outputs.source_changed == 'true'
+        env:
+          BARK_URL: ${{ secrets.BARK_URL }}
+          FEED_VERSION: ${{ steps.publish.outputs.version }}
+          FEED_BUILD: ${{ steps.publish.outputs.build }}
+        run: |
+          set -euo pipefail
+          if [ -z "$BARK_URL" ]; then echo "Bark not configured"; exit 0; fi
+          if ! curl --silent --fail --max-time 15 -o /dev/null \
+              --data-urlencode "title=HermesNext ${FEED_VERSION} build${FEED_BUILD}" \
+              --data-urlencode "body=SideStore 源已更新" \
+              --data-urlencode "url=https://github.com/$GITHUB_REPOSITORY/releases/tag/build${FEED_BUILD}" \
+              "$BARK_URL"; then
+            echo "::warning::Bark notification failed; SideStore feed remains updated"
+          fi
