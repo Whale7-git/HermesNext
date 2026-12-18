@@ -6,10 +6,18 @@
 - **本地灵动岛与后台通知**：无需 APNs 即可使用本地灵动岛（含步数/计划进度、单行计时器与 3 km 粗略定位按需保活）及独立后台完成/审批本地通知。
 - **聊天增强与多网关体验**：支持上下文用量详情与安全压缩、我的提问大纲跳转、多选消息导出 Markdown/TXT、Magpie 控制台、Bot 模型切换、多网关队列隔离与桌面快捷方式置顶。
 
+### Build 64 (December 18, 2026)
+
+- **Background Keep-Alive (#144):** 为本地后台保活新增统一 180 秒断连熔断看门狗，覆盖仅开后台通知、划掉灵动岛及实时活动未启用的全部路径；收紧 `usesLocalKeepAlive` 并在无活跃灵动岛与后台通知需求时立即停止定位，杜绝「直到任务完成」档位断连后无限期耗电。
+- **Plugins (#143):** 修复多 Profile 插件巡检 4 处边界缺陷：半途退出取消巡检后重进页面自动续扫缺口；修复 `connected()` 在 `work != nil` 期间吞掉重连补检信号；从 `missingProfiles` 剔除 `.refused` 等非 `.unread` 永久错误避免无效重试；仅在巡检中或尚无快照时显示骨架屏并消除悬空 `· `，红卡转圈按本轮目标 Profile 精准显示。
+- **Magpie (#145):** 修复 Magpie 设置页密码框键入后退格清空，点保存会静默删除 Keychain 已绑定只读密钥的问题，将清除密钥语义严格收敛至显式清除按钮。
+- **Bot Models (#146):** 编辑 Bot 默认模型/思考深度以及会话内 `/reasoning` 现会同步至该 Bot 在 `loadedChatConversations` 中所有已打开的空闲会话，且不再误实例化未打开的主 Bot Chat。
+- **Localization (#147):** 补齐 Widgets（桌面 Bot 小组件、灵动岛助手数、AppIntents）、NotificationContent（富通知预览与卡片填充）、Share（`Photo`、`More` 与无障碍标签）及主应用共 44 条简体中文词条。
+- **UITests (#142):** 新增轻量构建期补丁，适配 `BotChatTitle` 改为下拉菜单后的 `ToolbarButtonsUITests.testTheBotsTitleOpensItsSettings`。
+
 ### Build 63 (December 18, 2026)
 
 - **Plugins (#139):** 修复多 Profile 插件巡检体验缺陷：保留串行巡检避免后端 Python GIL 竞争，改为逐 Profile 增量合并并实时显示检查进度（`正在检查 X…（n/N）`）；单张红卡「重新检查」改为定向重查该 Profile 并新增加载旋转与防连点禁用态；遇到 WebSocket 断连立即熔断止损、保留已有绿勾条目，重连后自动定向补检未完成/失败 Profile。
-- **Overlays:** 修正 `bot_model_controls` 在上游 `2f91a8e` 拆分 `ChatAlerts` 后的 `ChatScreen` 弹窗挂载锚点作用域。
 
 ### Build 62 (December 18, 2026)
 
