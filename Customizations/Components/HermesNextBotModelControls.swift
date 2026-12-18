@@ -64,6 +64,21 @@ enum HermesNextBotModelHelpers {
         return provider
     }
 
+    /// Returns all currently loaded conversations for `botName` (main Bot Chat if loaded,
+    /// plus any loaded other chats) without lazily instantiating an unopened Bot Chat.
+    static func loadedConversations(in roster: BotRoster, for botName: String) -> [ConversationModel] {
+        var result: [ConversationModel] = []
+        if let main = roster.botConversations[botName] {
+            result.append(main)
+        }
+        for (key, conversation) in roster.loadedChatConversations {
+            if BotChats.parse(key: key)?.bot == botName {
+                result.append(conversation)
+            }
+        }
+        return result
+    }
+
     /// Persists a Bot's default model/provider via `profiles.configure`.
     static func configureBotDefaultModel(
         roster: BotRoster,
@@ -82,7 +97,9 @@ enum HermesNextBotModelHelpers {
         let result = try await roster.request("profiles.configure", params, timeout: .seconds(60))
         if result["confirm_required"]?.boolValue != true {
             await roster.refresh()
-            roster.conversation(for: botName).hermesNextClearBotModelOverride()
+            for conversation in loadedConversations(in: roster, for: botName) {
+                conversation.hermesNextClearBotModelOverride()
+            }
         }
         return result
     }
@@ -514,7 +531,9 @@ struct HermesNextBotEditModelSection: View {
             set: { raw in
                 let effort = raw == "auto" ? nil : ReasoningEffort(rawValue: raw)
                 settings.setReasoningEffort(effort, gatewayID: roster.botID, botName: botName)
-                roster.conversation(for: botName).reasoningEffort = effort
+                for conversation in HermesNextBotModelHelpers.loadedConversations(in: roster, for: botName) where !conversation.isWorking {
+                    conversation.reasoningEffort = effort
+                }
             }
         )
     }

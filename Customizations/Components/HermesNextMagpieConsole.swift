@@ -386,12 +386,10 @@ struct HermesNextMagpieSettingsSheet: View {
             HermesNextMagpieQuotaStore.shared.notifyKeyChanged()
         } else if keyEdited {
             let trimmedKey = draftKey.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmedKey.isEmpty {
-                HermesNextMagpieKeyStore.remove()
-            } else {
+            if !trimmedKey.isEmpty {
                 HermesNextMagpieKeyStore.save(trimmedKey, for: normalized)
+                HermesNextMagpieQuotaStore.shared.notifyKeyChanged()
             }
-            HermesNextMagpieQuotaStore.shared.notifyKeyChanged()
         } else if previousOrigin != nextOrigin {
             HermesNextMagpieQuotaStore.shared.clearCache()
         }
@@ -473,12 +471,10 @@ struct HermesNextMagpieSettingsView: View {
             HermesNextMagpieQuotaStore.shared.notifyKeyChanged()
         } else if keyEdited {
             let trimmedKey = draftKey.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmedKey.isEmpty {
-                HermesNextMagpieKeyStore.remove()
-            } else {
+            if !trimmedKey.isEmpty {
                 HermesNextMagpieKeyStore.save(trimmedKey, for: normalized)
+                HermesNextMagpieQuotaStore.shared.notifyKeyChanged()
             }
-            HermesNextMagpieQuotaStore.shared.notifyKeyChanged()
         } else if previousOrigin != nextOrigin {
             HermesNextMagpieQuotaStore.shared.clearCache()
         }
@@ -573,7 +569,9 @@ private struct HermesNextMagpieSettingsForm: View {
                     #endif
                     .autocorrectionDisabled()
                     .onChange(of: draftKey) { _, newValue in
-                        if !newValue.isEmpty {
+                        if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            keyEdited = false
+                        } else {
                             keyEdited = true
                             keyCleared = false
                         }
