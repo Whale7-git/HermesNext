@@ -89,9 +89,11 @@ def apply_composer_attachment_send_race(root):
         ),
         (
             "    func cancelAll() {\n"
+            "        pendingAttachment.cancel()\n"
             "        deliveryWatch?.cancel()",
             "    func cancelAll() {\n"
             "        cancelDeferredSend()\n"
+            "        pendingAttachment.cancel()\n"
             "        deliveryWatch?.cancel()",
         ),
     ]

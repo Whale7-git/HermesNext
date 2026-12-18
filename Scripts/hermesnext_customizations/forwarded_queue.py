@@ -38,9 +38,9 @@ OLD_UPNEXT_WAIT = """                      heldOnGateway: !gatewayHeld.isEmpty |
 
 NEW_UPNEXT_WAIT = """                      heldOnGateway: !gatewayHeld.isEmpty || !hermesNextForwarded.isEmpty || waitingOnGateway > 0, allHeld: !queue.isEmpty && queue.allSatisfy(\\.isHeld))"""
 
-OLD_EVICT = """            && pendingApproval == nil && queue.isEmpty && gatewayHeld.isEmpty && waitingOnGateway == 0"""
+OLD_EVICT = """            hasGatewayHeld: !gatewayHeld.isEmpty,"""
 
-NEW_EVICT = """            && pendingApproval == nil && queue.isEmpty && gatewayHeld.isEmpty && hermesNextForwarded.isEmpty && waitingOnGateway == 0"""
+NEW_EVICT = """            hasGatewayHeld: !gatewayHeld.isEmpty || !hermesNextForwarded.isEmpty,"""
 
 OLD_REBUILD = """        rowsGeneration += 1
         let existing = Set(items.map(\\.id))
@@ -143,13 +143,13 @@ NEW_HOLD_HELPER = """    private func holdOnGateway(_ text: String, item: Queued
     }
 """
 
-OLD_RESUME = """            if let dropped { giveBackDropped(dropped) }
+OLD_RESUME = """        if let dropped { giveBackDropped(dropped) }
 """
 
-NEW_RESUME = """            if let dropped { giveBackDropped(dropped) }
-            if !hermesNextForwarded.isEmpty {
-                hermesNextForwarded.markPendingConfirmation()
-            }
+NEW_RESUME = """        if let dropped { giveBackDropped(dropped) }
+        if !hermesNextForwarded.isEmpty {
+            hermesNextForwarded.markPendingConfirmation()
+        }
 """
 
 OLD_HERMES_TOOK = """            // In the tray until its turn starts; Hermes sends it after the one running.

@@ -111,19 +111,21 @@ def apply_badge_quick_actions(root):
             root / "Push/App/PushCenter.swift",
             [
                 (
-                    "        #if os(iOS)\n"
                     "        do {\n"
-                    "            try await UNUserNotificationCenter.current().setBadgeCount(shared.badge)\n"
+                    "            try await UNUserNotificationCenter.current().setBadgeCount(badge)\n"
+                    "            badgeTracker.didApply(badge, generation: generation)\n"
                     "        } catch {\n"
-                    "            // The next notice sets the badge itself; badges stay quiet (§15.5).\n"
+                    "            // Allow retry on the next reconciliation; badges stay quiet (§15.5).\n"
+                    "            badgeTracker.didFail()\n"
                     "            Self.logQuiet(\"badge\", error)\n"
                     "        }\n"
                     "        #else\n",
-                    "        #if os(iOS)\n"
                     "        do {\n"
-                    "            try await UNUserNotificationCenter.current().setBadgeCount(shared.badge)\n"
+                    "            try await UNUserNotificationCenter.current().setBadgeCount(badge)\n"
+                    "            badgeTracker.didApply(badge, generation: generation)\n"
                     "        } catch {\n"
-                    "            // The next notice sets the badge itself; badges stay quiet (§15.5).\n"
+                    "            // Allow retry on the next reconciliation; badges stay quiet (§15.5).\n"
+                    "            badgeTracker.didFail()\n"
                     "            Self.logQuiet(\"badge\", error)\n"
                     "        }\n"
                     "        if let model {\n"

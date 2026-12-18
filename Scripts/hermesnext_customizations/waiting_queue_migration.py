@@ -13,12 +13,77 @@ def report_write_results(source):
     static func save(_ queue: [QueuedFollowUp], key: String) -> Bool {''')
     q = _replace(q, '''    static func saveOutbox(_ items: [OutboxItem], key: String) {''', '''    @discardableResult
     static func saveOutbox(_ items: [OutboxItem], key: String) -> Bool {''')
-    q = _replace(q, '''    private static func write(_ items: [OutboxItem], key: String, in root: String) {''', '''    private static func write(_ items: [OutboxItem], key: String, in root: String) -> Bool {''')
-    q = _replace(q, '''            try? manager.removeItem(at: folder)
-            return''', '''            do {
+    q = _replace(q, '''    private static func read(key: String, in root: String) -> [OutboxItem] {
+        if let pending = unwritten[path(for: key, in: root)] { return pending.items }
+        let folder = folderToRead(for: key, in: root)''', '''    private static func read(key: String, in root: String) -> [OutboxItem] {
+        if let pending = unwritten[path(for: key, in: root)] { return pending.items }
+        return readFromDisk(key: key, in: root)
+    }
+
+    private static func readFromDisk(key: String, in root: String) -> [OutboxItem] {
+        let folder = folderToRead(for: key, in: root)''')
+    q = _replace(q, '''    private static func write(_ items: [OutboxItem], key: String, in root: String) {
+        let path = path(for: key, in: root)
+        tickets += 1
+        let ticket = tickets
+        unwritten[path] = (items, ticket)
+        var blobs: [(name: String, data: Data)] = []''', '''    private static func makeWrite(_ items: [OutboxItem], key: String, in root: String) -> Write {
+        var blobs: [(name: String, data: Data)] = []''')
+    q = _replace(q, '''        let write = Write(folder: folder(for: key, in: root), entries: entries, blobs: blobs)
+        let previous = lastWrite
+        lastWrite = Task {
+            await previous?.value
+            await perform(write)
+            if unwritten[path]?.ticket == ticket { unwritten[path] = nil }
+        }
+    }''', '''        return Write(folder: folder(for: key, in: root), entries: entries, blobs: blobs)
+    }
+
+    @discardableResult
+    private static func write(_ items: [OutboxItem], key: String, in root: String) -> Bool {
+        let path = path(for: key, in: root)
+        tickets += 1
+        let ticket = tickets
+        unwritten[path] = (items, ticket)
+        let write = makeWrite(items, key: key, in: root)
+        let previous = lastWrite
+        lastWrite = Task {
+            await previous?.value
+            await perform(write)
+            if unwritten[path]?.ticket == ticket { unwritten[path] = nil }
+        }
+        return true
+    }
+
+    private static func writeSync(_ items: [OutboxItem], key: String, in root: String) -> Bool {
+        let write = makeWrite(items, key: key, in: root)
+        guard performSync(write) else { return false }
+        let path = path(for: key, in: root)
+        tickets += 1
+        unwritten[path] = nil
+        return true
+    }''')
+    q = _replace(q, '''    @concurrent
+    private nonisolated static func perform(_ write: Write) async {
+        let folder = write.folder
+        let manager = FileManager.default
+        if write.entries.isEmpty {
+            try? manager.removeItem(at: folder)
+            return
+        }''', '''    @concurrent
+    private nonisolated static func perform(_ write: Write) async {
+        _ = performSync(write)
+    }
+
+    private nonisolated static func performSync(_ write: Write) -> Bool {
+        let folder = write.folder
+        let manager = FileManager.default
+        if write.entries.isEmpty {
+            do {
                 if manager.fileExists(atPath: folder.path) { try manager.removeItem(at: folder) }
                 return true
-            } catch { return false }''')
+            } catch { return false }
+        }''')
     failed = "        } catch {\n            return\n        }"
     if q.count(failed) != 2:
         raise ValueError("Expected both failure exits in the safe-write overlay")
@@ -190,13 +255,14 @@ def transform_workspace(text):
                 message = first.message"""
     text = replace(text, old, new)
     text = replace(text, "let outbox = FollowUpQueueStore.loadOutbox(key: activeKey)\n                    guard FollowUpQueueStore.stageWaitingMigration(queue, outbox: outbox", "guard FollowUpQueueStore.stageWaitingMigration(queue, outbox: activeOutbox")
-    text=replace(text,'''        waitingChats = restored
-        WaitingChatStore.save(restored, gateway: id)
-        ConnectionLog.logger.notice''','''        guard WaitingChatStore.save(restored, gateway: id) else {
-            waitingChats = kept
+    text=replace(text,'''        waitingChats += restored
+        WaitingChatStore.save(waitingChats, gateway: id)
+        ConnectionLog.logger.notice''','''        let merged = waitingChats + restored
+        guard WaitingChatStore.save(merged, gateway: id) else {
+            waitingChats += kept.filter { !current.contains($0.key) }
             return
         }
-        waitingChats = restored
+        waitingChats = merged
         for key in oldKeysAfterCommit {
             FollowUpQueueStore.saveOutbox([], key: key)
             FollowUpQueueStore.save([], key: key)
@@ -214,10 +280,10 @@ def transform_store(text):
               let existingOutbox = migrationOutbox(key: key) else { return false }
         guard existingQueue.isEmpty || existingQueue.map(\\.id) == queue.map(\\.id),
               existingOutbox.isEmpty || existingOutbox.map({ $0.message.id }) == outbox.map({ $0.message.id }) else { return false }
-        guard (queue.isEmpty || save(queue, key: key)),
-              (outbox.isEmpty || saveOutbox(outbox, key: key)) else { return false }
-        let savedQueue = load(key: key)
-        let savedOutbox = loadOutbox(key: key)
+        guard (queue.isEmpty || writeSync(queue.map { OutboxItem(message: $0, sentAt: .distantPast) }, key: key, in: queues)),
+              (outbox.isEmpty || writeSync(outbox, key: key, in: outboxes)) else { return false }
+        guard let savedQueue = migrationQueue(key: key),
+              let savedOutbox = migrationOutbox(key: key) else { return false }
         guard savedQueue.count == queue.count, savedOutbox.count == outbox.count else { return false }
         return zip(savedQueue, queue).allSatisfy { samePayload($0.0, $0.1) }
             && zip(savedOutbox, outbox).allSatisfy {
@@ -240,7 +306,7 @@ def transform_store(text):
         if !FileManager.default.fileExists(atPath: index.path) { return [] }
         guard let data = try? Data(contentsOf: index),
               let entries = try? JSONDecoder().decode([Entry].self, from: data) else { return nil }
-        let loaded = read(key: key, in: root)
+        let loaded = readFromDisk(key: key, in: root)
         guard loaded.count == entries.count,
               zip(loaded, entries).allSatisfy({
                   $0.0.message.id == $0.1.id && $0.0.message.images.count == $0.1.images.count

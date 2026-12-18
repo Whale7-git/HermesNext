@@ -84,12 +84,12 @@ def apply_chat_message_export(root: pathlib.Path) -> tuple[bool, dict[pathlib.Pa
 
     vm_new, ok5 = _replace_once(
         vm_step1,
-        "            if let url = clip.localURL {\n"
+        "            if let url = model?.localURL {\n"
         "                Button(\"Save Audio…\", systemImage: \"square.and.arrow.down\") { exporting = true }\n"
         "                ShareLink(item: url)\n"
         "            }\n"
         "        }",
-        "            if let url = clip.localURL {\n"
+        "            if let url = model?.localURL {\n"
         "                Button(\"Save Audio…\", systemImage: \"square.and.arrow.down\") { exporting = true }\n"
         "                ShareLink(item: url)\n"
         "            }\n"

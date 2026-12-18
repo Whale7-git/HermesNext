@@ -21,8 +21,8 @@ def apply_chinese_voice_barge_in(root):
     original = target.read_text()
     patches = [
         (
-            "        if content.count >= 2, voice >= (untimed ? tuning.voiceForUntimedWords : tuning.voiceForWords) {",
-            "        if Self.contentUnits(content) >= 2, voice >= (untimed ? tuning.voiceForUntimedWords : tuning.voiceForWords) {",
+            "        if content.count >= 2, voice >= (untimed ? untimedVoice : tuning.voiceForWords) {",
+            "        if Self.contentUnits(content) >= 2, voice >= (untimed ? untimedVoice : tuning.voiceForWords) {",
         ),
         (
             "    public static func isStopPhrase(_ words: String) -> Bool {\n"
