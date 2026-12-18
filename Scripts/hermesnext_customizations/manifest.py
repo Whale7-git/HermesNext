@@ -156,6 +156,7 @@ def write_build_manifest(root, result):
         ("bot_forwarded_queue", "Bot Gateway-Forwarded Queue Ledger", "HermesNextForwardedQueue · ConversationModel", bool(ux.get("bot_forwarded_queue"))),
         ("waiting_queue_migration", "Safe Waiting Queue Legacy Migration", "FollowUps · ConversationModel · BotWorkspace", bool(ux.get("waiting_queue_migration"))),
         ("plugin_survey_resilience", "Resilient Multi-Profile Plugin Survey", "AppPlugins · AppPluginsModel · PluginProfilesView", bool(ux.get("plugin_survey_resilience"))),
+        ("bot_chat_title_uitest_fix", "Bot Chat Title Menu UITest Fix", "UITests/ToolbarButtonsUITests.swift", bool(ux.get("bot_chat_title_uitest_fix"))),
         ("helper_team_dedup", "Helper Team Deduplication", "HelperTracker", bool(stability.get("helper_team_dedup"))),
         ("resting_and_local_items_fix", "Resting & Local Items Stability Fix", "ConversationModel · TranscriptView", bool(stability.get("resting_and_local_items_fix"))),
         ("inspector_team_tab_fix", "Inspector Team Tab Resilience", "InspectorModel · TeamViews", bool(stability.get("inspector_team_tab_fix"))),

@@ -143,3 +143,29 @@ def apply_session_branch_omit_messages_fix(root):
         if current.count(replacement) == 1 and expected not in current:
             return True
     return _apply_atomic_patches([(target, [(expected, replacement)])], "session branch omit_messages fix")
+
+
+def apply_bot_chat_title_uitest_fix(root):
+    """#142: adapt ToolbarButtonsUITests.testTheBotsTitleOpensItsSettings to BotChatTitle Menu (graceful no-op if upstream fixes it)."""
+    target = root / "UITests/ToolbarButtonsUITests.swift"
+    if not target.is_file():
+        return True
+    text = target.read_text(encoding="utf-8")
+    if 'buttons["Edit Bot…"]' in text:
+        return True
+    old = (
+        '        title.tap()\n'
+        '        XCTAssertTrue(app.navigationBars["Edit Bot"].waitForExistence(timeout: 5), "the title didn\'t open Edit Bot")'
+    )
+    new = (
+        '        title.tap()\n'
+        '        let editBot = app.buttons["Edit Bot…"].firstMatch\n'
+        '        if editBot.waitForExistence(timeout: 3) {\n'
+        '            editBot.tap()\n'
+        '        }\n'
+        '        XCTAssertTrue(app.navigationBars["Edit Bot"].waitForExistence(timeout: 5), "the title didn\'t open Edit Bot")'
+    )
+    if text.count(old) != 1:
+        # Upstream already refactored this test; treat as gracefully resolved.
+        return True
+    return _apply_atomic_patches([(target, [(old, new)])], "bot chat title uitest fix")

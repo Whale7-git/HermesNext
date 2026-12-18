@@ -15,6 +15,7 @@ from hermesnext_customizations.ux_common import _apply_atomic_patches, warning
 from hermesnext_customizations.ux_composer_attachments import apply_composer_attachment_send_race
 from hermesnext_customizations.ux_misc import (
     apply_apps_and_tools_cancel_fix,
+    apply_bot_chat_title_uitest_fix,
     apply_relative_time_localization,
     apply_session_branch_omit_messages_fix,
 )
@@ -95,6 +96,7 @@ def apply(root):
         "bot_image_ownership": apply_bot_image_ownership(root),
         "bot_forwarded_queue": apply_bot_forwarded_queue(root),
         "plugin_survey_resilience": apply_plugin_survey_resilience(root),
+        "bot_chat_title_uitest_fix": apply_bot_chat_title_uitest_fix(root),
     }
     result["waiting_queue_migration"] = (
         result["queue_store_safe_write"] and result["gateway_scoped_queue_key"]
