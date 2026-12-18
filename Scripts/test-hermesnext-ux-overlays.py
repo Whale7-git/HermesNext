@@ -310,6 +310,10 @@ class UXOverlayTests(unittest.TestCase):
             self.assertIn("func check(profiles targetProfiles: Set<String>? = nil) async", model)
             self.assertIn("hermesNextReconnectRetries < 3", model)
             self.assertIn("await self?.check(profiles: retryTargets)", model)
+            self.assertIn("hermesNextCheckingProfiles", model)
+            self.assertIn("hermesNextFinishWorkAndDrainReconnect", model)
+            self.assertIn("subtracting(failedProfiles)", model)
+            self.assertIn("hermesNextMissingProfilesForResume", model)
 
             view = (root / rel_files[2]).read_text()
             self.assertIn("if let progress = model.hermesNextCheckProgress", view)
@@ -346,9 +350,15 @@ class UXOverlayTests(unittest.TestCase):
                 "App/Model/AppPluginsModel.swift",
                 "App/Views/Plugins/PluginProfilesView.swift",
             ])
+            if (ROOT / "UITests/ToolbarButtonsUITests.swift").is_file():
+                _copy_files(root, ["UITests/ToolbarButtonsUITests.swift"])
             result = MOD.apply(root)
-            self.assertEqual(len(result), 12)
+            self.assertEqual(len(result), 13)
             self.assertTrue(result["plugin_survey_resilience"])
+            self.assertTrue(result["bot_chat_title_uitest_fix"])
+            if (root / "UITests/ToolbarButtonsUITests.swift").is_file():
+                uitest = (root / "UITests/ToolbarButtonsUITests.swift").read_text()
+                self.assertIn('buttons["Edit Bot…"]', uitest)
             self.assertTrue(result["session_branch_omit_messages_fix"])
             self.assertTrue(all(result.values()), f"Expected all UX overlays to pass: {result}")
             conv = (root / "App/Model/ConversationModel.swift").read_text()

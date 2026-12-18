@@ -354,7 +354,7 @@ class CustomizationsTests(unittest.TestCase):
         import re
         patch_ids = re.findall(r'\("([a-z0-9_]+)",\s*"', manifest_body)
         readme_ids = re.findall(r"^\|\s*`([a-z0-9_]+)`\s*\|", readme, re.MULTILINE)
-        self.assertEqual(len(patch_ids), 46)
+        self.assertEqual(len(patch_ids), 47)
         self.assertEqual(set(patch_ids), set(readme_ids), "Build manifest and Customizations/README.md must match bidirectionally")
         patch_titles = re.findall(r'\("[a-z0-9_]+",\s*"([^"]+)"', manifest_body)
         zh_next = json.loads((repo_root / "Customizations/Localization/zh-Hans-hermesnext.json").read_text(encoding="utf-8"))
@@ -522,7 +522,7 @@ class CustomizationsTests(unittest.TestCase):
             self.assertTrue(catalog_path.is_file())
             data = json.loads(catalog_path.read_text(encoding="utf-8"))
             strings = data["strings"]
-            self.assertEqual(len(strings), 26)
+            self.assertEqual(len(strings), 31)
             spec_re = re.compile(r"%(?:\d+\$)?(lld|ld|d|@|f)")
             for key, entry in strings.items():
                 zh = entry["localizations"]["zh-Hans"]["stringUnit"]["value"]
@@ -595,6 +595,29 @@ class CustomizationsTests(unittest.TestCase):
             mac_share = proj.split("  HermesMacShare:", 1)[1].split("  HermesUITests:", 1)[0]
             self.assertEqual(mac_share.count("HERMES_URL_SCHEME: hermesnext"), 2)
             self.assertNotIn("HERMES_URL_SCHEME: hermes\n", mac_share)
+
+    def test_build64_fixes_present(self):
+        # #144: unified 180s offline watchdog & active keep-alive demand check
+        la_src = (ROOT / "Scripts/hermesnext_customizations/live_activity.py").read_text(encoding="utf-8")
+        self.assertIn("startLocalOfflineWatchdog", la_src)
+        self.assertIn("stopLocalOfflineWatchdog", la_src)
+        self.assertIn("hasActiveLocalKeepAliveDemand", la_src)
+        # #145: Magpie backspace-to-empty resets keyEdited and never removes Keychain key
+        mc_src = (ROOT / "Customizations/Components/HermesNextMagpieConsole.swift").read_text(encoding="utf-8")
+        self.assertIn("if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty", mc_src)
+        self.assertNotIn("if trimmedKey.isEmpty {\n                HermesNextMagpieKeyStore.remove()", mc_src)
+        # #146: Bot model & reasoning sync across loadedChatConversations
+        bmc_src = (ROOT / "Customizations/Components/HermesNextBotModelControls.swift").read_text(encoding="utf-8")
+        self.assertIn("static func loadedConversations(in roster: BotRoster, for botName: String)", bmc_src)
+        self.assertIn("roster.loadedChatConversations", bmc_src)
+        bmc_py = (ROOT / "Scripts/hermesnext_customizations/bot_model_controls.py").read_text(encoding="utf-8")
+        self.assertIn("HermesNextBotModelHelpers.loadedConversations(in: roster, for: botName)", bmc_py)
+        # #147: Widgets / NotificationContent / Share / main zh-Hans catalog additions
+        cat_src = (ROOT / "Scripts/hermesnext_customizations/catalogs.py").read_text(encoding="utf-8")
+        for key in ("1 helper running", "Open the card to answer", "Save this to memory?", "Fill your card on %@?", "Clear search"):
+            self.assertIn(f'"{key}"', cat_src)
+        zh_up = json.loads((ROOT / "Customizations/Localization/zh-Hans-b64.json").read_text(encoding="utf-8"))
+        self.assertIn("The audio stopped. Try again.", zh_up)
 
 if __name__ == "__main__":
     unittest.main()
