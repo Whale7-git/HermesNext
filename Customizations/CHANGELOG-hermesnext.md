@@ -6,6 +6,11 @@
 - **本地灵动岛与后台通知**：无需 APNs 即可使用本地灵动岛（含步数/计划进度、单行计时器与 3 km 粗略定位按需保活）及独立后台完成/审批本地通知。
 - **聊天增强与多网关体验**：支持上下文用量详情与安全压缩、我的提问大纲跳转、多选消息导出 Markdown/TXT、Magpie 控制台、Bot 模型切换、多网关队列隔离与桌面快捷方式置顶。
 
+### Build 63 (December 18, 2026)
+
+- **Plugins (#139):** 修复多 Profile 插件巡检体验缺陷：保留串行巡检避免后端 Python GIL 竞争，改为逐 Profile 增量合并并实时显示检查进度（`正在检查 X…（n/N）`）；单张红卡「重新检查」改为定向重查该 Profile 并新增加载旋转与防连点禁用态；遇到 WebSocket 断连立即熔断止损、保留已有绿勾条目，重连后自动定向补检未完成/失败 Profile。
+- **Overlays:** 修正 `bot_model_controls` 在上游 `2f91a8e` 拆分 `ChatAlerts` 后的 `ChatScreen` 弹窗挂载锚点作用域。
+
 ### Build 62 (December 18, 2026)
 
 - **Upstream:** 同步上游至 `vburojevic/hermes@2f91a8e`（37 commits）：涵盖冷启动提速与 Keychain 批量读取、聊天与缓存内存上限治理、空闲唤醒与后台轮询降耗、公式/图表/卡片滚动缓存复用、FollowUp 队列异步后台写入、Talk 语音回复兜底播放、macOS 本地环回 Bot 重连恢复以及无 Key 网关的 Bot 推送与灵动岛路由。

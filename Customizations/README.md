@@ -3,9 +3,9 @@
 HermesNext 坚持**上游源码零差异**原则：Git 仓库中所有上游受保护路径（`App/`、`Packages/`、`Push/`、`UITests/`、`Share/`、`project.yml`、`Hermes.xcodeproj`、`CHANGELOG.md`）均与上游 [`vburojevic/hermes`](https://github.com/vburojevic/hermes) 保持完全一致。所有定制修改仅在构建阶段由 `Scripts/prepare-hermesnext.py`、`Scripts/apply-hermesnext-stability-overlays.py`、`Scripts/apply-hermesnext-voice-overlays.py`、`Scripts/apply-hermesnext-ux-overlays.py` 与 `Scripts/apply-hermesnext-customizations.py` 注入到临时工作区。
 
 - **当前已验证上游基线**：`vburojevic/hermes@2f91a8e`
-- **当前对应发布版本**：`1.0.62 (Build 62)`
+- **当前对应发布版本**：`1.0.63 (Build 63)`
 
-## 定制功能总表（45 项，与 `HermesNextBuildManifest` 一一对应）
+## 定制功能总表（46 项，与 `HermesNextBuildManifest` 一一对应）
 
 | 功能 ID | 注入脚本 / 函数 | 功能说明 | 接入位置（上游文件） | 外部依赖 | 兼容状态 | 失效 / 降级行为 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -54,6 +54,7 @@ HermesNext 坚持**上游源码零差异**原则：Git 仓库中所有上游受�
 | `bot_image_ownership` | `apply-hermesnext-ux-overlays.py` (`apply_bot_image_ownership`) | 修复 Bot 会话纯图片消息预览串图（#97）：`SentImageStore` 改为按消息自身提交 id 记住每组图片，并在回执给出 `user_row_id` 时把该组绑定到真实行；`HermesNextImageOwnership` 只在「回执 rowID 命中」时才显示，否则保留占位——不按空正文/出现顺序/张数猜归属；普通会话保留原顺序查找；覆盖分页窗口、冷启动、压缩重写行号（行号回落时丢弃旧绑定）与同张数不同图；「再次发送」在无法确认归属时拒发并中文提示，避免误发或不带图静默少发 | `App/Model/ImageAttachment.swift`<br>`App/Model/ConversationModel.swift` | `Customizations/Components/HermesNextImageOwnership.swift` | ✅ `2f91a8e` 已验证 | 单锚点失配即整项回退：`image_ownership.transform` 先在内存校验全部锚点，任一改动时两份上游文件与组件均不落盘，并打 `::warning::`，保留上游按出现顺序的旧预览逻辑 |
 | `bot_compact_single_flight` | `apply-hermesnext-chat-tools-overlays.py` (`apply_bot_compact_single_flight`) | 修复 Bot `/new` / `/compact` 压缩单飞与 4009 弹窗重叠（#98、#107）：`compactBotChat` 独占 `hermesNextIsCompacting` 单飞标志；Bot `/compact` 保留上游 `start(text: "/compact")` 链路（确保 `ensureRuntime()` 与冲突拒绝横幅/重试正常）并在入口对在途压缩短路回执；用量面板入口补齐 `ensureRuntime()`、4009 不给重试与 `branchBanner` 拒绝原因；压缩失败就地反馈（Swift 6 `any Error`），**不再回到 `sending:` 重发循环二次压缩**；策略与文案已抽离至 `HermesNextBotCompaction.swift` | `App/Model/ConversationModel.swift` | `Customizations/Components/HermesNextBotCompaction.swift`<br>`Customizations/Components/HermesNextContextUsage.swift` | ✅ `2f91a8e` 已验证 | 依赖 `chat_context_usage`：该项未落地时本项报告 `false` 并整体不注入；任一锚点失配时回滚全文并打 `::warning::`，保留上游行为 |
 | `bot_forwarded_queue` | `apply-hermesnext-ux-overlays.py` (`apply_bot_forwarded_queue`) | 修复 Bot 网关转发消息重连误判丢失（#101）：独立组件 `HermesNextForwardedQueue` 按 `admission_id` 追踪 `SubmitAnswer.queuedOnGateway` 转发消息，与单槽 `GatewayHeldQueue` 解耦；重连（`session.resume`）仅标记待确认而不触发 `giveBackDropped` / `.droppedByGateway`；`session.info` `pending_submissions` 仅按明确 `admission_id` 状态（`cancelled`/`dropped`/`failed`/`started`）更新或移除，绝不误删单条 relay 未列出的其他转发项；`rebuild(from:)` 按已落库用户行 FIFO 对账 | `App/Model/ConversationModel.swift` | `Customizations/Components/HermesNextForwardedQueue.swift` | ✅ `2f91a8e` 已验证 | 单锚点失配即整项回退：`forwarded_queue.transform` 先在内存校验全部 9 处锚点，任一改动时不落盘且不复制组件，并打 `::warning::`，保留上游行为 |
+| `plugin_survey_resilience` | `apply-hermesnext-ux-overlays.py` (`apply_plugin_survey_resilience`) | 修复多 Profile 插件巡检体验缺陷（#139）：保留串行轮询避免后端 Python GIL 竞争，改为逐 Profile 增量合并与进度提示（`Checking X… (done/total)`），单张红卡「重新检查」仅定向重查目标 Profile 且显示加载态与防重复点击；遇到 WebSocket 断连立即熔断止损并保留已校验状态，重连后自动定向补检未完成/失败 Profile（15s 冷却、最多 3 次） | `AppPlugins.swift`<br>`AppPluginsModel.swift`<br>`PluginProfilesView.swift` | 无 | ✅ `2f91a8e` 已验证 | 三文件多锚点原子校验，任一锚点失配即全部回滚并打 `::warning::`，保留上游整轮巡检行为 |
 
 ## 维护与上游同步核对约定
 

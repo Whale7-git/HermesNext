@@ -1,7 +1,7 @@
 {
-  "version": "1.0.62",
-  "build": 62,
+  "version": "1.0.63",
+  "build": 63,
   "upstream_sha": "2f91a8e",
-  "notes": "HermesNext 1.0.62 (Build 62) — 同步上游 vburojevic/hermes 至 2f91a8e（37 commits）：全面引入冷启动与内存/CPU 性能优化、异步队列磁盘写入、Talk 语音兜底播放、macOS 本地 Bot 重连恢复及无 Key 网关通知/灵动岛路由；适配 10 处上游重构补丁锚点并保持 0 降级；同时加固 Magpie 控制台 WebView 非 HTTP(S) 导航拦截与同源校验，消除聊天工具栏 Keychain 主线程同步查询。上游源码保持 0 diff。",
-  "release_notes": "HermesNext 1.0.62 (Build 62) — 同步上游 vburojevic/hermes 至 2f91a8e（37 commits）：全面引入冷启动与内存/CPU 性能优化、异步队列磁盘写入、Talk 语音兜底播放、macOS 本地 Bot 重连恢复及无 Key 网关通知/灵动岛路由；适配 10 处上游重构补丁锚点并保持 0 降级；同时加固 Magpie 控制台 WebView 非 HTTP(S) 导航拦截与同源校验，消除聊天工具栏 Keychain 主线程同步查询。上游源码保持 0 diff。"
+  "notes": "HermesNext 1.0.63 (Build 63) — 修复多 Profile 插件巡检体验缺陷（#139）：保持串行请求避免后端 Python GIL 竞争，新增逐 Profile 增量合并与实时进度提示；单张红卡「重新检查」改为定向重查目标 Profile 并补齐加载旋转与防连点反馈；遇 WebSocket 断连立即熔断止损并保留已校验条目，重连后自动定向补检未完成与失败 Profile。基于上游 vburojevic/hermes@2f91a8e，上游源码保持 0 diff。",
+  "release_notes": "HermesNext 1.0.63 (Build 63) — 修复多 Profile 插件巡检体验缺陷（#139）：保持串行请求避免后端 Python GIL 竞争，新增逐 Profile 增量合并与实时进度提示；单张红卡「重新检查」改为定向重查目标 Profile 并补齐加载旋转与防连点反馈；遇 WebSocket 断连立即熔断止损并保留已校验条目，重连后自动定向补检未完成与失败 Profile。基于上游 vburojevic/hermes@2f91a8e，上游源码保持 0 diff。"
 }
