@@ -289,6 +289,44 @@ class UXOverlayTests(unittest.TestCase):
         self.assertIn("if isBotChat", store)
         self.assertIn("occurrence: occurrence", store)
 
+    def test_plugin_survey_resilience_and_atomic_rollback(self):
+        rel_files = [
+            "Packages/HermesKit/Sources/HermesKit/Plugins/AppPlugins.swift",
+            "App/Model/AppPluginsModel.swift",
+            "App/Views/Plugins/PluginProfilesView.swift",
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            _copy_files(root, rel_files)
+            self.assertTrue(MOD.apply_plugin_survey_resilience(root))
+
+            app_plugins = (root / rel_files[0]).read_text()
+            self.assertIn("hermesNextIsConnectionDrop", app_plugins)
+            self.assertIn("hermesNextReadIncremental", app_plugins)
+            self.assertIn("if Self.hermesNextIsConnectionDrop(error)", app_plugins)
+
+            model = (root / rel_files[1]).read_text()
+            self.assertIn("struct HermesNextCheckProgress", model)
+            self.assertIn("func check(profiles targetProfiles: Set<String>? = nil) async", model)
+            self.assertIn("hermesNextReconnectRetries < 3", model)
+            self.assertIn("await self?.check(profiles: retryTargets)", model)
+
+            view = (root / rel_files[2]).read_text()
+            self.assertIn("if let progress = model.hermesNextCheckProgress", view)
+            self.assertIn("Task { await model.check(profiles: profiles.isEmpty ? nil : profiles) }", view)
+            self.assertIn(".disabled(model.isBusy || !model.isOnline)", view)
+
+        # Anchor mismatch in PluginProfilesView must roll back all 3 files atomically
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            _copy_files(root, rel_files)
+            orig_plugins = (root / rel_files[0]).read_text()
+            orig_model = (root / rel_files[1]).read_text()
+            (root / rel_files[2]).write_text("struct PluginProfilesView {}\n")
+            self.assertFalse(MOD.apply_plugin_survey_resilience(root))
+            self.assertEqual((root / rel_files[0]).read_text(), orig_plugins)
+            self.assertEqual((root / rel_files[1]).read_text(), orig_model)
+
     def test_all_ux_overlays_apply_together(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
@@ -304,9 +342,13 @@ class UXOverlayTests(unittest.TestCase):
                 "Customizations/Components/HermesNextImageOwnership.swift",
                 "Customizations/Components/HermesNextForwardedQueue.swift",
                 "Customizations/Components/HermesNextComposerQueueHelpers.swift",
+                "Packages/HermesKit/Sources/HermesKit/Plugins/AppPlugins.swift",
+                "App/Model/AppPluginsModel.swift",
+                "App/Views/Plugins/PluginProfilesView.swift",
             ])
             result = MOD.apply(root)
-            self.assertEqual(len(result), 11)
+            self.assertEqual(len(result), 12)
+            self.assertTrue(result["plugin_survey_resilience"])
             self.assertTrue(result["session_branch_omit_messages_fix"])
             self.assertTrue(all(result.values()), f"Expected all UX overlays to pass: {result}")
             conv = (root / "App/Model/ConversationModel.swift").read_text()
