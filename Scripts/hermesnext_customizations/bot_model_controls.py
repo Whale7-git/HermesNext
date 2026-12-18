@@ -339,8 +339,8 @@ def apply_bot_model_controls(root):
                     "    @State private var hermesNextShowsBotModelPicker = false\n",
                 ),
                 (
-                    "        .restartWarning($conversation.pendingRestart)\n",
-                    "        .restartWarning($conversation.pendingRestart)\n"
+                    "        .modifier(ChatAlerts(conversation: conversation, roster: roster))\n",
+                    "        .modifier(ChatAlerts(conversation: conversation, roster: roster))\n"
                     "        .sheet(isPresented: $hermesNextShowsBotModelPicker) {\n"
                     "            HermesNextBotModelPickerSheet(\n"
                     "                mode: .session(conversation: conversation),\n"

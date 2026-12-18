@@ -18,6 +18,7 @@ from hermesnext_customizations.ux_misc import (
     apply_relative_time_localization,
     apply_session_branch_omit_messages_fix,
 )
+from hermesnext_customizations.ux_plugin_survey import apply_plugin_survey_resilience
 from hermesnext_customizations.ux_queue_persistence import (
     apply_edit_queued_draft_restore,
     apply_gateway_scoped_queue_key,
@@ -93,6 +94,7 @@ def apply(root):
         "queue_store_safe_write": apply_queue_store_safe_write(root),
         "bot_image_ownership": apply_bot_image_ownership(root),
         "bot_forwarded_queue": apply_bot_forwarded_queue(root),
+        "plugin_survey_resilience": apply_plugin_survey_resilience(root),
     }
     result["waiting_queue_migration"] = (
         result["queue_store_safe_write"] and result["gateway_scoped_queue_key"]
