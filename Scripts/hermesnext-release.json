@@ -1,7 +1,7 @@
 {
-  "version": "1.0.61",
-  "build": 61,
-  "upstream_sha": "a13a06d",
-  "notes": "HermesNext 1.0.61 (Build 61) — 同步上游 vburojevic/hermes 至 a13a06d：引入 Inbox 按行订阅与隔离重绘、输入框打字不触发整屏重绘以及 Inspector 懒加载优化，适配 chat_list_style 与 bot_model_controls 补丁锚点；同时优化原生 Magpie 额度缺 Key 跳转设置后的回跳路径并修正定制清单计数。上游源码保持 0 diff。",
-  "release_notes": "HermesNext 1.0.61 (Build 61) — 同步上游 vburojevic/hermes 至 a13a06d：引入 Inbox 按行订阅与隔离重绘、输入框打字不触发整屏重绘以及 Inspector 懒加载优化，适配 chat_list_style 与 bot_model_controls 补丁锚点；同时优化原生 Magpie 额度缺 Key 跳转设置后的回跳路径并修正定制清单计数。上游源码保持 0 diff。"
+  "version": "1.0.62",
+  "build": 62,
+  "upstream_sha": "2f91a8e",
+  "notes": "HermesNext 1.0.62 (Build 62) — 同步上游 vburojevic/hermes 至 2f91a8e（37 commits）：全面引入冷启动与内存/CPU 性能优化、异步队列磁盘写入、Talk 语音兜底播放、macOS 本地 Bot 重连恢复及无 Key 网关通知/灵动岛路由；适配 10 处上游重构补丁锚点并保持 0 降级；同时加固 Magpie 控制台 WebView 非 HTTP(S) 导航拦截与同源校验，消除聊天工具栏 Keychain 主线程同步查询。上游源码保持 0 diff。",
+  "release_notes": "HermesNext 1.0.62 (Build 62) — 同步上游 vburojevic/hermes 至 2f91a8e（37 commits）：全面引入冷启动与内存/CPU 性能优化、异步队列磁盘写入、Talk 语音兜底播放、macOS 本地 Bot 重连恢复及无 Key 网关通知/灵动岛路由；适配 10 处上游重构补丁锚点并保持 0 降级；同时加固 Magpie 控制台 WebView 非 HTTP(S) 导航拦截与同源校验，消除聊天工具栏 Keychain 主线程同步查询。上游源码保持 0 diff。"
 }

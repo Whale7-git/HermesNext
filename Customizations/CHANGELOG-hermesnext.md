@@ -6,6 +6,12 @@
 - **本地灵动岛与后台通知**：无需 APNs 即可使用本地灵动岛（含步数/计划进度、单行计时器与 3 km 粗略定位按需保活）及独立后台完成/审批本地通知。
 - **聊天增强与多网关体验**：支持上下文用量详情与安全压缩、我的提问大纲跳转、多选消息导出 Markdown/TXT、Magpie 控制台、Bot 模型切换、多网关队列隔离与桌面快捷方式置顶。
 
+### Build 62 (December 18, 2026)
+
+- **Upstream:** 同步上游至 `vburojevic/hermes@2f91a8e`（37 commits）：涵盖冷启动提速与 Keychain 批量读取、聊天与缓存内存上限治理、空闲唤醒与后台轮询降耗、公式/图表/卡片滚动缓存复用、FollowUp 队列异步后台写入、Talk 语音回复兜底播放、macOS 本地环回 Bot 重连恢复以及无 Key 网关的 Bot 推送与灵动岛路由。
+- **Overlays:** 适配 10 处上游重构锚点（`resting_and_local_items_fix`、`chinese_voice_barge_in`、`composer_attachment_send_race`、`queue_store_safe_write`、`bot_forwarded_queue`、`waiting_queue_migration`、`chat_message_export`、`bot_reconnect_refresh`、`local_live_activity`、`badge_quick_actions`）；在保留上游异步队列写入性能的同时，保持等待队列迁移同步落盘校验，全部构建期叠加 0 降级通过。
+- **Security & Perf:** 加固原生 Magpie 控制台 WebView 的导航策略（拦截非 `http`/`https`/`about` 协议跳转并统一同源判定逻辑），并将聊天工具栏 Key 存在态检查切换为缓存读取以消除主线程同步 Keychain IPC。
+
 ### Build 61 (December 15, 2026)
 
 - **Upstream:** 同步上游至 `vburojevic/hermes@a13a06d`（2 commits）：Sparkle 升级至 2.11.0（Mac），并引入 Inbox 列表按行订阅、输入框打字隔离重绘与 Inspector 懒加载性能优化。
