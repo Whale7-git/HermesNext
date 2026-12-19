@@ -67,13 +67,7 @@ jobs:
           git push origin HEAD:refs/heads/sidestore-source
           echo "source_changed=${SOURCE_CHANGED}" >> "$GITHUB_OUTPUT"
           if [ "$SOURCE_CHANGED" = "true" ]; then
-            python3 - <<'PY' >> "$GITHUB_OUTPUT"
-            import json, pathlib
-            data = json.loads(pathlib.Path('source.json').read_text(encoding='utf-8'))
-            latest = data['apps'][0]['versions'][0]
-            print(f"version={latest['version']}")
-            print(f"build={latest['buildVersion']}")
-            PY
+            python3 -c 'import json, pathlib; v = json.loads(pathlib.Path("source.json").read_text(encoding="utf-8"))["apps"][0]["versions"][0]; print("version=" + str(v["version"])); print("build=" + str(v["buildVersion"]))' >> "$GITHUB_OUTPUT"
           fi
       - name: Optional Bark SideStore feed notification
         if: steps.publish.outputs.source_changed == 'true'
