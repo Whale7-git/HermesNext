@@ -1,5 +1,5 @@
 {
-  "tag": "build51",
-  "source_sha256": "f4475a597775618d74a6d770329e6a71ba99119c242807d65090e858be84897f",
-  "zh": "HermesNext 1.0.51 / build51. HermesNext 1.0.51 (建造51):在编辑 Bot 中修复窃听默认模式,立即删除/搜索 iOS 将模型拾取器通过导航链接推入BotSheet的导航链上,而不是直接将.表修改器附加到窗体部分。"
+  "tag": "build68",
+  "source_sha256": "88d9ed36e0fc520465226d5841b1dfa797ec5b819af258fcda4461536cf8b67d",
+  "zh": "HermesNext 1.0.68 / build68. HermesNext 1.0.68 (Build 68) — Push & 多门存储硬化: iOS 设置授权后自动重新登记APN(# 151); 复制同级URL网关并保护主动推力安装映射(# 154); 重新装入 Stale Widget DuiceKey缓存, 将背景报告与10s的预算平行, 以及网关撤销范围通知(# 157); 将部件、清理过程和网关UUID引用内存, 并完全清除网关口(# 167). 基于上游 vburojevic/hermes@8751d5 和 0 上游 Git diff."
 }

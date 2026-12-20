@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.67",
-          "buildVersion": "67",
-          "date": "2026-12-20T09:04:13Z",
-          "localizedDescription": "HermesNext 1.0.67 / build67. HermesNext 1.0.67 (Build 67) — 集中修复 4 项聊天残留状态与跨网关串态问题（#162–#165）：远端新回复自动清理过期可重试错误、Ask Aside/后台等待行休眠清理与手动关闭、/goal 置顶栏按网关 UUID 隔离、HelperStore 会话重置与活跃团队优先。受保护上游源码保持 0 diff。\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build67)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build67/HermesNext-build67-unsigned.ipa",
-          "size": 41944085,
+          "version": "1.0.68",
+          "buildVersion": "68",
+          "date": "2026-12-20T09:55:21Z",
+          "localizedDescription": "HermesNext 1.0.68 / build68. HermesNext 1.0.68 (Build 68) — Push & 多门存储硬化: iOS 设置授权后自动重新登记APN(# 151); 复制同级URL网关并保护主动推力安装映射(# 154); 重新装入 Stale Widget DuiceKey缓存, 将背景报告与10s的预算平行, 以及网关撤销范围通知(# 157); 将部件、清理过程和网关UUID引用内存, 并完全清除网关口(# 167). 基于上游 vburojevic/hermes@8751d5 和 0 上游 Git diff.\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build68)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build68/HermesNext-build68-unsigned.ipa",
+          "size": 41954736,
           "minOSVersion": "26.0",
-          "sha256": "7dabd8655e5843fa6d085c90c0dac302f47c51c29323047d5a89c5154f1e27a5"
+          "sha256": "fdb88bd7915c23e006253fb8d1648b3526d539234a4cb67429b5125057210cee"
         }
       ]
     }
