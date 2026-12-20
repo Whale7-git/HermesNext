@@ -13,12 +13,11 @@ def apply_local_live_activity(root):
     controller_path = root / "Push/App/TurnActivityController.swift"
     widget_path = root / "Push/Widgets/HermesWidgets.swift"
     activity_model_path = root / "Packages/HermesKit/Sources/HermesPush/TurnActivity.swift"
-    push_center_path = root / "Push/App/PushCenter.swift"
     roster_path = root / "App/Model/BotRoster.swift"
     if not source.is_file() or destination.exists():
         warning("local live activity component unavailable; keeping upstream")
         return False
-    if not plist_path.is_file() or not controller_path.is_file() or not widget_path.is_file() or not activity_model_path.is_file() or not push_center_path.is_file() or not roster_path.is_file():
+    if not plist_path.is_file() or not controller_path.is_file() or not widget_path.is_file() or not activity_model_path.is_file() or not roster_path.is_file():
         warning("local live activity: source missing; keeping upstream")
         return False
 
@@ -536,8 +535,6 @@ def apply_local_live_activity(root):
 
     activity_model_expected = "            if let local, let token, let expected, token == expected { return local }"
     activity_model_replacement = "            if let local, (sealed == nil && token == nil) || (token != nil && token == expected) { return local }"
-    # Upstream NoticeGateway.resolve natively resolves raw workspace UUIDs (UUID(uuidString: id)).
-    push_center_expected = "        return NoticeGateway.resolve("
 
     roster_patches = [
         (
@@ -627,14 +624,12 @@ def apply_local_live_activity(root):
     c_text = controller_path.read_text()
     w_text = widget_path.read_text()
     m_text = activity_model_path.read_text()
-    p_text = push_center_path.read_text()
     r_text = roster_path.read_text()
     if (
         any(c_text.count(e) != 1 for e, _ in controller_patches)
         or any(w_text.count(e) != 1 for e, _ in widget_patches)
         or any(r_text.count(e) != 1 for e, _ in roster_patches)
         or m_text.count(activity_model_expected) != 1
-        or p_text.count(push_center_expected) != 1
     ):
         warning("local live activity: anchor changed; keeping upstream")
         return False
