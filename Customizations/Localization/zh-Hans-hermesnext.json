@@ -101,7 +101,7 @@
   "Dedicated hermesnext:// Scheme": "hermesnext:// 专属深链",
   "Default Model": "默认模型",
   "Default View": "默认打开视图",
-  "Default model is saved to this Bot's profile configuration. Reasoning effort applies automatically in this Bot's chat.": "默认模型会持久保存到该 Bot 配置；思考深度将在进入该 Bot 对话时自动生效。",
+  "Default model is saved to this Bot's profile. Reasoning effort applies automatically in this Bot's chat.": "默认模型会持久保存到该 Bot 配置；思考深度将在进入该 Bot 对话时自动生效。",
   "Degraded": "已降级",
   "Denied (enable in iOS Settings)": "已拒绝（请前往系统设置开启）",
   "Disabled": "未开启",
@@ -310,5 +310,9 @@
   "iPhone Compact Card Chat List": "iPhone 紧凑卡片列表",
   "just now": "刚刚",
   "today %@": "今日 %@",
-  "tomorrow %@": "明日 %@"
+  "tomorrow %@": "明日 %@",
+  "Re-Register APNs After Settings Authorization": "系统设置开启通知后自动重注册 APNs",
+  "Duplicate Gateway & Push Mapping Isolation": "重复网关去重与推送映射保护",
+  "Widget Key Reload, Concurrent Away & Scoped Withdraw": "小组件密钥刷新、并发离场同步与按网关撤回通知",
+  "Gateway-Scoped Parts, Processes & Quotes Storage": "消息部件、进程清理与引用记忆按网关隔离存储"
 }

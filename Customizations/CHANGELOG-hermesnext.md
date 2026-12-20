@@ -6,6 +6,13 @@
 - **本地灵动岛与后台通知**：无需 APNs 即可使用本地灵动岛（含步数/计划进度、单行计时器与 3 km 粗略定位按需保活）及独立后台完成/审批本地通知。
 - **聊天增强与多网关体验**：支持上下文用量详情与安全压缩、我的提问大纲跳转、多选消息导出 Markdown/TXT、Magpie 控制台、Bot 模型切换、多网关队列隔离与桌面快捷方式置顶。
 
+### Build 68 (December 20, 2026)
+
+- **Push APNs Re-Registration (#151)**: Re-register for remote notifications in `PushCenter.refreshAuthorization()` whenever notification permission is enabled in iOS Settings and `deviceToken` is still `nil`, avoiding a cold restart.
+- **Duplicate Gateway & Push Mapping Guard (#154)**: Deduplicate same-`baseURL` gateways in `AppModel.addBot` and prevent `PushShared.remember` from overwriting an active gateway's `installationID → appID` mapping.
+- **Widget Key Reload, Concurrent Away Sync & Scoped Withdraw (#157)**: Reload stale Widget `DeviceKey` cache on decrypt failure, execute `PushCenter.reportAway` concurrently within a 10 s budget, and scope `removeDelivered(requests:)` by gateway installation ID.
+- **Gateway-Scoped Chat Storage & Cleanup (#167)**: Scope `parts`, `processes.cleared`, and `QuoteMemory` keys by gateway UUID to prevent cross-gateway collisions on shared Bot names, and clean up `goal.` / `parts.` / `processes.cleared.` / `quotes.` prefixes on gateway deletion.
+
 ### Build 67 (December 20, 2026)
 
 - **Chat Lifecycle (#162–#165):** 集中修复 4 项聊天残留状态与跨网关串态问题：

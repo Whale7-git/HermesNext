@@ -28,6 +28,12 @@ from hermesnext_customizations.stability_helper_team import (
 from hermesnext_customizations.stability_helper_unanchored import (
     apply_helper_team_unanchored_live_fix,
 )
+from hermesnext_customizations.stability_push_and_storage import (
+    apply_chat_storage_gateway_scope_fix,
+    apply_push_apns_reregister_fix,
+    apply_push_duplicate_gateway_guard,
+    apply_push_widget_and_away_hardening,
+)
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -48,6 +54,10 @@ def main():
         "aside_and_background_stale_fix": apply_aside_and_background_stale_fix(args.root),
         "goal_gateway_scope_fix": apply_goal_gateway_scope_fix(args.root),
         "helper_store_session_reset_fix": apply_helper_store_session_reset_fix(args.root),
+        "push_apns_reregister_fix": apply_push_apns_reregister_fix(args.root),
+        "push_duplicate_gateway_guard": apply_push_duplicate_gateway_guard(args.root),
+        "push_widget_and_away_hardening": apply_push_widget_and_away_hardening(args.root),
+        "chat_storage_gateway_scope_fix": apply_chat_storage_gateway_scope_fix(args.root),
         "model_settings_fix": apply_model_settings_fix(args.root),
     }
     if args.report:
