@@ -78,13 +78,9 @@ def apply_gateway_scoped_queue_key(root):
             "    }",
         ),
         (
-            "        if let key = session?.stableID {\n"
-            '            goal = UserDefaults.standard.string(forKey: "goal.\\(key)")\n'
             "            queue = FollowUpQueueStore.load(key: key)\n"
             "            keptFromBefore = FollowUpQueueStore.loadOutbox(key: key)\n"
             "        }",
-            "        if let key = session?.stableID {\n"
-            '            goal = UserDefaults.standard.string(forKey: "goal.\\(key)")\n'
             "            let loaded = HermesNextQueueStorage.loadAndMigrate(gatewayID: workspace.id, stableKey: key)\n"
             "            queue = loaded.queue\n"
             "            keptFromBefore = loaded.outbox\n"
