@@ -6,6 +6,13 @@
 - **本地灵动岛与后台通知**：无需 APNs 即可使用本地灵动岛（含步数/计划进度、单行计时器与 3 km 粗略定位按需保活）及独立后台完成/审批本地通知。
 - **聊天增强与多网关体验**：支持上下文用量详情与安全压缩、我的提问大纲跳转、多选消息导出 Markdown/TXT、Magpie 控制台、Bot 模型切换、多网关队列隔离与桌面快捷方式置顶。
 
+### Build 71 (December 20, 2026)
+
+- Prevented settled-question receipts with missing non-nil anchors from attaching to the newest Assistant reply; receipts wait while earlier pages remain unloaded and are pruned once history is fully loaded (#179).
+- Persisted the selected Chats origin filter (`InboxShow`) across app launches in Release, falling back safely to This App when unset or invalid (#183).
+- Added a per-block Wrap / Unwrap toggle to `CodeBlockView` while keeping >400-char safety wrapping and full-code Copy intact (#182).
+- Refreshed `docs/HANDOFF.md` to match the current release and dual-channel CI workflow (#187).
+
 ### Build 70 (December 20, 2026)
 
 - **Upstream Sync (#175)**: Sync upstream `vburojevic/hermes@33dce88` (2 commits: `CHANGELOG.md` and relay cleartext test ciphertext filtering).

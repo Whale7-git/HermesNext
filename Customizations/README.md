@@ -3,9 +3,9 @@
 HermesNext 坚持**上游源码零差异**原则：Git 仓库中所有上游受保护路径（`App/`、`Packages/`、`Push/`、`UITests/`、`Share/`、`project.yml`、`Hermes.xcodeproj`、`CHANGELOG.md`）均与上游 [`vburojevic/hermes`](https://github.com/vburojevic/hermes) 保持完全一致。所有定制修改仅在构建阶段由 `Scripts/prepare-hermesnext.py`、`Scripts/apply-hermesnext-stability-overlays.py`、`Scripts/apply-hermesnext-voice-overlays.py`、`Scripts/apply-hermesnext-ux-overlays.py` 与 `Scripts/apply-hermesnext-customizations.py` 注入到临时工作区。
 
 - **当前已验证上游基线**：`vburojevic/hermes@33dce88`
-- **当前对应发布版本**：`1.0.70 (Build 70)`
+- **当前对应发布版本**：`1.0.71 (Build 71)`
 
-## 定制功能总表（52 项，与 `HermesNextBuildManifest` 一一对应）
+## 定制功能总表（59 项，与 `HermesNextBuildManifest` 一一对应）
 
 | 功能 ID | 注入脚本 / 函数 | 功能说明 | 接入位置（上游文件） | 外部依赖 | 兼容状态 | 失效 / 降级行为 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -65,6 +65,9 @@ HermesNext 坚持**上游源码零差异**原则：Git 仓库中所有上游受�
 | `bot_forwarded_queue` | `apply-hermesnext-ux-overlays.py` (`apply_bot_forwarded_queue`) | 修复 Bot 网关转发消息重连误判丢失（#101）：独立组件 `HermesNextForwardedQueue` 按 `admission_id` 追踪 `SubmitAnswer.queuedOnGateway` 转发消息，与单槽 `GatewayHeldQueue` 解耦；重连（`session.resume`）仅标记待确认而不触发 `giveBackDropped` / `.droppedByGateway`；`session.info` `pending_submissions` 仅按明确 `admission_id` 状态（`cancelled`/`dropped`/`failed`/`started`）更新或移除，绝不误删单条 relay 未列出的其他转发项；`rebuild(from:)` 按已落库用户行 FIFO 对账 | `App/Model/ConversationModel.swift` | `Customizations/Components/HermesNextForwardedQueue.swift` | ✅ `2f91a8e` 已验证 | 单锚点失配即整项回退：`forwarded_queue.transform` 先在内存校验全部 9 处锚点，任一改动时不落盘且不复制组件，并打 `::warning::`，保留上游行为 |
 | `plugin_survey_resilience` | `apply-hermesnext-ux-overlays.py` (`apply_plugin_survey_resilience`) | 修复多 Profile 插件巡检体验与边界缺陷（#139/#143）：保留串行轮询避免后端 Python GIL 竞争，逐 Profile 增量合并与进度提示；半途取消后重进页面自动续扫缺口；`connected()` 在途任务结束自动消费待补检标记；仅重试 `.unread` 与未扫 Profile（不重扫 `.refused`）；红卡按目标 Profile 精准转圈并优化空态与分组头 | `AppPlugins.swift`<br>`AppPluginsModel.swift`<br>`PluginProfilesView.swift` | 无 | ✅ `2f91a8e` 已验证 | 三文件多锚点原子校验，任一锚点失配即全部回滚并打 `::warning::`，保留上游整轮巡检行为 |
 | `bot_chat_title_uitest_fix` | `apply-hermesnext-ux-overlays.py` (`apply_bot_chat_title_uitest_fix`) | 适配上游 `BotChatTitle` 重构为下拉 `Menu` 后过时的 `ToolbarButtonsUITests.testTheBotsTitleOpensItsSettings`（#142），点击标题菜单后再点 `Edit Bot…` | `UITests/ToolbarButtonsUITests.swift` | 无 | ✅ `2f91a8e` 已验证 | 上游已修复或锚点变更时自动优雅跳过，不阻塞构建 |
+| `settled_question_missing_anchor_fix` | `apply-hermesnext-stability-overlays.py` (`apply_settled_question_missing_anchor_fix`) | 修复已解决提问回执在非空历史锚点缺失时误挂到最新回复的问题（#179）：分页未加载完时保持隐藏待补齐，全部历史已加载仍缺失则清理过期回执，保留真实 `nil` 锚点行为 | `Packages/HermesKit/Sources/HermesKit/Transcript/SettledQuestion.swift`<br>`App/Model/ConversationModel.swift` | 无 | ✅ 待 Build 71 验证 | **跨双文件原子回退**：任一锚点失配时不修改文件并打 `::warning::` |
+| `persist_inbox_show` | `apply-hermesnext-ux-overlays.py` (`apply_persist_inbox_show`) | 在 Release 下持久化并恢复用户上次选中的会话列表来源筛选器 `InboxShow`（#183），首次启动或无效值安全回退 `.thisApp` | `App/Model/InboxList.swift`<br>`App/Model/BotWorkspace.swift` | 无 | ✅ 待 Build 71 验证 | **跨双文件原子回退**：任一锚点失配时不修改文件并打 `::warning::` |
+| `code_block_wrap_toggle` | `apply-hermesnext-ux-overlays.py` (`apply_code_block_wrap_toggle`) | 为代码块标题栏增加 `换行 / 取消换行` 独立开关（#182），保留超长行（>400 字符）防空白安全换行与完整代码复制 | `App/Views/Markdown/CodeBlockView.swift` | 无 | ✅ 待 Build 71 验证 | 单文件多锚点原子回退：任一锚点失配时不修改文件并打 `::warning::` |
 
 ## 维护与上游同步核对约定
 

@@ -314,5 +314,12 @@
   "Re-Register APNs After Settings Authorization": "系统设置开启通知后自动重注册 APNs",
   "Duplicate Gateway & Push Mapping Isolation": "重复网关去重与推送映射保护",
   "Widget Key Reload, Concurrent Away & Scoped Withdraw": "小组件密钥刷新、并发离场同步与按网关撤回通知",
-  "Gateway-Scoped Parts, Processes & Quotes Storage": "消息部件、进程清理与引用记忆按网关隔离存储"
+  "Gateway-Scoped Parts, Processes & Quotes Storage": "消息部件、进程清理与引用记忆按网关隔离存储",
+  "Settled Question Missing Anchor Guard": "已解决提问回执缺失锚点防护",
+  "Persist Selected Chats Filter Across Launches": "重启后记住会话列表筛选器",
+  "Code Block Wrap Lines Toggle": "代码块自动换行开关",
+  "Wrap": "换行",
+  "Unwrap": "取消换行",
+  "Wrap lines": "自动换行",
+  "Scroll sideways": "横向滚动"
 }
