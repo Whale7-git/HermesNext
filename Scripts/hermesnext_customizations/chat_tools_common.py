@@ -1,7 +1,9 @@
-"""Shared helpers and component lists for HermesNext chat tools overlays."""
+"""Shared helpers and component lists for HermesNext chat tools overlays (#172)."""
 from __future__ import annotations
 
 import sys
+
+from .common import replace_once as _replace_once
 
 COMPONENT_FILES = [
     "HermesNextChatTools.swift",
@@ -21,9 +23,4 @@ def _warn(feature: str, detail: str) -> None:
     print(f"::warning title=HermesNext {feature} skipped::{detail}", file=sys.stderr)
 
 
-def _replace_once(text: str, old: str, new: str) -> tuple[str, bool]:
-    if old not in text:
-        return text, False
-    if text.count(old) != 1:
-        return text, False
-    return text.replace(old, new, 1), True
+__all__ = ["COMPONENT_FILES", "SHARED_COMPONENT_FILES", "_warn", "_replace_once"]
