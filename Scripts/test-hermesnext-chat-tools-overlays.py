@@ -29,6 +29,7 @@ FILES_TO_COPY = [
     "Customizations/Components/HermesNextQuestionsOutline.swift",
     "Customizations/Components/HermesNextMessageExport.swift",
     "Customizations/Components/HermesNextMagpieConsole.swift",
+    "Customizations/Components/HermesNextMagpieQuota.swift",
     "Customizations/Components/HermesNextBotCompaction.swift",
     "Customizations/Components/HermesNextPureLogic.swift",
 ]
@@ -62,7 +63,7 @@ def test_full_apply_and_idempotency() -> None:
         # Verify injected symbols
         cm = (tmp / "App/Model/ConversationModel.swift").read_text(encoding="utf-8")
         assert "func hermesNextCompactSafely()" in cm
-        assert "func hermesNextEnsureRuntime() async throws -> String" in cm
+        assert "func hermesNextEnsureRuntime(forceRefresh: Bool = false) async throws -> String" in cm
         assert "HermesNextContextUsageStore.shared.isCompacting(self)" in cm
         assert (tmp / "App/HermesNext/HermesNextPureLogic.swift").is_file()
         assert "var hermesNextJumpTarget:" in cm

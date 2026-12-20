@@ -48,8 +48,11 @@ def apply_chat_context_usage(root: pathlib.Path) -> tuple[bool, dict[pathlib.Pat
 
     injection = r"""    private(set) var hermesNextIsCompacting = false
 
-    func hermesNextEnsureRuntime() async throws -> String {
-        try await ensureRuntime()
+    func hermesNextEnsureRuntime(forceRefresh: Bool = false) async throws -> String {
+        if forceRefresh {
+            runtimeSessionID = nil
+        }
+        return try await ensureRuntime()
     }
 
     var hermesNextCanCompactSafely: Bool {

@@ -754,7 +754,7 @@ struct HermesNextContextUsageSheet: View {
             do {
                 result = try await Self.requestWithBoundedTimeout(roster: roster, params: makeParams(runtimeID: runtimeID), seconds: 10)
             } catch let rpcError as GatewayRPCError where rpcError.code == 4001 {
-                let refreshed = try await conversation.hermesNextEnsureRuntime()
+                let refreshed = try await conversation.hermesNextEnsureRuntime(forceRefresh: true)
                 guard !Task.isCancelled, isCurrentToken(token) else { return }
                 result = try await Self.requestWithBoundedTimeout(roster: roster, params: makeParams(runtimeID: refreshed), seconds: 10)
             }
