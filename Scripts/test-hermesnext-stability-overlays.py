@@ -162,6 +162,43 @@ class StabilityOverlayTests(unittest.TestCase):
             self.assertEqual(tracker_target.read_text(), original_tracker)
             self.assertEqual(store_target.read_text(), mutated_store)
 
+
+    def test_model_settings_fix_overlay(self):
+        rels = [
+            "App/Model/ConversationModel.swift",
+            "App/Views/Composer/ComposerView.swift",
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            self._copy_sources(root, rels)
+            self.assertTrue(overlay.apply_model_settings_fix(root))
+            conv = (root / rels[0]).read_text()
+            composer = (root / rels[1]).read_text()
+            self.assertIn("reasoningEffort: effectiveEffort?.rawValue", conv)
+            self.assertIn("let desiredEffort = effectiveEffort", conv)
+            self.assertIn("let wanted = RunSettings(model: model, effort: desiredEffort)", conv)
+            self.assertIn("let wireModel: ModelSelection? = model ?? (previous?.model != nil ? defaultSelection : nil)", conv)
+            self.assertIn("workspace.rememberModelChoice(conversation.model, effort: $0)", composer)
+
+    def test_model_settings_fix_atomic_fallback(self):
+        rels = [
+            "App/Model/ConversationModel.swift",
+            "App/Views/Composer/ComposerView.swift",
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            self._copy_sources(root, rels)
+            conv_target = root / rels[0]
+            composer_target = root / rels[1]
+            original_conv = conv_target.read_text()
+            mutated_composer = composer_target.read_text().replace("set: { conversation.reasoningEffort = $0 }", "set: { _ = $0 }")
+            composer_target.write_text(mutated_composer)
+            self.assertFalse(overlay.apply_model_settings_fix(root))
+            self.assertEqual(conv_target.read_text(), original_conv)
+            self.assertEqual(composer_target.read_text(), mutated_composer)
+
+
+
     def test_helper_team_unanchored_live_fix_overlay(self):
         rels = [
             "App/Model/HelperStore.swift",
@@ -200,40 +237,133 @@ class StabilityOverlayTests(unittest.TestCase):
             self.assertEqual(store_target.read_text(), original_store)
             self.assertEqual(tracker_target.read_text(), mutated_tracker)
 
-    def test_model_settings_fix_overlay(self):
+    def test_retryable_turn_error_cleanup_overlay(self):
+        rel = "App/Model/ConversationModel.swift"
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            self._copy_sources(root, [rel])
+            self.assertTrue(overlay.apply_retryable_turn_error_cleanup(root))
+            conv = (root / rel).read_text(encoding="utf-8")
+            self.assertIn("private var hermesNextTurnErrorAt: Date?", conv)
+            self.assertIn('latest.role == "assistant"', conv)
+            self.assertIn("latestAt > errorAt", conv)
+            self.assertNotIn("if turnError?.canRetry == false { turnError = nil }", conv)
+
+    def test_retryable_turn_error_cleanup_atomic_fallback(self):
+        rel = "App/Model/ConversationModel.swift"
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            self._copy_sources(root, [rel])
+            target = root / rel
+            mutated = target.read_text(encoding="utf-8").replace(
+                "if turnError?.canRetry == false, heldOver?.endUnheard != true { turnError = nil }",
+                "if false {}",
+            )
+            target.write_text(mutated, encoding="utf-8")
+            self.assertFalse(overlay.apply_retryable_turn_error_cleanup(root))
+            self.assertEqual(target.read_text(encoding="utf-8"), mutated)
+
+    def test_aside_and_background_stale_fix_overlay(self):
         rels = [
             "App/Model/ConversationModel.swift",
-            "App/Views/Composer/ComposerView.swift",
+            "App/Views/Chat/FollowUpTranscript.swift",
         ]
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             self._copy_sources(root, rels)
-            self.assertTrue(overlay.apply_model_settings_fix(root))
-            conv = (root / rels[0]).read_text()
-            composer = (root / rels[1]).read_text()
-            self.assertIn("reasoningEffort: effectiveEffort?.rawValue", conv)
-            self.assertIn("let desiredEffort = effectiveEffort", conv)
-            self.assertIn("let wanted = RunSettings(model: model, effort: desiredEffort)", conv)
-            self.assertIn("let wireModel: ModelSelection? = model ?? (previous?.model != nil ? defaultSelection : nil)", conv)
-            self.assertIn("workspace.rememberModelChoice(conversation.model, effort: $0)", composer)
+            self.assertTrue(overlay.apply_aside_and_background_stale_fix(root))
+            conv = (root / rels[0]).read_text(encoding="utf-8")
+            view = (root / rels[1]).read_text(encoding="utf-8")
+            self.assertIn("func dismissBackground(_ record: FollowUpRecord)", conv)
+            self.assertIn("private func hermesNextClearPendingSideRuns()", conv)
+            self.assertEqual(conv.count("hermesNextClearPendingSideRuns()"), 3)
+            self.assertIn("var onDismiss: (() -> Void)? = nil", view)
+            self.assertIn("conversation.dismissBackground(record)", view)
 
-    def test_model_settings_fix_atomic_fallback(self):
+    def test_aside_and_background_stale_fix_atomic_fallback(self):
         rels = [
             "App/Model/ConversationModel.swift",
-            "App/Views/Composer/ComposerView.swift",
+            "App/Views/Chat/FollowUpTranscript.swift",
         ]
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             self._copy_sources(root, rels)
             conv_target = root / rels[0]
-            composer_target = root / rels[1]
-            original_conv = conv_target.read_text()
-            mutated_composer = composer_target.read_text().replace("set: { conversation.reasoningEffort = $0 }", "set: { _ = $0 }")
-            composer_target.write_text(mutated_composer)
-            self.assertFalse(overlay.apply_model_settings_fix(root))
-            self.assertEqual(conv_target.read_text(), original_conv)
-            self.assertEqual(composer_target.read_text(), mutated_composer)
+            view_target = root / rels[1]
+            original_conv = conv_target.read_text(encoding="utf-8")
+            mutated_view = view_target.read_text(encoding="utf-8").replace(
+                "BackgroundStartedLine(prompt: record.text)",
+                "EmptyView()",
+            )
+            view_target.write_text(mutated_view, encoding="utf-8")
+            self.assertFalse(overlay.apply_aside_and_background_stale_fix(root))
+            self.assertEqual(conv_target.read_text(encoding="utf-8"), original_conv)
+            self.assertEqual(view_target.read_text(encoding="utf-8"), mutated_view)
 
+    def test_goal_gateway_scope_fix_overlay(self):
+        rel = "App/Model/ConversationModel.swift"
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            self._copy_sources(root, [rel])
+            self.assertTrue(overlay.apply_goal_gateway_scope_fix(root))
+            conv = (root / rel).read_text(encoding="utf-8")
+            self.assertIn("private var hermesNextGoalStorageKey: String?", conv)
+            self.assertIn("hermesNextLoadGoal(gatewayID: workspace.id, stableKey: key, allowLegacyFallback: true)", conv)
+            self.assertIn('hermesNextLoadGoal(gatewayID: roster.botID, stableKey: "bot:\\(botName)", allowLegacyFallback: false)', conv)
+            self.assertIn("hermesNextLoadGoal(gatewayID: roster.botID, stableKey: key, allowLegacyFallback: false)", conv)
+
+    def test_goal_gateway_scope_fix_atomic_fallback(self):
+        rel = "App/Model/ConversationModel.swift"
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            self._copy_sources(root, [rel])
+            target = root / rel
+            mutated = target.read_text(encoding="utf-8").replace(
+                'self.goal = UserDefaults.standard.string(forKey: "goal.bot:\\(botName)")',
+                'self.goal = nil',
+            )
+            target.write_text(mutated, encoding="utf-8")
+            self.assertFalse(overlay.apply_goal_gateway_scope_fix(root))
+            self.assertEqual(target.read_text(encoding="utf-8"), mutated)
+
+    def test_helper_store_session_reset_fix_overlay(self):
+        rels = [
+            "Packages/HermesKit/Sources/HermesKit/Helpers/HelperTracker.swift",
+            "App/Model/HelperStore.swift",
+            "App/Model/ConversationModel.swift",
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            self._copy_sources(root, rels)
+            self.assertTrue(overlay.apply_helper_team_dedup(root))
+            self.assertTrue(overlay.apply_helper_team_completeness_fix(root))
+            self.assertTrue(overlay.apply_helper_team_unanchored_live_fix(root))
+            self.assertTrue(overlay.apply_helper_store_session_reset_fix(root))
+            store = (root / rels[1]).read_text(encoding="utf-8")
+            conv = (root / rels[2]).read_text(encoding="utf-8")
+            self.assertIn("teamKeys.last(where: { tracker.team(id: $0.id)?.isLive == true })?.id", store)
+            self.assertIn("func resetForSessionChange()", store)
+            self.assertEqual(conv.count("helperStore?.resetForSessionChange()"), 2)
+
+    def test_helper_store_session_reset_fix_atomic_fallback(self):
+        rels = [
+            "App/Model/HelperStore.swift",
+            "App/Model/ConversationModel.swift",
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            self._copy_sources(root, rels)
+            store_target = root / rels[0]
+            conv_target = root / rels[1]
+            original_store = store_target.read_text(encoding="utf-8")
+            mutated_conv = conv_target.read_text(encoding="utf-8").replace(
+                "if let cacheKey { await TranscriptCache.removeNow(cacheKey) }",
+                "if false {}",
+            )
+            conv_target.write_text(mutated_conv, encoding="utf-8")
+            self.assertFalse(overlay.apply_helper_store_session_reset_fix(root))
+            self.assertEqual(store_target.read_text(encoding="utf-8"), original_store)
+            self.assertEqual(conv_target.read_text(encoding="utf-8"), mutated_conv)
 
 if __name__ == "__main__":
     unittest.main()
