@@ -309,7 +309,7 @@ class StabilityOverlayTests(unittest.TestCase):
             conv = (root / rel).read_text(encoding="utf-8")
             self.assertIn("private var hermesNextGoalStorageKey: String?", conv)
             self.assertIn("hermesNextLoadGoal(gatewayID: workspace.id, stableKey: key, allowLegacyFallback: true)", conv)
-            self.assertIn('hermesNextLoadGoal(gatewayID: roster.botID, stableKey: "bot:\\(botName)", allowLegacyFallback: false)', conv)
+            self.assertIn('hermesNextLoadGoal(gatewayID: roster.botID, stableKey: "bot:\(botName)", allowLegacyFallback: false)', conv)
             self.assertIn("hermesNextLoadGoal(gatewayID: roster.botID, stableKey: key, allowLegacyFallback: false)", conv)
 
     def test_goal_gateway_scope_fix_atomic_fallback(self):
@@ -319,7 +319,7 @@ class StabilityOverlayTests(unittest.TestCase):
             self._copy_sources(root, [rel])
             target = root / rel
             mutated = target.read_text(encoding="utf-8").replace(
-                'self.goal = UserDefaults.standard.string(forKey: "goal.bot:\\(botName)")',
+                'self.goal = UserDefaults.standard.string(forKey: "goal.bot:\(botName)")',
                 'self.goal = nil',
             )
             target.write_text(mutated, encoding="utf-8")
@@ -364,6 +364,111 @@ class StabilityOverlayTests(unittest.TestCase):
             self.assertFalse(overlay.apply_helper_store_session_reset_fix(root))
             self.assertEqual(store_target.read_text(encoding="utf-8"), original_store)
             self.assertEqual(conv_target.read_text(encoding="utf-8"), mutated_conv)
+
+
+    def test_push_apns_reregister_fix_and_rollback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            dst = root / "Push/App/PushCenter.swift"
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / "Push/App/PushCenter.swift", dst)
+            self.assertTrue(overlay.apply_push_apns_reregister_fix(root))
+            text = dst.read_text(encoding="utf-8")
+            self.assertIn("if canNotify, deviceToken == nil", text)
+            self.assertIn("UIApplication.shared.registerForRemoteNotifications()", text)
+            dst.write_text("// drifted\n", encoding="utf-8")
+            self.assertFalse(overlay.apply_push_apns_reregister_fix(root))
+            self.assertEqual(dst.read_text(encoding="utf-8"), "// drifted\n")
+
+    def test_push_duplicate_gateway_guard_and_rollback(self):
+        rels = [
+            "App/Model/AppModel.swift",
+            "Packages/HermesKit/Sources/HermesPush/PushShared.swift",
+            "Push/App/PushCenter.swift",
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            for rel in rels:
+                dst = root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / rel, dst)
+            self.assertTrue(overlay.apply_push_duplicate_gateway_guard(root))
+            self.assertIn("hermesNextNormalizedGatewayURL", (root / "App/Model/AppModel.swift").read_text(encoding="utf-8"))
+            self.assertIn("activeAppIDs: Set<UUID>? = nil", (root / "Packages/HermesKit/Sources/HermesPush/PushShared.swift").read_text(encoding="utf-8"))
+            self.assertIn("activeAppIDs: model.map", (root / "Push/App/PushCenter.swift").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            for rel in rels:
+                dst = root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / rel, dst)
+            orig_app = (root / "App/Model/AppModel.swift").read_text(encoding="utf-8")
+            (root / "Push/App/PushCenter.swift").write_text("// drifted\n", encoding="utf-8")
+            self.assertFalse(overlay.apply_push_duplicate_gateway_guard(root))
+            self.assertEqual((root / "App/Model/AppModel.swift").read_text(encoding="utf-8"), orig_app)
+
+    def test_push_widget_and_away_hardening_and_rollback(self):
+        rels = [
+            "Push/Widgets/HermesWidgets.swift",
+            "Push/App/PushCenter.swift",
+            "Push/App/PushCenter+Conversations.swift",
+            "Push/App/PushResponder.swift",
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            for rel in rels:
+                dst = root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / rel, dst)
+            self.assertTrue(overlay.apply_push_widget_and_away_hardening(root))
+            self.assertIn("let fresh = PushShared.current.keys(for: gateway)", (root / "Push/Widgets/HermesWidgets.swift").read_text(encoding="utf-8"))
+            pc = (root / "Push/App/PushCenter.swift").read_text(encoding="utf-8")
+            self.assertIn("withTaskGroup(of: (UUID, AppPushClient.PresenceAnswer)?.self)", pc)
+            self.assertIn("func removeDelivered(requests ids: Set<String>, gateway: String? = nil) async", pc)
+            self.assertIn("gateway: notice.gateway?.id", pc)
+            self.assertIn("gateway: gw", (root / "Push/App/PushCenter+Conversations.swift").read_text(encoding="utf-8"))
+            self.assertIn("gateway: installation", (root / "Push/App/PushResponder.swift").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            for rel in rels:
+                dst = root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / rel, dst)
+            orig_widget = (root / "Push/Widgets/HermesWidgets.swift").read_text(encoding="utf-8")
+            (root / "Push/App/PushResponder.swift").write_text("// drifted\n", encoding="utf-8")
+            self.assertFalse(overlay.apply_push_widget_and_away_hardening(root))
+            self.assertEqual((root / "Push/Widgets/HermesWidgets.swift").read_text(encoding="utf-8"), orig_widget)
+
+    def test_chat_storage_gateway_scope_fix_and_rollback(self):
+        rels = [
+            "App/Model/ConversationModel.swift",
+            "App/Views/Chat/TranscriptView.swift",
+            "App/Model/AppModel.swift",
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            for rel in rels:
+                dst = root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / rel, dst)
+            self.assertTrue(overlay.apply_chat_storage_gateway_scope_fix(root))
+            cm = (root / "App/Model/ConversationModel.swift").read_text(encoding="utf-8")
+            self.assertIn("hermesNextPartsStorageKey", cm)
+            self.assertIn("var hermesNextQuoteChatKey: String?", cm)
+            self.assertIn("hermesNextForgetScopedStorage()", cm)
+            self.assertIn("processes.cleared.\(gatewayID.uuidString).\(base)", cm)
+            self.assertIn("chat: conversation.hermesNextQuoteChatKey", (root / "App/Views/Chat/TranscriptView.swift").read_text(encoding="utf-8"))
+            self.assertIn("hermesNextGatewayPrefixes", (root / "App/Model/AppModel.swift").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            for rel in rels:
+                dst = root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / rel, dst)
+            orig_cm = (root / "App/Model/ConversationModel.swift").read_text(encoding="utf-8")
+            (root / "App/Model/AppModel.swift").write_text("// drifted\n", encoding="utf-8")
+            self.assertFalse(overlay.apply_chat_storage_gateway_scope_fix(root))
+            self.assertEqual((root / "App/Model/ConversationModel.swift").read_text(encoding="utf-8"), orig_cm)
 
 if __name__ == "__main__":
     unittest.main()
