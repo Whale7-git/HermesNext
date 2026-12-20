@@ -354,7 +354,7 @@ class CustomizationsTests(unittest.TestCase):
         import re
         patch_ids = re.findall(r'\("([a-z0-9_]+)",\s*"', manifest_body)
         readme_ids = re.findall(r"^\|\s*`([a-z0-9_]+)`\s*\|", readme, re.MULTILINE)
-        self.assertEqual(len(patch_ids), 48)
+        self.assertEqual(len(patch_ids), 52)
         self.assertEqual(set(patch_ids), set(readme_ids), "Build manifest and Customizations/README.md must match bidirectionally")
         patch_titles = re.findall(r'\("[a-z0-9_]+",\s*"([^"]+)"', manifest_body)
         zh_next = json.loads((repo_root / "Customizations/Localization/zh-Hans-hermesnext.json").read_text(encoding="utf-8"))
