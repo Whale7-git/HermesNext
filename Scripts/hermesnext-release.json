@@ -1,7 +1,7 @@
 {
-  "version": "1.0.69",
-  "build": 69,
-  "upstream_sha": "8e751d5",
-  "notes": "HermesNext 1.0.69 (Build 69) — Bot reasoning picker clamping, complete queue/storage cleanup on gateway & chat deletion (#171), and overlay helper / localization consolidation (#172). Based on upstream vburojevic/hermes@8e751d5 with 0 upstream Git diff.",
-  "release_notes": "HermesNext 1.0.69 (Build 69) — Bot reasoning picker clamping, complete queue/storage cleanup on gateway & chat deletion (#171), and overlay helper / localization consolidation (#172). Based on upstream vburojevic/hermes@8e751d5 with 0 upstream Git diff."
+  "version": "1.0.70",
+  "build": 70,
+  "upstream_sha": "33dce88",
+  "notes": "HermesNext 1.0.70 (Build 70) — Sync upstream vburojevic/hermes@33dce88 (#175), real overlay validation in upstream-sync.yml, remove unused PushCenter dead anchor in live_activity.py, and parallel-safe self-hosted CI release publishing.",
+  "release_notes": "HermesNext 1.0.70 (Build 70) — Sync upstream vburojevic/hermes@33dce88 (#175), real overlay validation in upstream-sync.yml, remove unused PushCenter dead anchor in live_activity.py, and parallel-safe self-hosted CI release publishing."
 }
