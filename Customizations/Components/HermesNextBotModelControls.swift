@@ -528,7 +528,7 @@ struct HermesNextBotEditModelSection: View {
             get: {
                 let declared = workspace.modelOptions?.declaredEfforts(for: currentModel)
                 return settings.reasoningEffort(gatewayID: roster.botID, botName: botName)?
-                    .clamped(to: declared)?.rawValue ?? "auto"
+                    .clamped(to: declared).rawValue ?? "auto"
             },
             set: { raw in
                 let effort = raw == "auto" ? nil : ReasoningEffort(rawValue: raw)
