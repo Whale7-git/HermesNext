@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.69",
-          "buildVersion": "69",
-          "date": "2026-12-20T11:49:36Z",
-          "localizedDescription": "HermesNext 1.0.69/build69. HermesNext 1.0.69 (Build 69)——在网关和聊天删除(#171)上进行瓶式推理夹击,完成队列/存储清理,并覆盖帮助器/本地化合并(#172). 基于上游 vburojevic/hermes@8e751d5,带有0上游 Git diff.\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build69)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build69/HermesNext-build69-unsigned.ipa",
-          "size": 41962326,
+          "version": "1.0.70",
+          "buildVersion": "70",
+          "date": "2026-12-20T16:03:47Z",
+          "localizedDescription": "HermesNext 1.0.70 / build70. HermesNext 1.0.70 (建设70)——同步上游 vburojevic/hermes@33dce88 (#175),上行-sync.yml中真实的重叠验证,去掉未用过的PushCenter死锚活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build70)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build70/HermesNext-build70-unsigned.ipa",
+          "size": 41962643,
           "minOSVersion": "26.0",
-          "sha256": "1fdad129b05b9bb4e546fb557e7bb121f2c904f10047d6b2073c10ef077b5ad4"
+          "sha256": "7d45d0364784fb99b914d42f42c6117ba158ec49adaaed040b008564095e6445"
         }
       ]
     }
