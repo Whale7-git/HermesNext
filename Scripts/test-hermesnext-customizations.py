@@ -616,7 +616,7 @@ class CustomizationsTests(unittest.TestCase):
         cat_src = (ROOT / "Scripts/hermesnext_customizations/catalogs.py").read_text(encoding="utf-8")
         for key in ("1 helper running", "Open the card to answer", "Save this to memory?", "Fill your card on %@?", "Clear search"):
             self.assertIn(f'"{key}"', cat_src)
-        zh_up = json.loads((ROOT / "Customizations/Localization/zh-Hans-b64.json").read_text(encoding="utf-8"))
+        zh_up = json.loads((ROOT / "Customizations/Localization/zh-Hans-upstream-additions.json").read_text(encoding="utf-8"))
         self.assertIn("The audio stopped. Try again.", zh_up)
 
 if __name__ == "__main__":
