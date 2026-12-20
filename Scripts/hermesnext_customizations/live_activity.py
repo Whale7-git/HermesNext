@@ -24,6 +24,13 @@ def apply_local_live_activity(root):
 
     controller_patches = [
         (
+            "        observeBoardWork()\n"
+            "        #if DEBUG",
+            "        observeBoardWork()\n"
+            "        cleanupOrphanedLocalActivities()\n"
+            "        #if DEBUG",
+        ),
+        (
             "    private var pendingStart: Task<Void, Never>?\n"
             "    private var isBackground = false",
             "    private var pendingStart: Task<Void, Never>?\n"
@@ -236,7 +243,7 @@ def apply_local_live_activity(root):
             "            let localMode = usesLocalFallback\n"
             "            let initialState = localMode ? buildLocalState(for: conversation, workspace: workspace, gatewayID: gatewayID, startedAt: startedAt, title: title) : state\n"
             "            let activity = try Activity.request(\n"
-            "                attributes: attributes, content: .init(state: .init(initialState, token: localMode ? nil : Self.token), staleDate: localMode ? nil : .now.addingTimeInterval(900), relevanceScore: 50),\n"
+            "                attributes: attributes, content: .init(state: .init(initialState, token: localMode ? nil : Self.token), staleDate: .now.addingTimeInterval(900), relevanceScore: 50),\n"
             "                pushType: localMode ? nil : .token\n"
             "            )\n"
             "            if localMode {\n"
@@ -461,8 +468,20 @@ def apply_local_live_activity(root):
             "    @concurrent nonisolated private static func end(_ id: String, with state: TurnActivityState?, dismissal: ActivityUIDismissalPolicy, localMode: Bool = false) async {\n"
             "        await activity(id)?.end(state.map { .init(state: .init($0, token: localMode ? nil : token), staleDate: nil) }, dismissalPolicy: dismissal)\n"
             "    }\n\n"
+            "    private func cleanupOrphanedLocalActivities() {\n"
+            "        let orphanIDs = Activity<TurnActivityAttributes>.activities.compactMap { activity -> String? in\n"
+            "            guard !activity.attributes.isBoard, activity.pushToken == nil else { return nil }\n"
+            "            return activity.id\n"
+            "        }\n"
+            "        guard !orphanIDs.isEmpty else { return }\n"
+            "        Task {\n"
+            "            for id in orphanIDs {\n"
+            "                await Self.end(id, with: nil, dismissal: .immediate, localMode: true)\n"
+            "            }\n"
+            "        }\n"
+            "    }\n\n"
             "    @concurrent nonisolated private static func update(_ id: String, to state: TurnActivityState, localMode: Bool = false) async {\n"
-            "        await activity(id)?.update(.init(state: .init(state, token: localMode ? nil : token), staleDate: nil))\n"
+            "        await activity(id)?.update(.init(state: .init(state, token: localMode ? nil : token), staleDate: localMode ? .now.addingTimeInterval(900) : nil))\n"
             "    }",
         ),
     ]
