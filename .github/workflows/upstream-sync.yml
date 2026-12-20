@@ -149,8 +149,8 @@ jobs:
             echo "::warning::Upstream commits modify .github/workflows/; default GITHUB_TOKEN may lack workflows write permission to push."
           fi
 
-          # Update pure upstream-sync mirror first (fast-forward only).
-          git push origin "${upstream_sha}:refs/heads/upstream-sync"
+          # Keep upstream-sync as an exact mirror of upstream/main (self-heal if a stray merge commit exists on upstream-sync).
+          git push --force-with-lease="refs/heads/upstream-sync:${{ steps.check.outputs.sync_sha }}" origin "${upstream_sha}:refs/heads/upstream-sync"
           git push --force-with-lease origin "HEAD:refs/heads/${branch}"
 
           {
