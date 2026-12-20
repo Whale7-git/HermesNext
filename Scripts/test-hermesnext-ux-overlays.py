@@ -4,6 +4,7 @@ import importlib.util
 import pathlib
 import contextlib
 import io
+import shutil
 import tempfile
 import unittest
 
@@ -339,8 +340,10 @@ class UXOverlayTests(unittest.TestCase):
                 "App/Support/Formatting.swift",
                 "App/Model/ConversationModel.swift",
                 "App/Model/ImageAttachment.swift",
+                "App/Model/InboxList.swift",
                 "App/Views/Composer/ComposerView.swift",
                 "App/Views/Composer/PillTextView.swift",
+                "App/Views/Markdown/CodeBlockView.swift",
                 "App/Model/BotWorkspace.swift",
                 "App/Model/FollowUps.swift",
                 "Customizations/Components/HermesNextImageOwnership.swift",
@@ -353,7 +356,7 @@ class UXOverlayTests(unittest.TestCase):
             if (ROOT / "UITests/ToolbarButtonsUITests.swift").is_file():
                 _copy_files(root, ["UITests/ToolbarButtonsUITests.swift"])
             result = MOD.apply(root)
-            self.assertEqual(len(result), 13)
+            self.assertEqual(len(result), 15)
             self.assertTrue(result["plugin_survey_resilience"])
             self.assertTrue(result["bot_chat_title_uitest_fix"])
             if (root / "UITests/ToolbarButtonsUITests.swift").is_file():
@@ -388,6 +391,47 @@ class UXOverlayTests(unittest.TestCase):
             self.assertIn("hermesNextForwarded.applyPendingSubmissions(in: event.payload)", conv)
             self.assertIn("hermesNextForwarded.reconcile(stored: messages)", conv)
             self.assertTrue((root / "App/HermesNext/HermesNextForwardedQueue.swift").is_file())
+
+
+
+
+    def test_persist_inbox_show_applies_and_restores(self):
+        import sys as _sys
+        from pathlib import Path as _Path
+        _sys.path.insert(0, str(_Path(__file__).resolve().parent))
+        from hermesnext_customizations.ux_misc import apply_persist_inbox_show
+        repo_root = _Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _Path(tmp)
+            for rel in ("App/Model/InboxList.swift", "App/Model/BotWorkspace.swift"):
+                dst = root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(repo_root / rel, dst)
+            self.assertTrue(apply_persist_inbox_show(root))
+            inbox = (root / "App/Model/InboxList.swift").read_text(encoding="utf-8")
+            ws = (root / "App/Model/BotWorkspace.swift").read_text(encoding="utf-8")
+            self.assertIn('static let savedKey = "hermesnext.inbox.show"', inbox)
+            self.assertIn("return restored()", inbox)
+            self.assertIn("UserDefaults.standard.set(inboxShow.rawValue, forKey: InboxShow.savedKey)", ws)
+
+    def test_code_block_wrap_toggle_applies_cleanly(self):
+        import sys as _sys
+        from pathlib import Path as _Path
+        _sys.path.insert(0, str(_Path(__file__).resolve().parent))
+        from hermesnext_customizations.ux_misc import apply_code_block_wrap_toggle
+        repo_root = _Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _Path(tmp)
+            rel = "App/Views/Markdown/CodeBlockView.swift"
+            dst = root / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(repo_root / rel, dst)
+            self.assertTrue(apply_code_block_wrap_toggle(root))
+            cb = dst.read_text(encoding="utf-8")
+            self.assertIn("@State private var wrapLines = false", cb)
+            self.assertIn("if !forcedWrap {", cb)
+            self.assertIn("if CodeBlockLayout.wraps(shown.text) || wrapLines {", cb)
+            self.assertIn("Pasteboard.copy(code)", cb)
 
 
 if __name__ == "__main__":

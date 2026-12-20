@@ -479,5 +479,35 @@ class StabilityOverlayTests(unittest.TestCase):
             self.assertFalse(overlay.apply_chat_storage_gateway_scope_fix(root))
             self.assertEqual((root / "App/Model/ConversationModel.swift").read_text(encoding="utf-8"), orig_cm)
 
+
+
+    def test_settled_question_missing_anchor_fix_applies_atomically(self):
+        import sys as _sys
+        from pathlib import Path as _Path
+        _sys.path.insert(0, str(_Path(__file__).resolve().parent))
+        from hermesnext_customizations.stability_conversation import apply_resting_and_local_items_fix
+        from hermesnext_customizations.stability_settled_question import apply_settled_question_missing_anchor_fix
+        repo_root = _Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _Path(tmp)
+            for rel in (
+                "Packages/HermesKit/Sources/HermesKit/Transcript/SettledQuestion.swift",
+                "App/Model/ConversationModel.swift",
+            ):
+                dst = root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(repo_root / rel, dst)
+            # Run resting_and_local_items_fix first (mirrors prepare-hermesnext.py order)
+            self.assertTrue(apply_resting_and_local_items_fix(root))
+            self.assertTrue(apply_settled_question_missing_anchor_fix(root))
+            sq = (root / "Packages/HermesKit/Sources/HermesKit/Transcript/SettledQuestion.swift").read_text(encoding="utf-8")
+            cm = (root / "App/Model/ConversationModel.swift").read_text(encoding="utf-8")
+            self.assertIn("guard let resolved = items.firstIndex(where: { $0.id == after }) else {", sq)
+            self.assertIn("if !hasEarlierMessages {", cm)
+            self.assertIn("QuestionPlacement.place(resolvedQuestions, in: merged)", cm)
+            # Re-applying is cleanly rejected (non-idempotent anchor check)
+            self.assertFalse(apply_settled_question_missing_anchor_fix(root))
+
+
 if __name__ == "__main__":
     unittest.main()
