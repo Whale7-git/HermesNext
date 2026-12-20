@@ -423,7 +423,7 @@ class StabilityOverlayTests(unittest.TestCase):
             self.assertTrue(overlay.apply_push_widget_and_away_hardening(root))
             self.assertIn("let fresh = PushShared.current.keys(for: gateway)", (root / "Push/Widgets/HermesWidgets.swift").read_text(encoding="utf-8"))
             pc = (root / "Push/App/PushCenter.swift").read_text(encoding="utf-8")
-            self.assertIn("withTaskGroup(of: (UUID, AppPushClient.PresenceAnswer)?.self)", pc)
+            self.assertIn("let pending: [Task<(UUID, AppPushClient.PresenceAnswer)?, Never>] = onlineTargets.map", pc)
             self.assertIn("func removeDelivered(requests ids: Set<String>, gateway: String? = nil) async", pc)
             self.assertIn("gateway: notice.gateway?.id", pc)
             self.assertIn("gateway: gw", (root / "Push/App/PushCenter+Conversations.swift").read_text(encoding="utf-8"))
