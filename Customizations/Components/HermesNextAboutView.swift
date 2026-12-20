@@ -588,7 +588,13 @@ struct HermesNextBarkHelperView: View {
             request.timeoutInterval = 15
             request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: payload)
-            let (_, response) = try await URLSession.shared.data(for: request)
+            let session = URLSession(
+                configuration: .ephemeral,
+                delegate: HermesNextSameOriginRedirectDelegate(origin: url),
+                delegateQueue: nil
+            )
+            defer { session.finishTasksAndInvalidate() }
+            let (_, response) = try await session.data(for: request)
             if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) {
                 statusIsError = false
                 statusMessage = String(localized: "Test notification sent. Lock your screen or switch to Home Screen and tap the banner to verify.")
@@ -636,6 +642,36 @@ struct HermesNextPatchReportView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+    }
+}
+
+private final class HermesNextSameOriginRedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+    private let scheme: String?
+    private let host: String?
+    private let port: Int?
+
+    init(origin: URL) {
+        self.scheme = origin.scheme?.lowercased()
+        self.host = origin.host?.lowercased()
+        self.port = origin.port ?? (self.scheme == "https" ? 443 : (self.scheme == "http" ? 80 : nil))
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        guard let nextURL = request.url,
+              let nextScheme = nextURL.scheme?.lowercased(),
+              let nextHost = nextURL.host?.lowercased() else {
+            completionHandler(nil)
+            return
+        }
+        let nextPort = nextURL.port ?? (nextScheme == "https" ? 443 : (nextScheme == "http" ? 80 : nil))
+        let sameOrigin = (nextScheme == scheme && nextHost == host && nextPort == port)
+        completionHandler(sameOrigin ? request : nil)
     }
 }
 

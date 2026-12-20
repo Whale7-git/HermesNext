@@ -42,8 +42,25 @@ def apply_language_entry(root):
     a = '        Form {\n            Section {\n                Picker("Appearance", selection: $appearance) {'
     results["mac_settings"] = patch(root, "App/Views/Settings/MacSettingsView.swift", a, a.replace("            Section {", "            HermesNextLanguageSection()\n            Section {", 1), "Mac Settings")
     welcome = "App/Views/Welcome/WelcomeTour.swift"
-    a = "                WelcomeBrand()\n                    .frame(maxWidth: .infinity, alignment: .leading)\n                    .padding(.horizontal, 20)\n                    .padding(.top, 8)"
-    b = "                HStack {\n                    WelcomeBrand()\n                    Spacer(minLength: 8)\n                    HermesNextLanguageButton(iconOnly: true)\n                }\n                .padding(.horizontal, 20)\n                .padding(.top, 8)"
+    a = (
+        "                WelcomeBrand()\n"
+        "                    .frame(maxWidth: .infinity, alignment: .leading)\n"
+        "                    .padding(.horizontal, 20)\n"
+        "                    // With no status bar above it (iPhone Duo's outer display has it at the side),\n"
+        "                    // the brand keeps its distance from the screen's edge.\n"
+        "                    .padding(.top, geometry.safeAreaInsets.top < 20 ? 24 : 8)"
+    )
+    b = (
+        "                HStack {\n"
+        "                    WelcomeBrand()\n"
+        "                    Spacer(minLength: 8)\n"
+        "                    HermesNextLanguageButton(iconOnly: true)\n"
+        "                }\n"
+        "                .padding(.horizontal, 20)\n"
+        "                // With no status bar above it (iPhone Duo's outer display has it at the side),\n"
+        "                // the brand keeps its distance from the screen's edge.\n"
+        "                .padding(.top, geometry.safeAreaInsets.top < 20 ? 24 : 8)"
+    )
     results["phone_welcome"] = patch(root, welcome, a, b, "iPhone welcome")
     a = "                WelcomeBrand(size: 26)\n                    .padding(.bottom, 26)"
     b = "                HStack {\n                    WelcomeBrand(size: 26)\n                    Spacer(minLength: 8)\n                    HermesNextLanguageButton(iconOnly: true)\n                }\n                .padding(.bottom, 26)"
@@ -305,6 +322,7 @@ def apply_gateway_order(root):
         (
             "private struct GatewaysSection: View {\n"
             "    @Environment(AppModel.self) private var app\n"
+            "    @Environment(WindowRouter.self) private var router: WindowRouter?\n"
             "    @Binding var editing: BotConfiguration?\n"
             "    @Binding var isAddingBot: Bool\n"
             "    var inSidebar = false\n"
@@ -313,20 +331,21 @@ def apply_gateway_order(root):
             "        Section {\n"
             "            ForEach(app.bots) { bot in\n"
             "                Button {\n"
-            "                    editing = bot\n"
+            "                    open(.editGateway(bot)) { editing = bot }\n"
             "                } label: {\n"
             "                    GatewayRow(bot: bot, workspace: app.workspaces[bot.id], inSidebar: inSidebar)\n"
             "                }\n"
             "                .buttonStyle(.plain)\n"
             "            }\n"
             '            Button("Add Gateway…", systemImage: "plus") {\n'
-            "                isAddingBot = true\n"
+            "                open(.addGateway) { isAddingBot = true }\n"
             "            }\n"
             "        } header: {\n"
             '            Text("Hermes Gateways")\n'
             "        }",
             "private struct GatewaysSection: View {\n"
             "    @Environment(AppModel.self) private var app\n"
+            "    @Environment(WindowRouter.self) private var router: WindowRouter?\n"
             "    @Binding var editing: BotConfiguration?\n"
             "    @Binding var isAddingBot: Bool\n"
             "    var inSidebar = false\n"
@@ -339,7 +358,7 @@ def apply_gateway_order(root):
             "        Section {\n"
             "            ForEach(orderedBots) { bot in\n"
             "                Button {\n"
-            "                    editing = bot\n"
+            "                    open(.editGateway(bot)) { editing = bot }\n"
             "                } label: {\n"
             "                    GatewayRow(bot: bot, workspace: app.workspaces[bot.id], inSidebar: inSidebar)\n"
             "                }\n"
@@ -350,7 +369,7 @@ def apply_gateway_order(root):
             "                HermesNextGatewayOrder.shared.move(in: app.bots, from: source, to: destination)\n"
             "            }\n"
             '            Button("Add Gateway…", systemImage: "plus") {\n'
-            "                isAddingBot = true\n"
+            "                open(.addGateway) { isAddingBot = true }\n"
             "            }\n"
             "            .deleteDisabled(true)\n"
             "        } header: {\n"
