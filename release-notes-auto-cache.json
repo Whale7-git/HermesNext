@@ -1,5 +1,5 @@
 {
-  "tag": "build68",
-  "source_sha256": "88d9ed36e0fc520465226d5841b1dfa797ec5b819af258fcda4461536cf8b67d",
-  "zh": "HermesNext 1.0.68 / build68. HermesNext 1.0.68 (Build 68) — Push & 多门存储硬化: iOS 设置授权后自动重新登记APN(# 151); 复制同级URL网关并保护主动推力安装映射(# 154); 重新装入 Stale Widget DuiceKey缓存, 将背景报告与10s的预算平行, 以及网关撤销范围通知(# 157); 将部件、清理过程和网关UUID引用内存, 并完全清除网关口(# 167). 基于上游 vburojevic/hermes@8751d5 和 0 上游 Git diff."
+  "tag": "build69",
+  "source_sha256": "43453cce37a6df0793404869d12dd06c83a5059c1a40c14324b7b8719e2c4f4e",
+  "zh": "HermesNext 1.0.69/build69. HermesNext 1.0.69 (Build 69)——在网关和聊天删除(#171)上进行瓶式推理夹击,完成队列/存储清理,并覆盖帮助器/本地化合并(#172). 基于上游 vburojevic/hermes@8e751d5,带有0上游 Git diff."
 }

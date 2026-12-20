@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.68",
-          "buildVersion": "68",
-          "date": "2026-12-20T09:55:21Z",
-          "localizedDescription": "HermesNext 1.0.68 / build68. HermesNext 1.0.68 (Build 68) — Push & 多门存储硬化: iOS 设置授权后自动重新登记APN(# 151); 复制同级URL网关并保护主动推力安装映射(# 154); 重新装入 Stale Widget DuiceKey缓存, 将背景报告与10s的预算平行, 以及网关撤销范围通知(# 157); 将部件、清理过程和网关UUID引用内存, 并完全清除网关口(# 167). 基于上游 vburojevic/hermes@8751d5 和 0 上游 Git diff.\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build68)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build68/HermesNext-build68-unsigned.ipa",
-          "size": 41954736,
+          "version": "1.0.69",
+          "buildVersion": "69",
+          "date": "2026-12-20T11:49:36Z",
+          "localizedDescription": "HermesNext 1.0.69/build69. HermesNext 1.0.69 (Build 69)——在网关和聊天删除(#171)上进行瓶式推理夹击,完成队列/存储清理,并覆盖帮助器/本地化合并(#172). 基于上游 vburojevic/hermes@8e751d5,带有0上游 Git diff.\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build69)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build69/HermesNext-build69-unsigned.ipa",
+          "size": 41962326,
           "minOSVersion": "26.0",
-          "sha256": "fdb88bd7915c23e006253fb8d1648b3526d539234a4cb67429b5125057210cee"
+          "sha256": "1fdad129b05b9bb4e546fb557e7bb121f2c904f10047d6b2073c10ef077b5ad4"
         }
       ]
     }
