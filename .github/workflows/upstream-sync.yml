@@ -116,7 +116,7 @@ jobs:
           python3 "$work/Scripts/prepare-hermesnext.py" > "$RUNNER_TEMP/prepare.log" 2>&1
           python3 "$work/Scripts/apply-hermesnext-customizations.py" --report "$RUNNER_TEMP/overlay-report.json" > "$RUNNER_TEMP/overlay.log" 2>&1
 
-          grep '^::warning::' "$RUNNER_TEMP/overlay.log" > "$RUNNER_TEMP/overlay-warnings.txt" || true
+          grep -h '^::warning' "$RUNNER_TEMP/prepare.log" "$RUNNER_TEMP/overlay.log" > "$RUNNER_TEMP/overlay-warnings.txt" || true
           if [ -s "$RUNNER_TEMP/overlay-warnings.txt" ]; then
             echo "overlay_warnings=true" >> "$GITHUB_OUTPUT"
           else

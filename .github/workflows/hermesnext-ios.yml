@@ -314,7 +314,11 @@ jobs:
           (cd "$RUNNER_TEMP/ipa" && zip -q -r -y "$GITHUB_WORKSPACE/dist/$name" Payload)
           unzip -tq "dist/$name"
           (cd dist && shasum -a 256 "$name" > SHA256SUMS)
-          printf 'source=%s\nupstream=%s\nbuild=%s\nversion=%s\n' "$GITHUB_SHA" "$(git merge-base HEAD origin/upstream-sync)" "$BUILD_NUMBER" "$MARKETING_VERSION" > dist/source.txt
+          DEGRADED_FLAG="false"
+          if [ "${{ inputs.allow_degraded_overlays }}" = "true" ]; then
+            DEGRADED_FLAG="true"
+          fi
+          printf 'source=%s\nupstream=%s\nbuild=%s\nversion=%s\ndegraded=%s\n' "$GITHUB_SHA" "$(git merge-base HEAD origin/upstream-sync)" "$BUILD_NUMBER" "$MARKETING_VERSION" "$DEGRADED_FLAG" > dist/source.txt
           xcodebuild -version >> dist/source.txt
           cp "$RUNNER_TEMP/release-notes.txt" dist/release-notes.txt
           cat dist/SHA256SUMS
@@ -368,7 +372,7 @@ jobs:
           if-no-files-found: warn
   release:
     needs: build
-    if: needs.build.result == 'success' && github.repository == 'Whale7-git/HermesNext' && github.ref == 'refs/heads/main'
+    if: needs.build.result == 'success' && github.repository == 'Whale7-git/HermesNext' && github.ref == 'refs/heads/main' && inputs.allow_degraded_overlays != true
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -385,6 +389,10 @@ jobs:
           set -euo pipefail
           (cd dist && sha256sum -c SHA256SUMS)
           grep -Fx "source=$GITHUB_SHA" dist/source.txt
+          if grep -Fxq "degraded=true" dist/source.txt; then
+            echo "::error::Refusing to promote a degraded-overlay diagnostic build to a formal Release"
+            exit 1
+          fi
           BUILD_NUMBER="$(grep '^build=' dist/source.txt | cut -d= -f2)"
           MARKETING_VERSION="$(grep '^version=' dist/source.txt | cut -d= -f2)"
           test -n "$BUILD_NUMBER"

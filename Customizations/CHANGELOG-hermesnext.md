@@ -6,6 +6,14 @@
 - **本地灵动岛与后台通知**：无需 APNs 即可使用本地灵动岛（含步数/计划进度、单行计时器与 3 km 粗略定位按需保活）及独立后台完成/审批本地通知。
 - **聊天增强与多网关体验**：支持上下文用量详情与安全压缩、我的提问大纲跳转、多选消息导出 Markdown/TXT、Magpie 控制台、Bot 模型切换、多网关队列隔离与桌面快捷方式置顶。
 
+### Build 65 (December 19, 2026)
+
+- **Upstream (#148):** 同步上游至 `vburojevic/hermes@8e751d5`（8 commits），涵盖 Tailscale 配对与 Serve MagicDNS 检测、iPhone Duo 欢迎页适配、设置页网关弹窗路由优化、以及 Bot Mode 网关 4513 stall 自动重连（#391）；适配 `gateway_order` 与 `language_entry.phone_welcome` 两处新锚点，补齐新增 9 条简体中文词条，并解除 `HermesNextAboutView` 对可选组件的编译硬耦合（OV-02）。
+- **Queue Migration (#149):** 修复正常会话旧队列迁移 `loadAndMigrate` 两处数据丢失风险：将 `queue` 与 `outbox` 拆分独立迁移避免互斥跳过，并改用 `FollowUpQueueStore.saveSync` / `saveOutboxSync` 同步落盘 + 直读磁盘校验后才清理旧键。
+- **Context Usage (#150):** 修复上下文用量查询遇 RPC 4001 时未清空失效 `runtimeSessionID` 导致重试无效的问题，现通过 `hermesNextEnsureRuntime(forceRefresh: true)` 强制重连运行时。
+- **Local Live Activity (#153):** 修复本地模式灵动岛强杀重启后残留过期活动的问题，启动时自动清理无运行态对应的遗留本地活动，并为本地模式设置 15 分钟刷新式 `staleDate`。
+- **CI & Security (#152, #155, #156):** 禁止 `allow_degraded_overlays` 降级诊断构建晋升为正式 Release 并标记 `degraded=true`；修复 `manifest` 中 `prepare` 状态硬编码、`upstream-sync` 漏检 `prepare.log` 警告及 `chat_tools` 漏列 `HermesNextMagpieQuota.swift`；Bark 测试推送改为同源重定向限制，防止跨源 302 泄露密钥（同时保留局域网/Tailscale 自建 `http://` 支持）。
+
 ### Build 64 (December 18, 2026)
 
 - **Background Keep-Alive (#144):** 为本地后台保活新增统一 180 秒断连熔断看门狗，覆盖仅开后台通知、划掉灵动岛及实时活动未启用的全部路径；收紧 `usesLocalKeepAlive` 并在无活跃灵动岛与后台通知需求时立即停止定位，杜绝「直到任务完成」档位断连后无限期耗电。

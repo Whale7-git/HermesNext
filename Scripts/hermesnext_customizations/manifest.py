@@ -29,6 +29,18 @@ def apply_about_customizations(root):
     ok = patch(root, "App/Views/Settings/SettingsView.swift", expected, replacement, "about customizations")
     if not ok and destination.exists():
         destination.unlink()
+        return False
+    # OV-02 (#148): Ensure optional settings components referenced by HermesNextAboutView.swift
+    # are always present even if their upstream view anchors degraded under --allow-degraded.
+    for dep in (
+        "HermesNextGatewayOrder.swift",
+        "HermesNextLocalLiveActivity.swift",
+        "HermesNextMagpieConsole.swift",
+    ):
+        dep_src = root / "Customizations/Components" / dep
+        dep_dst = root / "App/HermesNext" / dep
+        if dep_src.is_file() and not dep_dst.exists():
+            shutil.copyfile(dep_src, dep_dst)
     return ok
 
 
@@ -95,6 +107,16 @@ def _status_bool(value):
     return bool(value)
 
 
+def _prepare_applied(root, result):
+    if "prepare" in result:
+        return _status_bool(result.get("prepare"))
+    project_yml = root / "project.yml"
+    if not project_yml.is_file():
+        return False
+    text = project_yml.read_text(encoding="utf-8")
+    return "INFOPLIST_KEY_CFBundleDisplayName: HermesNext" in text and "com.whale7.hermesnext" in text
+
+
 def write_build_manifest(root, result):
     """Generate App/HermesNext/HermesNextBuildManifest.swift from actual build-time patch outcomes."""
     release_file = root / "Scripts/hermesnext-release.json"
@@ -108,7 +130,7 @@ def write_build_manifest(root, result):
     )
 
     specs = [
-        ("prepare", "Build Identity & Standalone Config", "project.yml", True),
+        ("prepare", "Build Identity & Standalone Config", "project.yml", _prepare_applied(root, result)),
         ("catalog", "Main App & HermesKit Chinese Catalog", "App/Resources/Localizable.xcstrings", _status_bool(result.get("catalog"))),
         ("hermespush_catalog", "HermesPush Chinese Catalog", "HermesPush/Resources", _status_bool(result.get("hermespush_catalog"))),
         ("widgets_catalog", "Dynamic Island & Lock Screen Catalog", "Push/Widgets/Localizable.xcstrings", _status_bool(result.get("widgets_catalog"))),
