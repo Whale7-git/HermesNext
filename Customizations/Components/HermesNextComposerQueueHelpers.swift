@@ -17,33 +17,36 @@ enum HermesNextQueueStorage {
     }
 
     /// Loads a normal chat's gateway-scoped queue and outbox, migrating legacy unscoped entries
-    /// (with `isHeld = true` on migrated queue items) once verified on disk.
+    /// independently (with `isHeld = true` on migrated queue items) only after synchronous disk
+    /// write and direct-from-disk verification succeed (#149).
     static func loadAndMigrate(gatewayID: UUID, stableKey: String) -> (queue: [QueuedFollowUp], outbox: [OutboxItem]) {
         let scoped = ConversationModel.scopedQueueKey(gatewayID: gatewayID, stableKey: stableKey)
         var loadedQueue = FollowUpQueueStore.load(key: scoped)
         var loadedOutbox = FollowUpQueueStore.loadOutbox(key: scoped)
-        if loadedQueue.isEmpty && loadedOutbox.isEmpty {
+        if loadedQueue.isEmpty {
             let legacyQueue = FollowUpQueueStore.load(key: stableKey)
-            let legacyOutbox = FollowUpQueueStore.loadOutbox(key: stableKey)
             if !legacyQueue.isEmpty {
                 let migrated = legacyQueue.map { item -> QueuedFollowUp in
                     var copy = item
                     copy.isHeld = true
                     return copy
                 }
-                FollowUpQueueStore.save(migrated, key: scoped)
-                let verified = FollowUpQueueStore.load(key: scoped)
-                if !verified.isEmpty {
+                if FollowUpQueueStore.saveSync(migrated, key: scoped),
+                   let verified = FollowUpQueueStore.migrationQueue(key: scoped),
+                   verified.count == migrated.count {
                     loadedQueue = verified
                     FollowUpQueueStore.save([], key: stableKey)
                 } else {
                     loadedQueue = migrated
                 }
             }
+        }
+        if loadedOutbox.isEmpty {
+            let legacyOutbox = FollowUpQueueStore.loadOutbox(key: stableKey)
             if !legacyOutbox.isEmpty {
-                FollowUpQueueStore.saveOutbox(legacyOutbox, key: scoped)
-                let verifiedOutbox = FollowUpQueueStore.loadOutbox(key: scoped)
-                if !verifiedOutbox.isEmpty {
+                if FollowUpQueueStore.saveOutboxSync(legacyOutbox, key: scoped),
+                   let verifiedOutbox = FollowUpQueueStore.migrationOutbox(key: scoped),
+                   verifiedOutbox.count == legacyOutbox.count {
                     loadedOutbox = verifiedOutbox
                     FollowUpQueueStore.saveOutbox([], key: stableKey)
                 } else {

@@ -292,6 +292,16 @@ def transform_store(text):
             }
     }
 
+    /// Synchronously writes a queue to disk (bypassing async memory staging) for safe migration (#149).
+    static func saveSync(_ queue: [QueuedFollowUp], key: String) -> Bool {
+        writeSync(queue.map { OutboxItem(message: $0, sentAt: .distantPast) }, key: key, in: queues)
+    }
+
+    /// Synchronously writes an outbox to disk (bypassing async memory staging) for safe migration (#149).
+    static func saveOutboxSync(_ items: [OutboxItem], key: String) -> Bool {
+        writeSync(items, key: key, in: outboxes)
+    }
+
     static func migrationQueue(key: String) -> [QueuedFollowUp]? {
         verifiedMigrationRead(key: key, in: queues)?.map { $0.message }
     }

@@ -1,0 +1,11 @@
+{
+  "Hermes only listens on this Mac": "Hermes 仅在此 Mac 本机监听",
+  "Only devices on your tailnet reach it, over HTTPS, and your API key still guards it. If the tailscale command is missing, turn on its command-line tool in Tailscale's settings.": "仅你的 tailnet 内设备可通过 HTTPS 访问，且仍受 API 密钥保护。如找不到 tailscale 命令，请在 Tailscale 设置中启用命令行工具。",
+  "Open the Tailscale app, turn it on and sign in to the same tailnet as the computer running Hermes. Then Try Again.": "打开 Tailscale 应用并开启连接，登录与运行 Hermes 的电脑相同的 tailnet，然后重试。",
+  "Over Tailscale. Turn on Tailscale on your iPhone or iPad, signed in to the same tailnet.": "通过 Tailscale 连接。请在 iPhone 或 iPad 上开启 Tailscale 并登录同一 tailnet。",
+  "Tailscale is off on this %@": "此 %@ 上未开启 Tailscale",
+  "Tailscale is on, but Hermes listens on this Mac only. Pair a Device shows the fix.": "Tailscale 已开启，但 Hermes 仅在此 Mac 本机监听。打开「配对设备」可查看修复方法。",
+  "The gateway then listens on every network this Mac joins. Don't use this with Tailscale Serve on the same port.": "启用后网关将监听此 Mac 加入的所有网络，请勿在同一端口与 Tailscale Serve 同时使用。",
+  "Without Tailscale Serve:": "不使用 Tailscale Serve：",
+  "Your iPhone can reach it over Tailscale (%@).": "你的 iPhone 可通过 Tailscale（%@）访问该网关。"
+}
