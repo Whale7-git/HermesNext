@@ -183,6 +183,7 @@ def write_build_manifest(root, result):
         ("resting_and_local_items_fix", "Resting & Local Items Stability Fix", "ConversationModel · TranscriptView", bool(stability.get("resting_and_local_items_fix"))),
         ("inspector_team_tab_fix", "Inspector Team Tab Resilience", "InspectorModel · TeamViews", bool(stability.get("inspector_team_tab_fix"))),
         ("helper_team_completeness_fix", "Helper Team Completeness Fix", "HelperTracker · HelperStore", bool(stability.get("helper_team_completeness_fix"))),
+        ("helper_team_unanchored_live_fix", "Unanchored Helper Team Live-Only & Timestamp Fix", "HelperStore · HelperTracker", bool(stability.get("helper_team_unanchored_live_fix"))),
         ("model_settings_fix", "Model Settings & Effort Persistence Fix", "ConversationModel · ComposerView", bool(stability.get("model_settings_fix"))),
         ("chat_context_usage", "Context Usage Breakdown & Safe Compact", "ChatScreen · ConversationModel", bool(chat_tools.get("chat_context_usage"))),
         ("bot_compact_single_flight", "Bot Compaction Single-Flight & No Auto-Replay", "ConversationModel", bool(chat_tools.get("bot_compact_single_flight"))),

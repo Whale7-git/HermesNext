@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply HermesNext stability overlays (HelperTracker team dedup + resting/localItems + Inspector team tab + helper completeness fixes) to a disposable build checkout."""
+"""Apply HermesNext stability overlays (HelperTracker team dedup + resting/localItems + Inspector team tab + helper completeness + unanchored live-only fixes) to a disposable build checkout."""
 import argparse
 import json
 import pathlib
@@ -19,6 +19,9 @@ from hermesnext_customizations.stability_helper_team import (
     apply_helper_team_dedup,
     apply_inspector_team_tab_fix,
 )
+from hermesnext_customizations.stability_helper_unanchored import (
+    apply_helper_team_unanchored_live_fix,
+)
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -34,6 +37,7 @@ def main():
         "resting_and_local_items_fix": apply_resting_and_local_items_fix(args.root),
         "inspector_team_tab_fix": apply_inspector_team_tab_fix(args.root),
         "helper_team_completeness_fix": apply_helper_team_completeness_fix(args.root),
+        "helper_team_unanchored_live_fix": apply_helper_team_unanchored_live_fix(args.root),
         "model_settings_fix": apply_model_settings_fix(args.root),
     }
     if args.report:

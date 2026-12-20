@@ -162,6 +162,43 @@ class StabilityOverlayTests(unittest.TestCase):
             self.assertEqual(tracker_target.read_text(), original_tracker)
             self.assertEqual(store_target.read_text(), mutated_store)
 
+    def test_helper_team_unanchored_live_fix_overlay(self):
+        rels = [
+            "App/Model/HelperStore.swift",
+            "Packages/HermesKit/Sources/HermesKit/Helpers/HelperTracker.swift",
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            self._copy_sources(root, rels)
+            self.assertTrue(overlay.apply_helper_team_dedup(root))
+            self.assertTrue(overlay.apply_helper_team_completeness_fix(root))
+            self.assertTrue(overlay.apply_helper_team_unanchored_live_fix(root))
+            store = (root / rels[0]).read_text()
+            tracker = (root / rels[1]).read_text()
+            self.assertIn("let isLive: Bool", store)
+            self.assertIn("key.isLive && !claimed.contains(key.id)", store)
+            self.assertIn("TeamKey(id: $0.id, callID: $0.callID, isLive: $0.isLive)", store)
+            self.assertIn("team.helpers.values.compactMap(\\.finishedAt).max()", tracker)
+
+    def test_helper_team_unanchored_live_fix_atomic_fallback(self):
+        rels = [
+            "App/Model/HelperStore.swift",
+            "Packages/HermesKit/Sources/HermesKit/Helpers/HelperTracker.swift",
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            self._copy_sources(root, rels)
+            store_target = root / rels[0]
+            tracker_target = root / rels[1]
+            original_store = store_target.read_text()
+            mutated_tracker = tracker_target.read_text().replace(
+                "if team.isFinished, team.finishedAt == nil { team.finishedAt = now }",
+                "if false {}",
+            )
+            tracker_target.write_text(mutated_tracker)
+            self.assertFalse(overlay.apply_helper_team_unanchored_live_fix(root))
+            self.assertEqual(store_target.read_text(), original_store)
+            self.assertEqual(tracker_target.read_text(), mutated_tracker)
 
     def test_model_settings_fix_overlay(self):
         rels = [
