@@ -6,6 +6,10 @@
 - **本地灵动岛与后台通知**：无需 APNs 即可使用本地灵动岛（含步数/计划进度、单行计时器与 3 km 粗略定位按需保活）及独立后台完成/审批本地通知。
 - **聊天增强与多网关体验**：支持上下文用量详情与安全压缩、我的提问大纲跳转、多选消息导出 Markdown/TXT、Magpie 控制台、Bot 模型切换、多网关队列隔离与桌面快捷方式置顶。
 
+### Build 66 (December 20, 2026)
+
+- **Helpers (#159):** 修复历史已失败的助手团队卡片反复黏附到后续每一条新回复上（杀掉 App 重开仍复现）且耗时持续增长的问题：`HelperStore.unanchoredTeamIDs` 改为仅挂载仍在运行（`isLive`）的未锚定团队，`HelperTracker.reconcile` 优先采用 `completed_at` 作为团队完成时间。
+
 ### Build 65 (December 19, 2026)
 
 - **Upstream (#148):** 同步上游至 `vburojevic/hermes@8e751d5`（8 commits），涵盖 Tailscale 配对与 Serve MagicDNS 检测、iPhone Duo 欢迎页适配、设置页网关弹窗路由优化、以及 Bot Mode 网关 4513 stall 自动重连（#391）；适配 `gateway_order` 与 `language_entry.phone_welcome` 两处新锚点，补齐新增 9 条简体中文词条，并解除 `HermesNextAboutView` 对可选组件的编译硬耦合（OV-02）。
