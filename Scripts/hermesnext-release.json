@@ -1,7 +1,7 @@
 {
-  "version": "1.0.67",
-  "build": 67,
+  "version": "1.0.68",
+  "build": 68,
   "upstream_sha": "8e751d5",
-  "notes": "HermesNext 1.0.67 (Build 67) — 集中修复 4 项聊天残留状态与跨网关串态问题（#162–#165）：远端新回复自动清理过期可重试错误、Ask Aside/后台等待行休眠清理与手动关闭、/goal 置顶栏按网关 UUID 隔离、HelperStore 会话重置与活跃团队优先。受保护上游源码保持 0 diff。",
-  "release_notes": "HermesNext 1.0.67 (Build 67) — 集中修复 4 项聊天残留状态与跨网关串态问题（#162–#165）：远端新回复自动清理过期可重试错误、Ask Aside/后台等待行休眠清理与手动关闭、/goal 置顶栏按网关 UUID 隔离、HelperStore 会话重置与活跃团队优先。受保护上游源码保持 0 diff。"
+  "notes": "HermesNext 1.0.68 (Build 68) — Push & multi-gateway storage hardening: auto re-register APNs after iOS Settings authorization (#151); deduplicate same-URL gateways and protect active push installation mappings (#154); reload stale Widget DeviceKey cache, parallelize background reportAway with a 10s budget, and scope notification withdrawal by gateway (#157); isolate parts, cleared processes, and quote memory by gateway UUID with full cleanup on gateway removal (#167). Based on upstream vburojevic/hermes@8e751d5 with 0 upstream Git diff.",
+  "release_notes": "HermesNext 1.0.68 (Build 68) — Push & multi-gateway storage hardening: auto re-register APNs after iOS Settings authorization (#151); deduplicate same-URL gateways and protect active push installation mappings (#154); reload stale Widget DeviceKey cache, parallelize background reportAway with a 10s budget, and scope notification withdrawal by gateway (#157); isolate parts, cleared processes, and quote memory by gateway UUID with full cleanup on gateway removal (#167). Based on upstream vburojevic/hermes@8e751d5 with 0 upstream Git diff."
 }
