@@ -1,7 +1,7 @@
 {
-  "version": "1.0.68",
-  "build": 68,
+  "version": "1.0.69",
+  "build": 69,
   "upstream_sha": "8e751d5",
-  "notes": "HermesNext 1.0.68 (Build 68) — Push & multi-gateway storage hardening: auto re-register APNs after iOS Settings authorization (#151); deduplicate same-URL gateways and protect active push installation mappings (#154); reload stale Widget DeviceKey cache, parallelize background reportAway with a 10s budget, and scope notification withdrawal by gateway (#157); isolate parts, cleared processes, and quote memory by gateway UUID with full cleanup on gateway removal (#167). Based on upstream vburojevic/hermes@8e751d5 with 0 upstream Git diff.",
-  "release_notes": "HermesNext 1.0.68 (Build 68) — Push & multi-gateway storage hardening: auto re-register APNs after iOS Settings authorization (#151); deduplicate same-URL gateways and protect active push installation mappings (#154); reload stale Widget DeviceKey cache, parallelize background reportAway with a 10s budget, and scope notification withdrawal by gateway (#157); isolate parts, cleared processes, and quote memory by gateway UUID with full cleanup on gateway removal (#167). Based on upstream vburojevic/hermes@8e751d5 with 0 upstream Git diff."
+  "notes": "HermesNext 1.0.69 (Build 69) — Bot reasoning picker clamping, complete queue/storage cleanup on gateway & chat deletion (#171), and overlay helper / localization consolidation (#172). Based on upstream vburojevic/hermes@8e751d5 with 0 upstream Git diff.",
+  "release_notes": "HermesNext 1.0.69 (Build 69) — Bot reasoning picker clamping, complete queue/storage cleanup on gateway & chat deletion (#171), and overlay helper / localization consolidation (#172). Based on upstream vburojevic/hermes@8e751d5 with 0 upstream Git diff."
 }

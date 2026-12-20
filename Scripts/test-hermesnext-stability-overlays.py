@@ -444,6 +444,9 @@ class StabilityOverlayTests(unittest.TestCase):
             "App/Model/ConversationModel.swift",
             "App/Views/Chat/TranscriptView.swift",
             "App/Model/AppModel.swift",
+            "App/Model/FollowUps.swift",
+            "App/Model/BotWorkspace.swift",
+            "App/Model/BotRoster.swift",
         ]
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
@@ -457,8 +460,14 @@ class StabilityOverlayTests(unittest.TestCase):
             self.assertIn("var hermesNextQuoteChatKey: String?", cm)
             self.assertIn("hermesNextForgetScopedStorage()", cm)
             self.assertIn("processes.cleared.\(gatewayID.uuidString).\(base)", cm)
+            self.assertEqual(cm.count('if !isBotChat { UserDefaults.standard.removeObject(forKey: "parts.\(stableKey)") }'), 2)
             self.assertIn("chat: conversation.hermesNextQuoteChatKey", (root / "App/Views/Chat/TranscriptView.swift").read_text(encoding="utf-8"))
-            self.assertIn("hermesNextGatewayPrefixes", (root / "App/Model/AppModel.swift").read_text(encoding="utf-8"))
+            am = (root / "App/Model/AppModel.swift").read_text(encoding="utf-8")
+            self.assertIn("hermesNextGatewayPrefixes", am)
+            self.assertIn("FollowUpQueueStore.hermesNextRemoveAll(gateway: botID)", am)
+            self.assertIn("static func hermesNextRemoveAll(gateway: UUID)", (root / "App/Model/FollowUps.swift").read_text(encoding="utf-8"))
+            self.assertIn("HermesNextQueueStorage.forgetChatStorage(gatewayID: bot.id, stableKey: session.stableID)", (root / "App/Model/BotWorkspace.swift").read_text(encoding="utf-8"))
+            self.assertIn("HermesNextQueueStorage.forgetBotOtherChatStorage(gatewayID: botID, key: key)", (root / "App/Model/BotRoster.swift").read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             for rel in rels:

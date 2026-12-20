@@ -56,4 +56,22 @@ enum HermesNextQueueStorage {
         }
         return (loadedQueue, loadedOutbox)
     }
+
+    /// Removes gateway-scoped per-chat UserDefaults entries when a single chat is deleted (#171).
+    static func forgetChatStorage(gatewayID: UUID, stableKey: String) {
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: "goal.\(gatewayID.uuidString).\(stableKey)")
+        defaults.removeObject(forKey: "parts.\(gatewayID.uuidString).\(stableKey)")
+        defaults.removeObject(forKey: "processes.cleared.\(gatewayID.uuidString).\(stableKey)")
+        defaults.removeObject(forKey: "quotes.\(gatewayID.uuidString).\(stableKey)")
+    }
+
+    /// Removes queue, outbox, paused flag, and gateway-scoped storage for a deleted Bot other-chat (#171).
+    static func forgetBotOtherChatStorage(gatewayID: UUID, key: String) {
+        let queueKey = "bot-\(gatewayID.uuidString)-\(key)"
+        FollowUpQueueStore.save([], key: queueKey)
+        FollowUpQueueStore.saveOutbox([], key: queueKey)
+        savePaused(false, key: queueKey)
+        forgetChatStorage(gatewayID: gatewayID, stableKey: key)
+    }
 }

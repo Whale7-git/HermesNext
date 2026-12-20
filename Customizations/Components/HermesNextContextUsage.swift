@@ -355,7 +355,7 @@ final class HermesNextContextUsageStore {
 
     private func cacheKey(for conversation: ConversationModel) -> String? {
         guard let sid = conversation.runtimeSessionID ?? conversation.sessionID, !sid.isEmpty else { return nil }
-        let gw = conversation.workspace?.bot.id.uuidString ?? "none"
+        let gw = (conversation.roster?.botID ?? conversation.workspace?.bot.id)?.uuidString ?? "none"
         let model = HermesNextContextFormatters.effectiveModelName(for: conversation) ?? "default"
         return "\(gw)|\(sid)|\(model)"
     }
@@ -377,7 +377,7 @@ struct HermesNextContextUsageRingButton: View {
     }
 
     private var prefetchTriggerKey: String {
-        let gw = conversation.workspace?.bot.id.uuidString ?? "none"
+        let gw = (conversation.roster?.botID ?? conversation.workspace?.bot.id)?.uuidString ?? "none"
         let sid = conversation.runtimeSessionID ?? conversation.sessionID ?? "none"
         let model = HermesNextContextFormatters.effectiveModelName(for: conversation) ?? "default"
         let online = conversation.gatewayRosterForCheckpoints?.state.isOnline == true ? "1" : "0"
@@ -589,7 +589,7 @@ struct HermesNextContextUsageSheet: View {
     }
 
     private var taskTriggerKey: String {
-        let gw = conversation.workspace?.bot.id.uuidString ?? "none"
+        let gw = (conversation.roster?.botID ?? conversation.workspace?.bot.id)?.uuidString ?? "none"
         let sid = conversation.runtimeSessionID ?? conversation.sessionID ?? "none"
         let model = HermesNextContextFormatters.effectiveModelName(for: conversation) ?? "default"
         let compacting = HermesNextContextUsageStore.shared.isCompacting(conversation) ? "1" : "0"
@@ -725,7 +725,7 @@ struct HermesNextContextUsageSheet: View {
         let token = RequestToken(
             requestID: UUID(),
             compactionGeneration: store.freshness(for: conversation),
-            gatewayID: conversation.workspace?.bot.id,
+            gatewayID: conversation.roster?.botID ?? conversation.workspace?.bot.id,
             sessionID: chatKey,
             model: HermesNextContextFormatters.effectiveModelName(for: conversation)
         )
@@ -782,7 +782,7 @@ struct HermesNextContextUsageSheet: View {
     }
 
     private func isCurrentToken(_ token: RequestToken) -> Bool {
-        let currentGW = conversation.workspace?.bot.id
+        let currentGW = conversation.roster?.botID ?? conversation.workspace?.bot.id
         let currentSID = conversation.sessionID ?? conversation.runtimeSessionID
         let currentModel = HermesNextContextFormatters.effectiveModelName(for: conversation)
         let store = HermesNextContextUsageStore.shared

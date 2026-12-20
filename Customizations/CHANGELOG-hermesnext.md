@@ -6,6 +6,11 @@
 - **本地灵动岛与后台通知**：无需 APNs 即可使用本地灵动岛（含步数/计划进度、单行计时器与 3 km 粗略定位按需保活）及独立后台完成/审批本地通知。
 - **聊天增强与多网关体验**：支持上下文用量详情与安全压缩、我的提问大纲跳转、多选消息导出 Markdown/TXT、Magpie 控制台、Bot 模型切换、多网关队列隔离与桌面快捷方式置顶。
 
+### Build 69 (December 20, 2026)
+
+- **Bot Reasoning Picker & Storage Cleanup (#171)**: Clamp `HermesNextBotEditModelSection` reasoning effort selection against the active model's declared efforts to prevent blank Picker tags after switching default models; remove orphaned `FollowUpQueues/` and `Outbox/` directories on gateway deletion (`FollowUpQueueStore.hermesNextRemoveAll`), clean gateway-scoped chat storage on single chat / Bot other-chat deletion, guard legacy `parts.` removal in `letGoForFreshStart()`, and resolve `HermesNextContextUsage` gateway ID with `roster?.botID ?? workspace?.bot.id`.
+- **Overlay & Localization Consolidation (#172)**: Unify duplicated overlay patch helpers (`ux_common.py`, `stability_common.py`, `chat_tools_common.py`) onto `common.py` and fold `zh-Hans-b64.json` / `zh-Hans-b65.json` into `zh-Hans-upstream-additions.json`.
+
 ### Build 68 (December 20, 2026)
 
 - **Push APNs Re-Registration (#151)**: Re-register for remote notifications in `PushCenter.refreshAuthorization()` whenever notification permission is enabled in iOS Settings and `deviceToken` is still `nil`, avoiding a cold restart.

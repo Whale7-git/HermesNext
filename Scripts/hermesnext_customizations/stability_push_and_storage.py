@@ -432,6 +432,12 @@ def apply_chat_storage_gateway_scope_fix(root: pathlib.Path) -> bool:
                 "            if !isBotChat { UserDefaults.standard.removeObject(forKey: \"parts.\\(stableKey)\") }\n",
             ),
             (
+                "        if let stableKey {\n"
+                "            UserDefaults.standard.removeObject(forKey: \"parts.\\(stableKey)\")\n",
+                "        if let stableKey {\n"
+                "            if !isBotChat { UserDefaults.standard.removeObject(forKey: \"parts.\\(stableKey)\") }\n",
+            ),
+            (
                 "        if let cacheKey { await TranscriptCache.removeNow(cacheKey) }\n"
                 "    }\n",
                 "        hermesNextForgetScopedStorage()\n"
@@ -451,6 +457,7 @@ def apply_chat_storage_gateway_scope_fix(root: pathlib.Path) -> bool:
                 "        UserDefaults.standard.removeObject(forKey: \"effort.\\(botID.uuidString)\")\n",
                 "        UserDefaults.standard.removeObject(forKey: \"model.\\(botID.uuidString)\")\n"
                 "        UserDefaults.standard.removeObject(forKey: \"effort.\\(botID.uuidString)\")\n"
+                "        FollowUpQueueStore.hermesNextRemoveAll(gateway: botID)\n"
                 "        let hermesNextGatewayPrefixes = [\n"
                 "            \"goal.\\(botID.uuidString).\",\n"
                 "            \"parts.\\(botID.uuidString).\",\n"
@@ -460,6 +467,67 @@ def apply_chat_storage_gateway_scope_fix(root: pathlib.Path) -> bool:
                 "        for key in UserDefaults.standard.dictionaryRepresentation().keys where hermesNextGatewayPrefixes.contains(where: key.hasPrefix) {\n"
                 "            UserDefaults.standard.removeObject(forKey: key)\n"
                 "        }\n",
+            ),
+        ],
+        "App/Model/FollowUps.swift": [
+            (
+                "    static func loadOutbox(key: String) -> [OutboxItem] {\n"
+                "        read(key: key, in: outboxes)\n"
+                "    }\n",
+                "    static func loadOutbox(key: String) -> [OutboxItem] {\n"
+                "        read(key: key, in: outboxes)\n"
+                "    }\n"
+                "\n"
+                "    /// Removes all persisted queue and outbox folders (including attachment blobs) for a removed gateway (#171).\n"
+                "    static func hermesNextRemoveAll(gateway: UUID) {\n"
+                "        let prefixes = [\n"
+                "            \"gw-\\(gateway.uuidString)-\",\n"
+                "            \"bot-\\(gateway.uuidString)-\",\n"
+                "        ]\n"
+                "        let pathPrefixes = [queues, outboxes].flatMap { root in\n"
+                "            prefixes.map { \"\\(root)/\\($0)\" }\n"
+                "        }\n"
+                "        tickets += 1\n"
+                "        for key in Array(unwritten.keys) where pathPrefixes.contains(where: { key.hasPrefix($0) }) {\n"
+                "            unwritten.removeValue(forKey: key)\n"
+                "        }\n"
+                "        let roots = [\n"
+                "            HermesStorage.supportRoot.appending(path: queues, directoryHint: .isDirectory),\n"
+                "            HermesStorage.supportRoot.appending(path: outboxes, directoryHint: .isDirectory),\n"
+                "        ]\n"
+                "        let previous = lastWrite\n"
+                "        lastWrite = Task {\n"
+                "            await previous?.value\n"
+                "            await performRemoveGateway(prefixes: prefixes, roots: roots)\n"
+                "        }\n"
+                "    }\n"
+                "\n"
+                "    @concurrent\n"
+                "    private nonisolated static func performRemoveGateway(prefixes: [String], roots: [URL]) async {\n"
+                "        let manager = FileManager.default\n"
+                "        for root in roots {\n"
+                "            guard let items = try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { continue }\n"
+                "            for item in items where prefixes.contains(where: { item.lastPathComponent.hasPrefix($0) }) {\n"
+                "                try? manager.removeItem(at: item)\n"
+                "            }\n"
+                "        }\n"
+                "    }\n",
+            ),
+        ],
+        "App/Model/BotWorkspace.swift": [
+            (
+                "        // What waited to go in it goes with it.\n",
+                "        HermesNextQueueStorage.forgetChatStorage(gatewayID: bot.id, stableKey: session.stableID)\n"
+                "        // What waited to go in it goes with it.\n",
+            ),
+        ],
+        "App/Model/BotRoster.swift": [
+            (
+                "    private func dropChat(_ name: String, id: String) {\n"
+                "        let key = BotChats.key(name, chatID: id)\n",
+                "    private func dropChat(_ name: String, id: String) {\n"
+                "        let key = BotChats.key(name, chatID: id)\n"
+                "        HermesNextQueueStorage.forgetBotOtherChatStorage(gatewayID: botID, key: key)\n",
             ),
         ],
     }
