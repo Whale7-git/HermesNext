@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.70",
-          "buildVersion": "70",
-          "date": "2026-12-20T16:03:47Z",
-          "localizedDescription": "HermesNext 1.0.70 / build70. HermesNext 1.0.70 (建设70)——同步上游 vburojevic/hermes@33dce88 (#175),上行-sync.yml中真实的重叠验证,去掉未用过的PushCenter死锚活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活活\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build70)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build70/HermesNext-build70-unsigned.ipa",
-          "size": 41962643,
+          "version": "1.0.71",
+          "buildVersion": "71",
+          "date": "2026-12-20T16:44:13Z",
+          "localizedDescription": "HermesNext 1.0.71/build71. HermesNext 1.0.71 (建造71)——在非无锚时确定已解决问题的收件位置(#179),坚持选定的聊天过滤器贯穿发射(#183),在代码块中添加一个折叠线(#182),并刷新docs/HANDOFF.md(#187)。\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build71)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build71/HermesNext-build71-unsigned.ipa",
+          "size": 41972558,
           "minOSVersion": "26.0",
-          "sha256": "7d45d0364784fb99b914d42f42c6117ba158ec49adaaed040b008564095e6445"
+          "sha256": "ba4644331ac87c3dedcf26be9fa83f6e2f52061ab23156fc742d220572e7938b"
         }
       ]
     }
