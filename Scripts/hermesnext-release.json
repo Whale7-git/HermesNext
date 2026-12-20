@@ -1,7 +1,7 @@
 {
-  "version": "1.0.66",
-  "build": 66,
+  "version": "1.0.67",
+  "build": 67,
   "upstream_sha": "8e751d5",
-  "notes": "HermesNext 1.0.66 (Build 66) — 修复历史已失败的助手团队卡片反复黏附到后续每一条新回复上（杀掉 App 仍复现）且耗时持续增长的问题（#159）：unanchoredTeamIDs 仅挂载仍在运行（isLive）的未锚定团队，reconcile 优先使用子任务真实 completed_at 时间戳。受保护上游源码保持 0 diff。",
-  "release_notes": "HermesNext 1.0.66 (Build 66) — 修复历史已失败的助手团队卡片反复黏附到后续每一条新回复上（杀掉 App 仍复现）且耗时持续增长的问题（#159）：unanchoredTeamIDs 仅挂载仍在运行（isLive）的未锚定团队，reconcile 优先使用子任务真实 completed_at 时间戳。受保护上游源码保持 0 diff。"
+  "notes": "HermesNext 1.0.67 (Build 67) — 集中修复 4 项聊天残留状态与跨网关串态问题（#162–#165）：远端新回复自动清理过期可重试错误、Ask Aside/后台等待行休眠清理与手动关闭、/goal 置顶栏按网关 UUID 隔离、HelperStore 会话重置与活跃团队优先。受保护上游源码保持 0 diff。",
+  "release_notes": "HermesNext 1.0.67 (Build 67) — 集中修复 4 项聊天残留状态与跨网关串态问题（#162–#165）：远端新回复自动清理过期可重试错误、Ask Aside/后台等待行休眠清理与手动关闭、/goal 置顶栏按网关 UUID 隔离、HelperStore 会话重置与活跃团队优先。受保护上游源码保持 0 diff。"
 }
