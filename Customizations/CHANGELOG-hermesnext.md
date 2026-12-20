@@ -6,6 +6,11 @@
 - **本地灵动岛与后台通知**：无需 APNs 即可使用本地灵动岛（含步数/计划进度、单行计时器与 3 km 粗略定位按需保活）及独立后台完成/审批本地通知。
 - **聊天增强与多网关体验**：支持上下文用量详情与安全压缩、我的提问大纲跳转、多选消息导出 Markdown/TXT、Magpie 控制台、Bot 模型切换、多网关队列隔离与桌面快捷方式置顶。
 
+### Build 70 (December 20, 2026)
+
+- **Upstream Sync (#175)**: Sync upstream `vburojevic/hermes@33dce88` (2 commits: `CHANGELOG.md` and relay cleartext test ciphertext filtering).
+- **CI & Overlay Hygiene**: Switch `upstream-sync.yml` to real `check-hermesnext-overlays.py --allow-degraded` validation instead of grepping unit-test `::warning::` output; remove unused `PushCenter.swift` dead anchor guard from `live_activity.py`; update self-hosted `HermesNext-CI` (`build-hermesnext.yml`) to skip duplicate same-SHA releases, trigger `hermesnext-sidestore-source.yml`, and send optional Bark notifications.
+
 ### Build 69 (December 20, 2026)
 
 - **Bot Reasoning Picker & Storage Cleanup (#171)**: Clamp `HermesNextBotEditModelSection` reasoning effort selection against the active model's declared efforts to prevent blank Picker tags after switching default models; remove orphaned `FollowUpQueues/` and `Outbox/` directories on gateway deletion (`FollowUpQueueStore.hermesNextRemoveAll`), clean gateway-scoped chat storage on single chat / Bot other-chat deletion, guard legacy `parts.` removal in `letGoForFreshStart()`, and resolve `HermesNextContextUsage` gateway ID with `roster?.botID ?? workspace?.bot.id`.
