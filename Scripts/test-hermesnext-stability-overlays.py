@@ -493,6 +493,7 @@ class StabilityOverlayTests(unittest.TestCase):
             for rel in (
                 "Packages/HermesKit/Sources/HermesKit/Transcript/SettledQuestion.swift",
                 "App/Model/ConversationModel.swift",
+                "App/Views/Chat/TranscriptView.swift",
             ):
                 dst = root / rel
                 dst.parent.mkdir(parents=True, exist_ok=True)
