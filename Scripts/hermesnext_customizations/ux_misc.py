@@ -233,7 +233,7 @@ def apply_code_block_wrap_toggle(root):
                         .font(Theme.Typography.caption.weight(.medium))
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(wrapLines ? Theme.accent : Theme.secondaryText)
+                    .foregroundStyle(wrapLines ? Theme.primaryText : Theme.secondaryText)
                     .accessibilityLabel(wrapLines ? Text("Scroll sideways") : Text("Wrap lines"))
                     .padding(.trailing, 10)
                 }
