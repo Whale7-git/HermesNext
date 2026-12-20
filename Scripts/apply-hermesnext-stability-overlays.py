@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply HermesNext stability overlays (HelperTracker team dedup + resting/localItems + Inspector team tab + helper completeness + unanchored live-only fixes) to a disposable build checkout."""
+"""Apply HermesNext stability overlays (HelperTracker team dedup + resting/localItems + Inspector team tab + helper completeness + unanchored live-only + chat lifecycle fixes) to a disposable build checkout."""
 import argparse
 import json
 import pathlib
@@ -9,6 +9,12 @@ SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+from hermesnext_customizations.stability_chat_lifecycle import (
+    apply_aside_and_background_stale_fix,
+    apply_goal_gateway_scope_fix,
+    apply_helper_store_session_reset_fix,
+    apply_retryable_turn_error_cleanup,
+)
 from hermesnext_customizations.stability_common import warning
 from hermesnext_customizations.stability_conversation import (
     apply_model_settings_fix,
@@ -38,6 +44,10 @@ def main():
         "inspector_team_tab_fix": apply_inspector_team_tab_fix(args.root),
         "helper_team_completeness_fix": apply_helper_team_completeness_fix(args.root),
         "helper_team_unanchored_live_fix": apply_helper_team_unanchored_live_fix(args.root),
+        "retryable_turn_error_cleanup": apply_retryable_turn_error_cleanup(args.root),
+        "aside_and_background_stale_fix": apply_aside_and_background_stale_fix(args.root),
+        "goal_gateway_scope_fix": apply_goal_gateway_scope_fix(args.root),
+        "helper_store_session_reset_fix": apply_helper_store_session_reset_fix(args.root),
         "model_settings_fix": apply_model_settings_fix(args.root),
     }
     if args.report:

@@ -6,6 +6,14 @@
 - **本地灵动岛与后台通知**：无需 APNs 即可使用本地灵动岛（含步数/计划进度、单行计时器与 3 km 粗略定位按需保活）及独立后台完成/审批本地通知。
 - **聊天增强与多网关体验**：支持上下文用量详情与安全压缩、我的提问大纲跳转、多选消息导出 Markdown/TXT、Magpie 控制台、Bot 模型切换、多网关队列隔离与桌面快捷方式置顶。
 
+### Build 67 (December 20, 2026)
+
+- **Chat Lifecycle (#162–#165):** 集中修复 4 项聊天残留状态与跨网关串态问题：
+  - **Retryable Error (#162):** 远端/其他设备开始运行或落库更新回复后，自动清除过期的可重试 `turnError` 失败卡片，避免误重发旧消息。
+  - **Aside & Background (#163):** 会话休眠（`session.reclaimed`）或新会话重置时自动清理未完成的 Ask Aside 与后台运行等待项，并为 `BackgroundStartedLine` 增加手动关闭按钮。
+  - **Goal Isolation (#164):** `/goal` 置顶目标栏在 `UserDefaults` 中按网关 UUID 隔离存储，彻底避免多网关同名 Bot 串态。
+  - **HelperStore (#165):** `latestTeamID`（`⌥⌘T`）优先打开活跃或已锚定的助手团队，并在 Bot 压缩生效或新会话重置时清理旧 `HelperStore` 内存态。
+
 ### Build 66 (December 20, 2026)
 
 - **Helpers (#159):** 修复历史已失败的助手团队卡片反复黏附到后续每一条新回复上（杀掉 App 重开仍复现）且耗时持续增长的问题：`HelperStore.unanchoredTeamIDs` 改为仅挂载仍在运行（`isLive`）的未锚定团队，`HelperTracker.reconcile` 优先采用 `completed_at` 作为团队完成时间。
