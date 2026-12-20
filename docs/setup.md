@@ -51,6 +51,10 @@ shows the status passes the action, so the feature's model makes the call. A fix
 - asks first when it restarts something or changes every profile, and says what it changed;
 - checks again afterwards, so the state shown is the gateway's, not the app's guess.
 
+A fix that opens a gateway's sheet from a Settings page (Link Bot Mode…, Sign In…, Pair a
+Device) opens it over Settings on iPhone and iPad (`WindowRouter.overSettings`), so closing it
+lands back on the page that asked, not on the chat behind Settings.
+
 ### 1.3 Steps elsewhere
 
 `SetupStatus.steps` are `SetupStep`s: a sentence that says what to do and where ("On the
@@ -148,6 +152,16 @@ or a password (`HERMES_DASHBOARD_BASIC_AUTH_USERNAME`, `…_PASSWORD` and `…_S
 later) takes its token from `webapp/session-token` in its Hermes folder (usually `~/.hermes`) on
 its computer, signed in with Session token. Docs: `user-guide/bot-mode`,
 `user-guide/features/web-dashboard`.
+
+**Edit Gateway fills in the address.** Turning Bot Mode on with the address empty fills in the
+usual one (`BackendLink.suggestedURL`, HermesKit): the gateway's host on port 9119 for an http
+gateway; for an https gateway its own origin, or port 9119 when the gateway has a port of its own
+(Tailscale Serve's `https://mac.tailnet.ts.net:8642` is the gateway there, never the backend).
+When that address doesn't answer as a backend, the first of the others that does takes its place
+(`BackendLink.candidateURLs`): the host's https root, where Tailscale Serve often shares the
+dashboard behind a proxy that gives `hermes serve` its own Host header, then port 9119, then the
+gateway's own origin (a proxy on a port of its own may share it with the backend). Nothing changes
+once the address is edited.
 
 **Edit Gateway checks the address.** When Bot Mode turns on, 0.6 s after the address stops
 changing, on Check Again and on Save, it reads `GET /api/status` (no sign-in, through the Access
@@ -914,7 +928,7 @@ runs.
 | `turn-isolation` | `dashboard.turn_isolation: true` |
 | `no-driver` | `groups.capabilities.driver: false` |
 | `gateway-stopped` | `/api/status.gateway_running: false` |
-| (relay, `--session-relay`) | `--relay-state unavailable\|starting\|local\|ready` (and `--relay-reason <code>`), or `POST /api/mock/relay {"state", "reason", "close"}` while it runs (`{}` is ready again; `close: true` also closes open sockets with 4513): §4.25's states and the 4513 cards. Each `/api/status` read is logged with its number (`[backend] status read N: session_relay …`), so Check Again and the 4 s re-reads can be counted |
+| (relay, `--session-relay`) | `--relay-state unavailable\|starting\|local\|ready` (and `--relay-reason <code>`), or `POST /api/mock/relay {"state", "reason", "close", "stalled"}` while it runs (`{}` is ready again; `close: true` also closes open sockets with 4513; `stalled: SECONDS` refuses sockets that long, then keeps the unavailable verdict on status with `gateway_running` true until a socket gets through, as after a gateway stall; a stopped gateway says `gateway_running: false`): §4.25's states and the 4513 cards. Each `/api/status` read is logged with its number (`[backend] status read N: session_relay …`), so Check Again and the 4 s re-reads can be counted |
 | (relay, `--session-relay`) | `--active-agents COUNT`, or `POST /api/mock/active-agents {"count"}` (`null` counts the turns running): `/api/status.active_agents`, which the restart warning reads ([plugins.md](plugins.md) §2) |
 | `update` | `GET /api/hermes/update/check` says 12 commits behind; Update Hermes… (or /update) runs about 9 s, its log growing like the real one (an earlier run first, colour codes, a `\r` progress line, indented details; a 2 s "restart" answers 502), and moves the version to 0.22.0 |
 | `update-fails`, `update-owes`, `update-refused`, `update-slow` | the update exits 1 on a merge conflict; a partial run owes a plugin reinstall; Hermes runs from the desktop app bundle and refuses; the same run over 36 s (screenshots under load) |

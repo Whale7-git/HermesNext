@@ -119,10 +119,13 @@ File menu and Settings → Gateways, and in Quick Open. The sheet (`macPairShown
   switcher's snapshot, another window in front on the Mac).
 - Below it: the gateway, "Bot Mode included" (and "asks for the password" for password sign-in),
   and "Anyone who scans this code can use your Hermes. Show it only to devices you own."
-- A gateway on a loopback address (`localhost`, `127.*`, `::1`) can't pair: the sheet says other
-  devices can't reach it and offers Edit Gateway… to give it a Tailscale or network address. A Bot
-  Mode backend on a loopback address is left out of the code; the gateway still pairs and the sheet
-  says Bot Mode stays on this device.
+- A gateway on a loopback address (`localhost`, `127.*`, `::1`) pairs over Tailscale when it can
+  (§2.1). Otherwise the sheet (`macPairLocal`) says it only works on this machine, to turn on
+  Tailscale on this Mac and the iPhone or give the gateway an address the iPhone can reach, and
+  offers Edit Gateway… and Check Again. A Bot Mode backend on a loopback address is left out of the
+  code; the gateway still pairs and the sheet says Bot Mode stays on this device.
+- The sheet is a fixed 460 × 620 pt on the Mac, from Settings as from a chat window: its content
+  scrolls, and a scroll view has no height of its own to size a sheet by.
 
 **Scanning.** Scan Pairing Code uses VisionKit's `DataScannerViewController` where it's supported;
 elsewhere the sheet says to use the Camera app, which opens the link in Hermes. A code that isn't a
@@ -145,10 +148,79 @@ Hermes link says "That isn't a Hermes pairing code."; a `hermesapp` link that is
   (iOS fails the first try while it asks for Local Network access). "Signing in to Bot Mode…" has
   20 s and reads the roster once. If only Bot Mode fails, **Connect Without Bot Mode** saves the
   gateway alone.
+- A link opened from elsewhere asks in a half-height sheet on iPhone, which grows to full height
+  when connecting fails or an access gateway refuses, so the card below is in view.
 - A failure shows its row from `docs/errors.md` (§5 for the gateway, §7 for Bot Mode) in a card:
   what happened, why, the fix, and Check Again, which runs the step-by-step check against the
   code's address and key. A Bot Mode row adds "Chats work without Bot Mode.".
 - An update keeps the saved gateway's Bot Mode when the code has none.
+
+### 2.1 Pairing over Tailscale
+
+The Mac's own gateway usually listens on `127.0.0.1:8642`, which no other device can reach. When
+Tailscale is up on the Mac, Pair a Device (`TailnetReach`) finds the Mac's tailnet address (a
+`utun` interface holding 100.64.0.0/10 or fd7a:115c:a1e0::/48, IPv4 first) and its MagicDNS name:
+the address's reverse lookup, within 3 s, kept only when it's a `.ts.net` name that resolves back
+to the address (another resolver could name any host, and the code would carry the API key
+there). It asks `GET /v1/health` at once, each request given 6 s (8 s in all; a busy Mac answers
+its own health check slowly), and decides with `TailnetVerdict` (HermesKit, tested):
+
+1. at `https://<name>:<port>`, the gateway's own port: **Tailscale Serve** (`tailscale serve --bg
+   --https=8642 http://127.0.0.1:8642`), Tailscale's certificate, the gateway still on loopback;
+2. at `http://<address>:<port>`: a gateway that binds every network (`API_SERVER_HOST=0.0.0.0`,
+   or `platforms.api_server.host` in config.yaml, which wins over it);
+3. on loopback, to tell the two failures below apart.
+
+The backend's `/api/status` is asked where the gateway answered, and counts on 2xx or 401: a
+loopback `hermes serve` answers 400 to a Host header that isn't its own. Behind Serve it's asked
+on its own port and at the name's https root (`https://<name>`, where people often share the
+dashboard through a proxy that gives `hermes serve` its own Host header). The root counts only as
+a backend's 2xx status with the same `version` as the backend on this Mac, since Serve can share
+anything there (`TailnetVerdict.servedBackend`); another Hermes of that version would pass too, and
+its backend would refuse the token (`bot.refused`). An Automatic sign-in travels as Session token
+with the token the backend has now, read from its loopback rendezvous file: Hermes 1.0 keeps the
+token out of its start page, so no other device could find it. Hermes mints a new one when the
+backend restarts (unless `HERMES_DASHBOARD_SESSION_TOKEN` pins it), and the other device then
+reads `bot.refused` until the code is scanned again.
+
+- **Hermes answers there** (`macPairTailscale`): the code carries the name (https) or the address
+  in place of the loopback one, same port and key, and the backend where it answered. Below
+  the code: "Over Tailscale. Turn on Tailscale on your iPhone or iPad, signed in to the same
+  tailnet."
+- **Tailscale is up but Hermes listens on this Mac only** (`macPairListensLocally`): it answers on
+  loopback alone. The sheet shows the Tailscale Serve command for the gateway's loopback host and
+  port, with Copy: "Only devices on your tailnet reach it, over HTTPS, and your API key still
+  guards it. If the tailscale command is missing, turn on its command-line tool in Tailscale's
+  settings." Serve also needs MagicDNS and HTTPS certificates on in the tailnet, which it asks
+  for. Below, "Without Tailscale Serve:" `hermes config set API_SERVER_HOST 0.0.0.0` and `hermes
+  gateway restart`: "The gateway then listens on every network this Mac joins. Don't use this with
+  Tailscale Serve on the same port." Serve listens on that port at the tailnet address, so a
+  gateway that also binds 0.0.0.0 on it fails with "address already in use" and parks its API
+  server. Then Check Again.
+- **Hermes isn't answering on this Mac** (`macPairNotAnswering`): nothing answers on loopback
+  either, so the gateway is stopped or still starting (a restart, `hermes update`). "Nothing
+  answers at <address>. After a restart or an update it can take a minute to come back. If it
+  doesn't, start it, then Check Again:" and `hermes gateway restart`.
+- **Behind Tailscale Serve** (`macPairServeGatewayDown`): as above, but Serve answered for the
+  port (a 502, nothing behind it): the gateway most likely binds 0.0.0.0 and collides with Serve.
+  "Tailscale Serve shares port <port> on your tailnet, but nothing answers at <address>. Keep the
+  gateway on this Mac only, then Check Again:" with `hermes config set API_SERVER_HOST 127.0.0.1`
+  and `hermes gateway restart`.
+- **No Tailscale**: the loopback state in §2.
+
+The Mac's welcome card says the same in one line once its local gateway runs: "Your iPhone can
+reach it over Tailscale (<address>)." or "Tailscale is on, but Hermes listens on this Mac only.
+Pair a Device shows the fix." (`macWelcomeTailscale`, `macWelcomeListensLocally`).
+
+On the iPhone and iPad a tailnet gateway is plain `http`, which App Transport Security refuses for
+addresses that aren't local since iOS 17 (and `NSAllowsLocalNetworking` turns
+`NSAllowsArbitraryLoads` off). The app's ATS exceptions name Tailscale's two ranges and `ts.net`
+with its subdomains: the tailnet encrypts that traffic itself. A tailnet gateway that times out
+while Tailscale is off on the device says so (`conn.timeout`, `docs/errors.md` §5.2).
+
+Debug builds take `-HERMES_TAILNET_ADDRESS <address>|none` and `-HERMES_TAILNET_NAME <name>|none`
+to stand in for the Mac's tailnet address and name, so each state can be seen against the mocks
+(`docs/development.md`).
 
 Not built yet:
 

@@ -31,6 +31,22 @@ The first public beta, for iPhone, iPad and Mac.
   notifications, pairing links only Hermes opens, and content that can't approve commands or reach
   your network.
 
+### Build 2612191706 (December 19, 2026)
+
+- **Pairing:** Bot Mode pairs over Tailscale with its session token, and Edit Gateway finds the backend (#387)
+
+### Build 2612191455 (December 19, 2026)
+
+- **Settings:** gateway sheets open over Settings, and two sheets fit the largest text (#382)
+- **Pairing:** Pair a Device finds a gateway shared with Tailscale Serve and says when Hermes isn't running (#384)
+
+### Build 2612191042 (December 19, 2026)
+
+- **Performance:** reuse Bot session mappings when preparing unread badge lists
+- **Talk:** the Bot's voice plays for every reply, even when the gateway's voice stalls, sends nothing or fails
+- **Perf:** measure real 60/120 Hz presentation hitching and DEBUG send-to-settled signposts
+- **Pairing:** pair an iPhone over Tailscale, fix Pair a Device in Settings and the tour on iPhone Duo (#381)
+
 ### Build 2612172036 (December 17, 2026)
 
 - **Share:** the Mac release puts Hermes in the Share menu
