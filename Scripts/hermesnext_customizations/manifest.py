@@ -197,6 +197,9 @@ def write_build_manifest(root, result):
         ("bot_compact_single_flight", "Bot Compaction Single-Flight & No Auto-Replay", "ConversationModel", bool(chat_tools.get("bot_compact_single_flight"))),
         ("chat_questions_outline", "My Questions Outline & Row Jump", "ChatScreen · TranscriptView", bool(chat_tools.get("chat_questions_outline"))),
         ("chat_message_export", "Multi-Select Message Markdown/TXT Export", "ChatScreen · User/Voice/Assistant Bubbles", bool(chat_tools.get("chat_message_export"))),
+        ("settled_question_missing_anchor_fix", "Settled Question Missing Anchor Guard", "SettledQuestion · ConversationModel", bool(stability.get("settled_question_missing_anchor_fix"))),
+        ("persist_inbox_show", "Persist Selected Chats Filter Across Launches", "InboxList · BotWorkspace", bool(ux.get("persist_inbox_show"))),
+        ("code_block_wrap_toggle", "Code Block Wrap Lines Toggle", "App/Views/Markdown/CodeBlockView.swift", bool(ux.get("code_block_wrap_toggle"))),
     ])
 
     rows = []

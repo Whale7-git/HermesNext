@@ -169,3 +169,84 @@ def apply_bot_chat_title_uitest_fix(root):
         # Upstream already refactored this test; treat as gracefully resolved.
         return True
     return _apply_atomic_patches([(target, [(old, new)])], "bot chat title uitest fix")
+
+
+def apply_persist_inbox_show(root):
+    """#183: persist the selected Chats origin filter (InboxShow) across app launches in Release."""
+    inbox_old = """    /// Each launch starts with this app's chats. `-HERMES_INBOX_SHOW all|otherPlatforms|scheduled`
+    /// starts with another choice, for screenshots.
+    static var atLaunch: InboxShow {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "HERMES_INBOX_SHOW").flatMap(InboxShow.init(rawValue:)) ?? .thisApp
+        #else
+        .thisApp
+        #endif
+    }"""
+    inbox_new = """    static let savedKey = "hermesnext.inbox.show"
+
+    static func restored(from defaults: UserDefaults = .standard) -> InboxShow {
+        defaults.string(forKey: savedKey).flatMap(InboxShow.init(rawValue:)) ?? .thisApp
+    }
+
+    /// Restores the last selected Chats filter across launches; in DEBUG, `-HERMES_INBOX_SHOW` overrides it for screenshots.
+    static var atLaunch: InboxShow {
+        #if DEBUG
+        if let override = UserDefaults.standard.string(forKey: "HERMES_INBOX_SHOW").flatMap(InboxShow.init(rawValue:)) {
+            return override
+        }
+        #endif
+        return restored()
+    }"""
+    workspace_old = """    var inboxShow = InboxShow.atLaunch"""
+    workspace_new = """    var inboxShow = InboxShow.atLaunch {
+        didSet {
+            UserDefaults.standard.set(inboxShow.rawValue, forKey: InboxShow.savedKey)
+        }
+    }"""
+    return _apply_atomic_patches(
+        [
+            (root / "App/Model/InboxList.swift", [(inbox_old, inbox_new)]),
+            (root / "App/Model/BotWorkspace.swift", [(workspace_old, workspace_new)]),
+        ],
+        "persist inbox show",
+    )
+
+
+def apply_code_block_wrap_toggle(root):
+    """#182: add a per-block Wrap / Unwrap toggle to CodeBlockView while keeping >400-char safety wrap and full Copy."""
+    state_old = """    @State private var copied = false"""
+    state_new = """    @State private var copied = false
+    @State private var wrapLines = false"""
+    header_old = """                Spacer()
+                Button {
+                    Pasteboard.copy(code)"""
+    header_new = """                Spacer()
+                let forcedWrap = CodeBlockLayout.wraps(CodeBlockLayout.shown(code).text)
+                if !forcedWrap {
+                    Button {
+                        withAnimation(Theme.snappy) { wrapLines.toggle() }
+                    } label: {
+                        Label(
+                            wrapLines ? String(localized: "Unwrap") : String(localized: "Wrap"),
+                            systemImage: wrapLines ? "arrow.right.to.line" : "arrow.turn.down.left"
+                        )
+                        .font(Theme.Typography.caption.weight(.medium))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(wrapLines ? Theme.accent : Theme.secondaryText)
+                    .accessibilityLabel(wrapLines ? Text("Scroll sideways") : Text("Wrap lines"))
+                    .padding(.trailing, 10)
+                }
+                Button {
+                    Pasteboard.copy(code)"""
+    branch_old = """            if CodeBlockLayout.wraps(shown.text) {"""
+    branch_new = """            if CodeBlockLayout.wraps(shown.text) || wrapLines {"""
+    return _apply_atomic_patches(
+        [
+            (
+                root / "App/Views/Markdown/CodeBlockView.swift",
+                [(state_old, state_new), (header_old, header_new), (branch_old, branch_new)],
+            )
+        ],
+        "code block wrap toggle",
+    )

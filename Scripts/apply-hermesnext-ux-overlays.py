@@ -16,6 +16,8 @@ from hermesnext_customizations.ux_composer_attachments import apply_composer_att
 from hermesnext_customizations.ux_misc import (
     apply_apps_and_tools_cancel_fix,
     apply_bot_chat_title_uitest_fix,
+    apply_code_block_wrap_toggle,
+    apply_persist_inbox_show,
     apply_relative_time_localization,
     apply_session_branch_omit_messages_fix,
 )
@@ -97,6 +99,8 @@ def apply(root):
         "bot_forwarded_queue": apply_bot_forwarded_queue(root),
         "plugin_survey_resilience": apply_plugin_survey_resilience(root),
         "bot_chat_title_uitest_fix": apply_bot_chat_title_uitest_fix(root),
+        "persist_inbox_show": apply_persist_inbox_show(root),
+        "code_block_wrap_toggle": apply_code_block_wrap_toggle(root),
     }
     result["waiting_queue_migration"] = (
         result["queue_store_safe_write"] and result["gateway_scoped_queue_key"]

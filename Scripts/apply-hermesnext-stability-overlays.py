@@ -28,6 +28,9 @@ from hermesnext_customizations.stability_helper_team import (
 from hermesnext_customizations.stability_helper_unanchored import (
     apply_helper_team_unanchored_live_fix,
 )
+from hermesnext_customizations.stability_settled_question import (
+    apply_settled_question_missing_anchor_fix,
+)
 from hermesnext_customizations.stability_push_and_storage import (
     apply_chat_storage_gateway_scope_fix,
     apply_push_apns_reregister_fix,
@@ -59,6 +62,7 @@ def main():
         "push_widget_and_away_hardening": apply_push_widget_and_away_hardening(args.root),
         "chat_storage_gateway_scope_fix": apply_chat_storage_gateway_scope_fix(args.root),
         "model_settings_fix": apply_model_settings_fix(args.root),
+        "settled_question_missing_anchor_fix": apply_settled_question_missing_anchor_fix(args.root),
     }
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
