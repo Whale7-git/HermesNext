@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.65",
-          "buildVersion": "65",
-          "date": "2026-12-20T07:31:05Z",
-          "localizedDescription": "HermesNext 1.0.65 / build65. HermesNext 1.0.65 (Build 65) — 同步上游 vburojevic/hermes@8e751d5（含 Bot 模式 4513 断流自动重连、Tailscale 配对与大字号弹窗适配等 8 项更新）并集中修复 7 项问题：① 适配 gateway_order 与欢迎页语言按钮锚点，补齐 9 条简体中文漏翻并解耦 About 页编译依赖（#148）；② 修复等待队列迁移 queue/outbox 互斥跳过，改为独立迁移并先落盘回读校验再清理旧键（#149）；③ 修复上下文用量 RPC 4001 重试未清失效 runtimeSessionID，改为 forceRefresh 强制重新附着（#150）；④ 阻断降级诊断构建进入正式发布与 SideStore 源（#152）；⑤ 灵动岛本地模式启动时清理孤儿活动并补齐 15 分钟 staleDate（#153）；⑥ 修复 manifest 准备校验、同步工作流警告检测与 MagpieQuota 测试夹具（#155）；⑦ 收紧 Bark 测试推送为仅允许同源重定向，保留局域网/Tailscale 自建 http 支持（#156）。受保护上游源码保持 0 diff。\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build65)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build65/HermesNext-build65-unsigned.ipa",
-          "size": 41940008,
+          "version": "1.0.66",
+          "buildVersion": "66",
+          "date": "2026-12-20T08:29:49Z",
+          "localizedDescription": "HermesNext 1.0.66 / build66. HermesNext 1.0.66 (Build 66) — 修复历史已失败的助手团队卡片反复黏附到后续每一条新回复上（杀掉 App 仍复现）且耗时持续增长的问题（#159）：unanchoredTeamIDs 仅挂载仍在运行（isLive）的未锚定团队，reconcile 优先使用子任务真实 completed_at 时间戳。受保护上游源码保持 0 diff。\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build66)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build66/HermesNext-build66-unsigned.ipa",
+          "size": 41939018,
           "minOSVersion": "26.0",
-          "sha256": "456018f76e22e95ac1f81e57285c8e49ab95edec1d7eb56bdcc9da3d4cb18c4d"
+          "sha256": "5ba033bbe2d253dff2614b8af5959206ece955e8d1c673064ce442882ec4534f"
         }
       ]
     }
