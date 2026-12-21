@@ -256,7 +256,7 @@ class CustomizationsTests(unittest.TestCase):
             self.assertIn('id: "url_scheme"', manifest_text)
             self.assertIn('id: "local_live_activity"', manifest_text)
             self.assertIn('id: "about_customizations"', manifest_text)
-            self.assertIn('id: "model_settings_fix", title: "Model Settings & Effort Persistence Fix", target: "ConversationModel · ComposerView", applied: true', manifest_text)
+            self.assertIn('id: "model_settings_fix", title: "Model Settings & Effort Persistence Fix", target: "ConversationModel", applied: true', manifest_text)
             self.assertIn('id: "helper_team_dedup"', manifest_text)
             self.assertIn('id: "chinese_voice_barge_in", title: "Chinese Voice Barge-In & Stop Phrases", target: "HermesKit/Voice/TalkEars.swift", applied: true', manifest_text)
             self.assertIn('id: "apps_and_tools_cancel_fix", title: "Apps & Tools Refresh Cancellation Fix", target: "App/Model/AppsAndToolsModel.swift", applied: true', manifest_text)
