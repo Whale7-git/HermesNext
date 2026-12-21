@@ -79,7 +79,8 @@ When adding or modifying an overlay (`patch_id`), update these together:
    - `Customizations/README.md` (bidirectional ID match with `manifest.py`, version/build, `upstream_sha`).
    - `Customizations/CHANGELOG-hermesnext.md`.
    - `Scripts/hermesnext-release.json` (`version`, `build`, `upstream_sha`; keep `notes` and `release_notes` identical).
-   - `docs/HANDOFF.md` (update verified baseline and issue list after release).
+   - `docs/HANDOFF.md` (record both release-channel Actions Run IDs, then update verified baseline and issue list after release).
+7. **Dual-channel trigger**: For every formal app release, trigger both channels as specified in Section 7 and verify the same source SHA. Do not treat the hosted push trigger alone as completion of this step.
 
 > **Push order rule:** Commit code, manifest, localization, and unit tests **before** (or in the same commit as) `Scripts/hermesnext-release.json`. Pushing `release.json` alone auto-triggers `hermesnext-ios.yml`, which will fail immediately if test counts are stale.
 > **Non-app changes:** Pure docs or non-release workflow edits must **not** touch `Scripts/hermesnext-release.json`.
@@ -94,9 +95,9 @@ When adding or modifying an overlay (`patch_id`), update these together:
 
 ## 7. Dual-Channel Parallel Release Pipeline
 
-Two CI channels can run in parallel for the same release commit:
+Every formal app release **must trigger both CI channels in parallel for the same release commit**. The release operator must explicitly dispatch the self-hosted workflow in addition to the hosted macOS trigger, verify that both target the same immutable source SHA, and record both Actions Run IDs in `docs/HANDOFF.md`. A single-channel fallback requires explicit user approval and a documented reason; never silently skip either channel.
 
 - **Hosted macOS**: `Whale7-git/HermesNext/.github/workflows/hermesnext-ios.yml` (`xcode-27`, builds unsigned Release IPA, validates checksums/provenance, publishes Release, triggers `hermesnext-sidestore-source.yml`, optional Bark via `secrets.BARK_URL`).
-- **Self-hosted Linux SweetPad**: `Whale7-git/HermesNext-CI/.github/workflows/build-hermesnext.yml` (`[self-hosted, Linux, X64, hermes-sweetpad]`, inputs: `build_mode: incremental`, `clean_cache: false`, `debug_symbols: false`, `publish_release: true`, `ref: main`).
+- **Self-hosted Linux SweetPad**: `Whale7-git/HermesNext-CI/.github/workflows/build-hermesnext.yml` (`[self-hosted, Linux, X64, hermes-sweetpad]`, inputs: `build_mode: incremental`, `clean_cache: false`, `debug_symbols: false`, `publish_release: true`, `ref: <exact release commit SHA>`).
 
 Whichever channel finishes first publishes the Release and dispatches `hermesnext-sidestore-source.yml`. The slower channel detects the existing same-SHA Release and exits `0` without overwriting. Never force-push `main`, and never delete or re-tag a published Release.
