@@ -151,7 +151,7 @@ def write_build_manifest(root, result):
         ("chinese_voice_end_call", "Chinese Voice End-Call Phrases", "HermesKit/Voice/EndCallIntent.swift", _status_bool(result.get("chinese_voice_end_call"))),
         ("magpie_console", "Magpie Gateway Console (WKWebView)", "ChatScreen · SettingsView · Info.plist", _status_bool(result.get("magpie_console"))),
         ("badge_quick_actions", "Badge Unread & Needs-You Quick Actions", "BotQuickActions · HermesApp · RootView · PushCenter", _status_bool(result.get("badge_quick_actions"))),
-        ("bot_model_controls", "Bot Chat Model Switch & Edit Bot Default Model", "ConversationModel · SlashCatalog · ChatScreen · BotSheet", _status_bool(result.get("bot_model_controls"))),
+        ("bot_model_controls", "Bot Chat Model Switch & Edit Bot Default Model", "ConversationModel · SlashCatalog · ChatScreen · BotSheet · AppModel · ModelPicker", _status_bool(result.get("bot_model_controls"))),
         ("about_customizations", "About Customizations Center & Bark Helper", "App/Views/Settings/SettingsView.swift", _status_bool(result.get("about_customizations"))),
         ("changelog_overlay", "Overlaid Version History & Build 100+ Sort", "CHANGELOG.md · Changelog.swift", _status_bool(result.get("changelog_overlay"))),
     ]
@@ -192,7 +192,7 @@ def write_build_manifest(root, result):
         ("push_duplicate_gateway_guard", "Duplicate Gateway & Push Mapping Isolation", "AppModel · PushShared · PushCenter", bool(stability.get("push_duplicate_gateway_guard"))),
         ("push_widget_and_away_hardening", "Widget Key Reload, Concurrent Away & Scoped Withdraw", "HermesWidgets · PushCenter · PushResponder", bool(stability.get("push_widget_and_away_hardening"))),
         ("chat_storage_gateway_scope_fix", "Gateway-Scoped Parts, Processes & Quotes Storage", "ConversationModel · TranscriptView · AppModel", bool(stability.get("chat_storage_gateway_scope_fix"))),
-        ("model_settings_fix", "Model Settings & Effort Persistence Fix", "ConversationModel · ComposerView", bool(stability.get("model_settings_fix"))),
+        ("model_settings_fix", "Model Settings & Effort Persistence Fix", "ConversationModel", bool(stability.get("model_settings_fix"))),
         ("chat_context_usage", "Context Usage Breakdown & Safe Compact", "ChatScreen · ConversationModel", bool(chat_tools.get("chat_context_usage"))),
         ("bot_compact_single_flight", "Bot Compaction Single-Flight & No Auto-Replay", "ConversationModel", bool(chat_tools.get("bot_compact_single_flight"))),
         ("chat_questions_outline", "My Questions Outline & Row Jump", "ChatScreen · TranscriptView", bool(chat_tools.get("chat_questions_outline"))),

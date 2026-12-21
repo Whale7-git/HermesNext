@@ -21,6 +21,13 @@ For engineering rules, overlay checklists, localization conventions, and CI arch
   - Hosted macOS: `Whale7-git/HermesNext/.github/workflows/hermesnext-ios.yml` (Run #95 `success` for `build71`; SideStore Source Run #97 `success`)
   - Self-hosted Linux SweetPad: `Whale7-git/HermesNext-CI/.github/workflows/build-hermesnext.yml` (`[self-hosted, Linux, X64, hermes-sweetpad]`)
 
+## Integration candidate (not a published release)
+
+- Branch `integration/upstream-ace3855` integrates all 26 later upstream commits at `ace38554bfc32505daa3c559703574ff01f8621d`. Protected paths are byte-identical to that upstream tree.
+- Adapted model settings and Bot model controls to the upstream session mutation / reasoning protocol, retryable-turn error cleanup, composer attachments, Bot reconnect, forwarded-queue reconciliation, and compaction regression test boundaries. Added 116 new Simplified Chinese entries without replacing existing translations.
+- Strict integration workflow verifies the upstream boundary, independent tests and all 59 overlay statuses in a disposable workspace. Candidate validation and IPA build must pass before reporting a release. Previously queued Build 72 must not be re-tagged or overwritten.
+- Delegated voice requests retain the upstream token-aware held queue path; runtime behavior of the new live voice engines and forwarded queues still needs device-level verification.
+
 ## 3. Recent Completed Releases
 
 - **Build 71 (`1.0.71`)** — closed `#179`, `#182`, `#183`, `#187`:
