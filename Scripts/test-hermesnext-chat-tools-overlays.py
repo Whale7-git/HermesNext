@@ -110,7 +110,8 @@ def test_full_apply_and_idempotency() -> None:
         assert "Compaction could not be confirmed yet. Check Context Usage before trying again." in compaction_comp
         # The compaction never goes back around the send loop.
         compaction = cm.split('if isBotChat, ["/new", "/reset", "/compact", "/compress"].contains(command) {', 1)[1]
-        compaction = compaction.split("if !isBotChat {", 1)[0]
+        assert "await applyRunSettings(runtime: runtime, roster: roster)" in compaction
+        compaction = compaction.split("await applyRunSettings(runtime: runtime, roster: roster)", 1)[0]
         assert "continue sending" not in compaction
         assert "hermesNextReportCompactFailure(error)" in compaction
         # A second compaction command is answered instead of asking Hermes.

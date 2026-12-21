@@ -65,7 +65,7 @@ NEW_SEND_HELD = """                if SubmitAnswer(result: result).startedItsTur
                     // The reply had ended: it started a turn of its own.
                     animateRows { _ = gatewayHeld.release(item.line) }
                 } else if case .queuedOnGateway(let admissionID) = SubmitAnswer(result: result) {
-                    if let idx = expectedFromGateway.firstIndex(where: { $0.caption == .fromQueue && $0.text == item.line }) {
+                    if let idx = expectedFromGateway.firstIndex(where: { $0.kind == .fromQueue && $0.text == item.line }) {
                         expectedFromGateway.remove(at: idx)
                     }
                     animateRows {
@@ -75,23 +75,23 @@ NEW_SEND_HELD = """                if SubmitAnswer(result: result).startedItsTur
                 }
 """
 
-OLD_HOLD_HELPER = """    private func holdOnGateway(_ text: String, item: QueuedFollowUp? = nil) {
+OLD_HOLD_HELPER = """    private func holdOnGateway(_ text: String, item: QueuedFollowUp? = nil, voiceRedirectToken: UUID? = nil) {
         // Words alone join Hermes's head envelope; photos, files and skills are envelopes of their own.
         // `after`: where the turn they wait behind starts, should Hermes drop them while away.
         gatewayHeld.hold(text, item: item, isTextOnly: item.map { !$0.hasAttachments && $0.skills.isEmpty } ?? true,
-                         after: turnBaseline?.newest ?? newestBeforeTurn)
+                         after: turnBaseline?.newest ?? newestBeforeTurn, voiceRedirectToken: voiceRedirectToken)
         captionsByText[text] = .fromQueue
-        expectedFromGateway.append((text, .fromQueue))
+        expectedFromGateway.append(ExpectedGatewayTurn(text: text, kind: .fromQueue, voiceRedirectToken: voiceRedirectToken))
     }
 """
 
-NEW_HOLD_HELPER = """    private func holdOnGateway(_ text: String, item: QueuedFollowUp? = nil) {
+NEW_HOLD_HELPER = """    private func holdOnGateway(_ text: String, item: QueuedFollowUp? = nil, voiceRedirectToken: UUID? = nil) {
         // Words alone join Hermes's head envelope; photos, files and skills are envelopes of their own.
         // `after`: where the turn they wait behind starts, should Hermes drop them while away.
         gatewayHeld.hold(text, item: item, isTextOnly: item.map { !$0.hasAttachments && $0.skills.isEmpty } ?? true,
-                         after: turnBaseline?.newest ?? newestBeforeTurn)
+                         after: turnBaseline?.newest ?? newestBeforeTurn, voiceRedirectToken: voiceRedirectToken)
         captionsByText[text] = .fromQueue
-        expectedFromGateway.append((text, .fromQueue))
+        expectedFromGateway.append(ExpectedGatewayTurn(text: text, kind: .fromQueue, voiceRedirectToken: voiceRedirectToken))
     }
 
     private func holdForwardedOnGateway(_ text: String, item: QueuedFollowUp? = nil, admissionID: String?) {
@@ -153,14 +153,15 @@ NEW_RESUME = """        if let dropped { giveBackDropped(dropped) }
 """
 
 OLD_HERMES_TOOK = """            // In the tray until its turn starts; Hermes sends it after the one running.
-            if outcome.isQueued { holdOnGateway(item.line, item: item) }
+            if outcome.isQueued { holdOnGateway(item.line, item: item, voiceRedirectToken: repurposed?.heldToken) }
 """
 
 NEW_HERMES_TOOK = """            // In the tray until its turn starts; Hermes sends it after the one running.
-            if case .queuedOnGateway(let admissionID) = outcome {
+            // Delegated voice keeps upstream's token-aware queue ownership.
+            if case .queuedOnGateway(let admissionID) = outcome, repurposed?.heldToken == nil {
                 holdForwardedOnGateway(item.line, item: item, admissionID: admissionID)
             } else if outcome.isQueued {
-                holdOnGateway(item.line, item: item)
+                holdOnGateway(item.line, item: item, voiceRedirectToken: repurposed?.heldToken)
             }
 """
 

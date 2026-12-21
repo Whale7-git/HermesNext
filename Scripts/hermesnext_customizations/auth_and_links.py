@@ -112,34 +112,7 @@ def apply_bot_reconnect_refresh(root):
             "                }\n"
             "            }",
         ),
-        (
-            "    func reconnectNow() async {\n"
-            "        let refused = await client.isRefused\n"
-            "        if stop != nil || refused {\n"
-            "            stop = nil\n"
-            "            await client.allowRequests()\n"
-            "        }\n"
-            "        disconnect()\n"
-            "        reconnectAttempts = 0\n"
-            "        startConnect()\n"
-            "        await connectTask?.value\n"
-            "    }",
-            "    func reconnectNow() async {\n"
-            "        let refused = await client.isRefused\n"
-            "        if stop != nil || refused {\n"
-            "            stop = nil\n"
-            "            await client.allowRequests()\n"
-            "        }\n"
-            "        let previousClient = client\n"
-            "        Task { await previousClient.invalidate() }\n"
-            "        let generation = credentialGate.activate(url: link.url)\n"
-            "        client = Self.makeClient(botID: botID, link: link, credential: savedCredential(), store: store, gate: credentialGate, generation: generation)\n"
-            "        disconnect()\n"
-            "        reconnectAttempts = 0\n"
-            "        startConnect()\n"
-            "        await connectTask?.value\n"
-            "    }",
-        ),
+
     ]
 
     editor_patches = [
