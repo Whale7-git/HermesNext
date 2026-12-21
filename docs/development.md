@@ -425,7 +425,11 @@ Onboarding (`Tools/mock-hermes/onboarding.py`): `setup.status`, `model.options`,
 provider, so setup asks for one. `POST /api/mock/onboarding {provider_configured, jobs:
 "clear"|"seed"}` changes that while it runs ("clear" empties Tasks, so setup offers the
 morning briefing). Debug flags: `-HERMES_WELCOME_PAGE 0…3|get`, `-HERMES_HAS_CAMERA YES` (the
-camera variant on a simulator), `-HERMES_SETUP model|you|ready`, `-HERMES_TIPS reset|show`.
+camera variant on a simulator), `-HERMES_SETUP model|you|ready`, `-HERMES_TIPS reset|show`,
+`-HERMES_PAIRING_ARRIVAL single|offscreen|reduce-motion|low-power|multi|gateway-only|failure`
+(with optional `:<bot>` suffix for `single`, `offscreen`, `reduce-motion`, and `low-power`, plus
+`-HERMES_PAIRING_ARRIVAL_STATIC YES` to force static Reduce Motion presentation;
+[onboarding.md](onboarding.md) §3.1).
 Pairing over Tailscale ([connecting-and-voice.md](connecting-and-voice.md) §2.1):
 `-HERMES_TAILNET_ADDRESS <address>` stands in for this Mac's tailnet address and `none` for no
 Tailscale; `-HERMES_TAILNET_NAME <name>|none` does the same for its MagicDNS name (Tailscale
@@ -936,6 +940,17 @@ source `cron` and ids `cron_<job>_<YYYYmmdd_HHMMSS>`, most of them empty. "Watch
 something every sixth run, "Watch the website" every 47th. All Chats shows none of them, Show →
 Scheduled Tasks only the ones with something in them, and the tasks' recent runs the same
 ([inbox.md](inbox.md) §5, [tasks.md](tasks.md) §5).
+
+`--routine-repair` (on `server.py`, or on `backend.py` with `--gateway-port`) seeds the Wave 2D
+routine failure-taxonomy fixtures across Tasks and Research Buddy's Routines: a delivery failure
+with saved Past run output (`job_papers`, 403 Forbidden), a clean silent run with zero messages
+(`job_nas_quiet`, `end_reason: cron_complete`), a missed start (`job_index`, `last_fire_error`), a
+wrong-profile job (`job_wrong_profile`), and an unconfirmed Run Now trigger (`job_no_answer`, 503
+`control_socket_no_answer`). With `-HERMES_OPEN tasks`, `-HERMES_TASK_OPEN <id>` selects or pushes
+that task, `-HERMES_TASK_SHEET draft|delivery|taxonomy` opens the unsent repair draft, delivery
+settings or four-state taxonomy sheet, and `-HERMES_TASK_UNCERTAIN <id>` marks a task with
+`control_socket_no_answer` ([tasks.md](tasks.md) §6).
+
 With `-HERMES_SEARCH` and `-HERMES_SEARCH_OPEN YES`, `-HERMES_SEARCH_AFTER <s>` waits that long
 after launch before typing, and the load log marks `search result opened` for the chat it opens. `-HERMES_RESTORE bot:ops` (or `session:<key>`) opens as if the
 window had been showing that chat; with `-HERMES_OPEN bot:ops` (or `-HERMES_OPEN_SESSION <key>`)
@@ -1192,9 +1207,17 @@ missing" when the Bot's reply names a stored widget or one never stored), "widge
 invalid", "widget suggestions" and "widget wide" (everything long in one reply: a long inline code
 path and name, a wide code block, a details card with long labels, values and a long state tag, a
 snippet and an output with lines of over 200 characters; nothing in it may widen the reply,
-[chat.md](chat.md) §3) and "widget wide table" (a table with long headings, text and mono values
-and a long state tag). "Weather today?" (any message with "weather" or "forecast") is what an agent
-told about widgets does: it looks the forecast up, reads the weather examples and answers one
+[chat.md](chat.md) §3), "widget wide table" (a table with long headings, text and mono values
+and a long state tag) and "widget revise" (the chat's newest chart one revision on, with today's
+date and no new card, so a pin of it says Updated, [widgets.md](widgets.md) §4.1). For pins,
+`-HERMES_PINS all,missing,offline,expired,access,open` works on the open chat for 90 s after
+launch: `all` pins every widget it shows that can be pinned, as each arrives; each state name adds
+a made-up pin held in that state once the chat has a reply (`missing` is really looked up and not
+found); `open` opens Pins once two are in. `-HERMES_PINS_JUMP <s>`, that long after launch, jumps
+from the first updated pin (or else the first that can) to the reply it came from.
+
+"Weather today?" (any message with "weather" or "forecast") is what an agent told about widgets
+does: it looks the forecast up, reads the weather examples and answers one
 sentence and the weather card. Over the socket, a chat the app didn't mark gets each widget's plain
 text instead, as on a real gateway. In a Bot group chat the app marked, the same words make Ops
 answer with an inline block. `POST /api/mock/widget-answer {id?, action, device?, hold?}` answers
@@ -1494,7 +1517,10 @@ row checking, then its answer; it acts on local gateways only. `push` logs each 
 notification state, whether its stop is kept, the badge's count and the Dock's label, and
 `look light|dark|system` sets the app's appearance for that run without touching the Appearance
 setting, so one run can show a page both ways; `light+contrast` and `dark+contrast` add Increase
-Contrast. In a File tab, `edittype <text>` types at the editor's caret, a character every 40 ms,
+Contrast. `talk` logs where the call shows (live or waiting, its window, the pill), and `talk
+close|miniaturize|minimise|show|end|hide` closes or minimises its window, takes it down to the
+pill, shows it as the pill does, ends it, or hides the app (`docs/voice.md` §4.5). In a File
+tab, `edittype <text>` types at the editor's caret, a character every 40 ms,
 and `editcaret <offset>` moves the caret; the frames log says when the change count is worked out
 ("file editor: changes counted") and how the code was coloured ("code colored at once" or "off
 main"), so a run shows a caret move or a resize counting nothing. Each step (`App/Support/MacDebugDriver.swift`) logs `HERMES_MAC_DRIVE` with the Settings
@@ -1518,6 +1544,25 @@ restarting and restored variants, and the connection alone) at the same widths a
 reads, with no Bot Mode. `-appearance light` or `dark` picks the gallery's look,
 `-HERMES_GALLERY_LOOK light+contrast` or `dark+contrast` adds Increase Contrast, and `+reducemotion`
 (`light+reducemotion`) Reduce Motion, which holds the restarting spinner still.
+
+The Mac's result tabs (docs/inspector.md §2.10) have drive steps of their own. `result <command>`
+runs a result command in the first chat window as its menu item would, after making that window the
+one in front, since an off-Space run never makes it key: `openResult`, `returnToSource`,
+`detachResultTab`, `copyGatewayPath`, `closeTab` or `escape`. `result state` logs the window in
+front, the chat windows and each detached tab's breadcrumb, with "(stale)" once its chat window has
+closed, and whether Hermes is the active app. `result activate` makes Hermes the active app with the
+first chat window key, so a run started behind other apps draws its windows active (ink buttons,
+focus rings); without it every shot shows inactive windows. `result focuschat` makes the first chat
+window the one in front without running a command, `result closechat` closes the chat window as its
+close button does, and `result detachedfront` brings the detached tab's window in front. Against
+the mock's "many edits" reply, `-HERMES_SHOW_CHANGES 8` opens Changed Files, and `result activate;
+result openResult` after it gives the tab keyboard focus, which draws its focus ring and the
+"Keyboard focus" source line under it. `result focuschat; paletteopen` after it shows ⌘K with
+Actions & Results. `-HERMES_MAC_DRIVE "wait 12; result detachResultTab; wait 3; result state"`
+shows the detached window with its breadcrumb; `result closechat; wait 2; result detachedfront`
+after it shows the stale source banner with Reopen Turn N. Mac text doesn't follow Dynamic Type, so
+`result detachedframe 420 520` narrows the detached window to its smallest width instead, to check
+that the header and the banner wrap their button under the text rather than clipping it.
 
 A Mac window that isn't on screen (the screen locked, another Space, behind other windows) lays
 out differently: AppKit solves its split view's constraints from each column's minimum size, and a
@@ -1622,16 +1667,19 @@ failed turn. Voice messages: hold Dictate with `-HERMES_VOICE_INPUT` set (the cl
 when recording starts); ask any Bot for something "as audio" (or a "voice note") and it answers
 with a `text_to_speech` voice message (`[[audio_as_voice]]` + `MEDIA:`), served by the mock's
 `/api/files/stream` like the recordings `file.attach` staged (an "audio digest" is 20 s, enough
-to skip through). Voices: GET/PUT `/api/config` keep each
-Bot's `tts` and `voice` sections; with `{"direct": true}` voice-config points previews at the mock's
-own `/mock-provider/…` (never a real provider), and `GET /api/mock/audio/turns` lists them. Setup:
-`GET /api/env` lists the voice keys per profile; `{"env_refusal": "…"}` makes `PUT /api/env` refuse
-with Hermes's 400; `{"tts": "broken"}` makes the gateway's voice fail so Talk and Listen say why.
-voice-config answers Hermes's verdict for the profile's providers (set them with `PUT /api/config`);
-a provider without credentials is refused as Hermes refuses it (`speak` 400, `speak-stream`
-`fallback`, `transcribe` "No STT provider available. …"). `{"xai_oauth": true}` signs the gateway in
-to xAI Grok (`GET /api/providers/oauth` lists `xai-oauth`): with `tts.provider` and `stt.provider`
-`xai` and no key, it speaks and transcribes voice messages, never live.
+to skip through). Voices: GET/PUT `/api/config` keep each Bot's `tts` and `voice` sections, and
+voice-live status, voice-config and `speak` all use the voice saved there; with `{"direct": true}`
+(OpenAI by default, as if OpenAI, ElevenLabs and DeepInfra had keys) voice-config points previews at
+the mock's own `/mock-provider/…` (never a real provider), and `GET /api/mock/audio/turns` lists
+them, with the provider, voice and speed each `speak` used (`speaks`) and the voice of each spoken
+sentence. A saved empty voice makes `speak` fail as Hermes does ("TTS generation failed (edge): …").
+Setup: `GET /api/env` lists the voice keys per profile; `{"env_refusal": "…"}` makes `PUT /api/env`
+refuse with Hermes's 400; `{"tts": "broken"}` makes the gateway's voice fail so Talk and Listen say
+why. voice-config answers Hermes's verdict for the profile's providers (set them with `PUT
+/api/config`); a provider without credentials is refused as Hermes refuses it (`speak` 400,
+`speak-stream` `fallback`, `transcribe` "No STT provider available. …"). `{"xai_oauth": true}` signs
+the gateway in to xAI Grok (`GET /api/providers/oauth` lists `xai-oauth`): with `tts.provider` and
+`stt.provider` `xai` and no key, it speaks and transcribes voice messages, never live.
 Transcribe on: The gateway (launch with `-voice.transcribeOn gateway`): `{"stt_streaming": true,
 "transcript": "…"}` makes `transcribe-stream` answer with those words (or set `stt.provider` to
 openai, xai or elevenlabs and `stt.streaming: true` with `PUT /api/config`, plus the key with
@@ -1666,6 +1714,35 @@ draft and how often the draft was written over the field; `-HERMES_IME_LOG <path
 With `-HERMES_SEND "marathon please"`, `nihao>你好 shijie>世界 |2 dajia>大家` ends at 你好大家世界,
 caret 4, while the reply runs (docs/composer.md §5).
 
+Live voice calls (Hermes v1.0.4): `GET /api/audio/voice-live/status` lists every engine (GPT-Live,
+Grok, Gemini Live, ElevenLabs) with its state, and Auto takes the first ready one of GPT-Live, Grok
+and Gemini. The mock's key makes GPT-Live ready; `{"xai_oauth": true}` or an `XAI_API_KEY` makes
+Grok ready, and a `GEMINI_API_KEY` or `ELEVENLABS_API_KEY` (`PUT /api/env`) the other two. `POST
+/api/mock/voice-live` switches the rest: `mode` (auto, chained or an engine), `engines`
+(`{"grok-live": {"available": true, "auth": "subscription", "reason": "…"}}`), `greeting`,
+`protocol: "frameless_bidi"`, `release_id` (`true` mints one) and `release_outcome` (confirmed,
+handed_off, unconfirmed, unknown), `auth_fallback` (`{"reason": "quota", "from": "subscription",
+"to": "api_key"}` or `"refused"` / `"nous"`), `session_error` per engine (`missing`, `rejected` or
+`failed`), `status_fail`, `gemini_models: "fail"`, `heard` (what the vendor hears after 1.5 s of
+audio), and `vendor_close` with `close_after` (`closed`, `drop`, `session_limit` or `go_away` after
+that many seconds); `{"legacy": true}` answers as v1.0.2, GPT-Live only. A Grok, ElevenLabs or
+Gemini session points the app at the mock's own vendor socket (`/api/mock/voice-vendor/<engine>`),
+which checks the token the session handed out, calls `ask_hermes` for a request, `steer_hermes` for
+"steer" or "instead" and `cancel_hermes` for "cancel", says what Hermes sends back, stops when cut
+off, and ends the call when it hears "hang up", "drop the call", "time limit" or "go away". Nothing
+reaches a vendor. In Bot chats, "approve plain" asks for a short one-line command, "approve
+multiline" a five-line rsync preview, and "approve flagged" a `smart_denied` command (`once` and
+`deny` only). `PUT /api/config` keeps the `voice.*` settings per profile so Settings round-trips
+(while `config.set` accepts only `voice.voice_chat_mode` and refuses other `voice.*` keys with 4001
+`invalid_params`, matching Hermes Agent); `voice_aside` on `prompt.submit`, `session.redirect` and
+`session.steer` is checked with Hermes's words. `GET /api/mock/voice-live` shows the switches, releases, vendor calls and asides.
+`backend.py --voice-live <mode>` starts on a mode and `--voice-live-legacy` as v1.0.2; a reset goes
+back to them. Debug launch flags for live voice screens: `-HERMES_OPEN_VOICE YES` starts Talk in
+the first open chat, `-HERMES_SETTINGS_SETUP voice.talk` opens Settings → Setup → Talk (on iPhone
+and iPad with `-HERMES_OPEN settings`), `-HERMES_SETTINGS_SETUP voice.listen` opens Settings →
+Voice & Audio on iPhone and iPad, and `-macSettings.pane voice` selects Voice & Audio in Mac
+Settings.
+
 Voice without a microphone (simulators, UI tests, a Mac build started from a shell, which TCC stops
 at the real microphone): `-HERMES_VOICE_INPUT <path>@<seconds>,…` plays spoken clips as if heard by
 the microphone, each at its second from when listening starts (overlapping clips mix: a TV with
@@ -1675,26 +1752,29 @@ Listening starts when a call reaches Listening, dictation listens, a voice messa
 wake word listens; until then the microphone hears a quiet room, so a call slow to get there plays
 its clips late rather than to no one. With the clips the audio session only plays, so the system
 never asks for the real microphone; its alert would cover the app in UI tests. The clips and their
-words keep one clock:
-`-HERMES_ENGINE_START_DELAY <seconds>` holds the audio engine's first start back that long, as a
-busy Mac can, to check that nothing counts on a quick start.
-Voice activity, endpointing and barge-in run on that audio. `-HERMES_SPEAKER_ECHO 25` adds a
-loudspeaker's echo that got past the echo canceller: what the call plays comes back into the
-simulated microphone that many dB quieter, its words heard by the transcriber as they're said, so
-Talk's echo handling can be checked (the Bot's words must never come back as your turn). `-HERMES_REALTIME_LOOPBACK YES`
-(iPhone and iPad, with `{"realtime": true}` on the mock) answers Realtime's WebRTC offer with a
-peer in the app instead of OpenAI: it speaks in bursts (four seconds on, four off) and logs how
-loud what it hears is ("loopback heard -81 dB at 11.5 s, speaking", category `talk`), so the gate
-can be checked with clips: a TV across the room is 40 dB down while it speaks, a near voice whole.
-Nothing reaches a provider. Simulators can't run the speech model,
-so there the words come from the `.txt` beside each clip, appearing as it plays. The clips in
+words keep one clock: `-HERMES_ENGINE_START_DELAY <seconds>` holds the audio engine's first start
+back that long, as a busy Mac can, to check that nothing counts on a quick start. Voice activity,
+endpointing and barge-in run on that audio. `-HERMES_SPEAKER_ECHO 25` adds a loudspeaker's echo
+that got past the echo canceller: what the call plays comes back into the simulated microphone that
+many dB quieter, its words heard by the transcriber as they're said, so Talk's echo handling can be
+checked (the Bot's words must never come back as your turn). `-HERMES_REALTIME_LOOPBACK YES`
+(iPhone, iPad and Mac) answers GPT-Live's WebRTC offer with an in-app peer with zero backend
+network calls (`VoiceLiveLoopbackPolicy.isolatedLocalOnly`), speaking in four-second bursts and
+logging how loud what it hears is ("loopback heard -81 dB at 11.5 s, speaking", category `talk`) so
+the gate can be checked with clips without ever sending chat history or starting a billable session.
+Add `-HERMES_REALTIME_LOOPBACK_MOCK_HANDSHAKE YES` to opt into calling `POST
+/api/audio/voice-live/session` against a verified local loopback mock (`127.0.0.1`, `localhost` or
+`::1`; non-local hosts are refused and errors propagate) before answering WebRTC locally, and
+`-HERMES_REALTIME_LOOPBACK_CLOSE_AFTER <seconds>` to close the loopback peer after that delay for
+ended-call summary checks. Nothing reaches a provider. Simulators can't run the speech model, so
+there the words come from the `.txt` beside each clip, appearing as it plays. The clips in
 `Tools/mock-hermes/voice/` were made with `say` and `afconvert -f m4af -d aac -b 32000 -c 1`;
 `loud-tv` is three `say` voices mixed with `ffmpeg` at about the level of the others, with an empty
 `.txt` (noise has no words).
 
-The mock's audio routes (REST, both sockets, the voice fields of `prompt.submit`, the wake word)
-have tests that start their own mock on free ports: `python3 -I -m unittest discover -s
-Tools/mock-hermes/tests`.
+The mock's audio routes (REST, both sockets, the voice fields of `prompt.submit`, the wake word,
+live voice calls and the vendor sockets) have tests that start their own mock on free ports:
+`python3 -I -m unittest discover -s Tools/mock-hermes/tests`.
 
 ### Hangs
 

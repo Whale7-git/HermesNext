@@ -719,22 +719,39 @@ final class BotRoster {
 
     // MARK: - Connection
 
-    /// Swaps in a new address or sign-in method. `stopped` when Edit Gateway saved one that can't
-    /// work: Bot Mode starts stopped instead of connecting (`docs/setup.md` §4.1).
-    func update(link: BackendLink, stopped: BotModeStop? = nil) {
-        guard link != self.link else {
-            if let stopped { stayStopped(stopped) }
-            return
-        }
-        self.link = link
-        disconnect()
+    /// Replaces the live `BackendClient` with a fresh one carrying `credential`, invalidating the
+    /// superseded client and advancing the credential persistence gate.
+    private func replaceClient(with credential: BackendCredential?) {
         let previousClient = client
         Task { await previousClient.invalidate() }
         let generation = credentialGate.activate(url: link.url)
         client = Self.makeClient(
-            botID: botID, link: link, credential: savedCredential(), store: store,
+            botID: botID, link: link, credential: credential, store: store,
             gate: credentialGate, generation: generation
         )
+    }
+
+    /// Swaps in a new address or sign-in method. `stopped` when Edit Gateway saved one that can't
+    /// work: Bot Mode starts stopped instead of connecting (`docs/setup.md` §4.1).
+    func update(link: BackendLink, stopped: BotModeStop? = nil, reloadCredential: Bool = false) {
+        guard link != self.link else {
+            if reloadCredential {
+                disconnect()
+                replaceClient(with: savedCredential())
+                stop = nil
+                if let stopped {
+                    stayStopped(stopped)
+                } else {
+                    connectIfNeeded()
+                }
+            } else if let stopped {
+                stayStopped(stopped)
+            }
+            return
+        }
+        self.link = link
+        disconnect()
+        replaceClient(with: savedCredential())
         profiles = []
         visibleBots = []
         hiddenBots = []
@@ -826,13 +843,7 @@ final class BotRoster {
         do {
             if await client.credential == nil, let saved = savedCredential() {
                 // Unreadable as the app started (a locked Keychain), and readable now.
-                let previousClient = client
-                Task { await previousClient.invalidate() }
-                let clientGeneration = credentialGate.activate(url: link.url)
-                client = Self.makeClient(
-                    botID: botID, link: link, credential: saved, store: store,
-                    gate: credentialGate, generation: clientGeneration
-                )
+                replaceClient(with: saved)
             }
             guard isCurrent() else { return }
             if await client.credential == nil {
@@ -1313,14 +1324,24 @@ final class BotRoster {
         await reconnectNow()
     }
 
-    /// Connect again now. Also lifts a `stop`: this is Check Again, Retry and a new sign-in.
-    func reconnectNow() async {
-        let refused = await client.isRefused
-        if stop != nil || refused {
+    /// Connect again now. Also lifts a `stop` and picks up any updated Keychain credential (from
+    /// Edit Sign-In, Edit Gateway, or re-pairing): this is Check Again, Retry and a new sign-in.
+    func reconnectNow(reloadCredential: Bool = false) async {
+        let current = await client.credential
+        let saved = savedCredential()
+        let shouldReplace = reloadCredential || (saved != nil && saved != current)
+        if shouldReplace {
             stop = nil
-            await client.allowRequests()
+            disconnect()
+            replaceClient(with: saved)
+        } else {
+            let refused = await client.isRefused
+            if stop != nil || refused {
+                stop = nil
+                await client.allowRequests()
+            }
+            disconnect()
         }
-        disconnect()
         reconnectAttempts = 0
         startConnect()
         await connectTask?.value
@@ -1904,13 +1925,27 @@ final class BotRoster {
     /// Stops a Bot Chat's running turn and says how Hermes took it (`BotStopOutcome`). `generation`
     /// names the turn's execution, asked only of the session authority; it throws
     /// `CancellationError` when the turn ended before it was named, and so does this.
-    func interruptPrompt(sessionID: String, profile: String?, generation: () async throws -> Int?) async throws -> BotStopOutcome {
+    /// `validateBeforeSend` is rechecked before/after socket acquisition (on both authority and
+    /// legacy sockets), after `generation`, and immediately before writing so a deferred voice
+    /// Cancel whose turn already ended never interrupts a subsequent turn.
+    func interruptPrompt(sessionID: String, profile: String?,
+                         validateBeforeSend: () -> Bool = { true },
+                         generation: () async throws -> Int?) async throws -> BotStopOutcome {
         var authority = false
         do {
-            let socket = try await liveSocket()
-            authority = await socket.sessionAuthority
-            let target = authority ? try await generation() : nil
-            authority = try await socket.interrupt(sessionID: sessionID, profile: profile, generation: target)
+            authority = try await LiveInterruptDispatcher.dispatch(
+                acquireSocket: { try await self.liveSocket() },
+                sessionAuthority: { socket in
+                    let isAuthority = await socket.sessionAuthority
+                    authority = isAuthority
+                    return isAuthority
+                },
+                generation: generation,
+                validateBeforeSend: validateBeforeSend,
+                send: { socket, target in
+                    try await socket.interrupt(sessionID: sessionID, profile: profile, generation: target)
+                }
+            )
             return BotStopOutcome(authority: authority, error: nil)
         } catch is CancellationError {
             throw CancellationError()
@@ -1924,14 +1959,27 @@ final class BotRoster {
     /// Steers or redirects a Bot Chat's running turn (`method`: `session.steer` or
     /// `session.redirect`, `SessionWire.correction`). `generation` names the turn's execution,
     /// asked only of the session authority; it throws when the turn can't be named, and so does this.
+    /// `validateBeforeSend` is rechecked before/after socket acquisition, after `generation`, and
+    /// immediately before writing so a cancelled or superseded redirect never emits a stale frame.
     func correct(_ method: String, sessionID: String, profile: String?, text: String,
+                 aside: VoiceAside? = nil,
+                 validateBeforeSend: () -> Bool = { true },
                  generation: () async throws -> Int?) async throws -> JSONValue {
-        let socket = try await liveSocket()
-        let authority = await socket.sessionAuthority
-        let params = try SessionWire.correction(sessionID: sessionID, text: text, profile: profile,
-                                                generation: authority ? try await generation() : nil,
-                                                sessionAuthority: authority)
-        return try await socket.request(method, params)
+        try await LiveRedirectDispatcher.dispatch(
+            acquireSocket: { try await self.liveSocket() },
+            sessionAuthority: { await $0.sessionAuthority },
+            generation: generation,
+            validateBeforeSend: validateBeforeSend,
+            buildParams: { gen, authority in
+                var params = try SessionWire.correction(sessionID: sessionID, text: text, profile: profile,
+                                                        generation: gen, sessionAuthority: authority)
+                if let aside { params = VoiceTurn.correctionParams(params, aside: aside) }
+                return params
+            },
+            send: { socket, params in
+                try await socket.request(method, params)
+            }
+        )
     }
 
     /// Changes to a stored chat (branch, rewind, move, compact) when the socket's gateway has the
@@ -1984,7 +2032,7 @@ final class BotRoster {
     }
 
     /// A new worktree on a new branch, for a chat that keeps its edits off the main checkout.
-    func startProviderSignIn(provider: String, profile: String?) async throws -> (sessionID: String, url: URL, userCode: String, interval: Int) {
+    func startProviderSignIn(provider: String, profile: String?) async throws -> (sessionID: String, url: URL, userCode: String, interval: Int, expiresIn: Int?) {
         try await client.startProviderSignIn(provider: provider, profile: profile)
     }
 
@@ -3255,6 +3303,29 @@ final class BotRoster {
             ])
             await refresh()
         }
+    }
+
+    /// Saves a Bot profile's default model and provider via `profiles.configure`
+    /// (`tui_gateway/methods_profiles.py` `_configure_model`). Returns a confirmation message
+    /// without writing when Hermes flags an expensive model and `confirmExpensive` is false.
+    func configureBotModel(_ name: String, selection: ModelSelection, confirmExpensive: Bool = false) async throws -> String? {
+        var params: [String: JSONValue] = [
+            "name": .string(name),
+            "model": .string(selection.model),
+            "provider": .string(selection.provider),
+        ]
+        if confirmExpensive {
+            params["confirm_expensive_model"] = .bool(true)
+        }
+        let result = try await request("profiles.configure", params)
+        if result["confirm_required"]?.boolValue == true {
+            return result["confirm_message"]?.stringValue ?? result["warning"]?.stringValue ?? ""
+        }
+        guard result["ok"]?.boolValue != false else {
+            throw HermesError.unsupportedServer
+        }
+        await refresh()
+        return nil
     }
 
     /// `Research Buddy` → `research-buddy`, unique on this backend.

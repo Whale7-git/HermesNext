@@ -173,6 +173,12 @@ struct HermesApp: App {
             TalkWindowContent()
                 .environment(model)
                 .pausesMotionWhenAway(pausesWhenInactive: false)
+                // `macCallPanelFocusGuard`: a click here leaves keyboard focus in the window it was in.
+                .background {
+                    ResultWindowReporter { MacResultWindows.shared.talkPanelAppeared($0) }
+                        .frame(width: 0, height: 0)
+                        .accessibilityHidden(true)
+                }
         }
         .windowLevel(.floating)
         .windowResizability(.contentSize)
@@ -183,7 +189,9 @@ struct HermesApp: App {
         // Also while a call from outside the app waits to start.
         MenuBarExtra(isInserted: Binding(
             get: { TalkCenter.shared.isActive || TalkCenter.shared.pendingCall != nil },
-            set: { if !$0 { TalkCenter.shared.end(); TalkCenter.shared.cancelPending() } }
+            // macOS 26 sets this to false right after inserting the item, which ended the call or
+            // cancelled the waiting one. The call alone decides; End Call and Cancel Call end it.
+            set: { _ in }
         )) {
             TalkMenuBar()
                 .environment(model)
@@ -203,6 +211,9 @@ struct HermesCommands: Commands {
     /// of Reload Conversation.
     @FocusedValue(\.tryAgain) private var tryAgain
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
+    /// The Inspector panel with keyboard focus, for the result commands.
+    @FocusedValue(\.inspectorPanel) private var focusedInspector
 
     /// The key window's gateway; with no window in front, the last-used one
     /// (`docs/connecting-and-voice.md` §8).
@@ -225,11 +236,44 @@ struct HermesCommands: Commands {
         return false
     }
 
+    /// A live or waiting call whose window is down. On iPhone and iPad the call always shows.
+    private var callIsHidden: Bool {
+        #if os(macOS)
+        let center = TalkCenter.shared
+        let hasCall = center.isActive || center.pendingCall != nil
+        return hasCall && !TalkWindowDriver.shared.plan.showsCallWindow
+        #else
+        false
+        #endif
+    }
+
     /// The open chat was marked unread (⇧⌘U flips it back).
     private var openChatIsUnread: Bool {
         guard let workspace, let key = workspace.unread.openKey else { return false }
         return workspace.unread.readMark(for: key) == .markedUnread
     }
+
+    #if os(macOS)
+    /// The result in the window in front (`docs/inspector.md` §2.10): the Inspector's shown tab, or
+    /// a tab's own window. Each acts on the key window only.
+    @ViewBuilder private var resultItems: some View {
+        let windows = MacResultWindows.shared
+        let panelFocused = focusedInspector != nil || windows.keyPanelHasFocus
+        Divider()
+        Button(ResultCommand.openResult.title) { windows.perform(.openResult) }
+            .keyboardShortcut(ResultCommand.openResult.combo.shortcut)
+            .disabled(!windows.isAvailable(.openResult, inspectorFocused: panelFocused))
+        Button(ResultCommand.returnToSource.title) { windows.perform(.returnToSource) }
+            .keyboardShortcut(ResultCommand.returnToSource.combo.shortcut)
+            .disabled(!windows.isAvailable(.returnToSource, inspectorFocused: panelFocused))
+        Button(ResultCommand.detachResultTab.title) { windows.perform(.detachResultTab) }
+            .keyboardShortcut(ResultCommand.detachResultTab.combo.shortcut)
+            .disabled(!windows.isAvailable(.detachResultTab, inspectorFocused: panelFocused))
+        Button(ResultCommand.copyGatewayPath.title) { windows.perform(.copyGatewayPath) }
+            .keyboardShortcut(ResultCommand.copyGatewayPath.combo.shortcut)
+            .disabled(!windows.isAvailable(.copyGatewayPath, inspectorFocused: panelFocused))
+    }
+    #endif
 
     /// The View menu's own items (macMenuView): Chats, Bots; Tasks, Skills, Board, the card moves
     /// and Filter.
@@ -432,15 +476,24 @@ struct HermesCommands: Commands {
             .keyboardShortcut("t", modifiers: [.command, .option])
             .disabled(helpers?.latestTeamID == nil)
 
-            Button(TalkCenter.shared.isActive ? "End Call" : "Talk") {
-                if TalkCenter.shared.isActive {
+            // While the window of a live or waiting call is down (minimised, closed, in the Dock) the
+            // Mac shows the call first, so ⌥⌘V never ends one the person can't see and never starts
+            // a second one over it (`docs/voice.md` §4.5).
+            Button(callIsHidden ? "Show Call" : TalkCenter.shared.isActive ? "End Call" : "Talk") {
+                if callIsHidden {
+                    #if os(macOS)
+                    // With no window of the app open, the driver may not know how to open one.
+                    TalkWindowDriver.shared.register(openWindow, dismissWindow)
+                    #endif
+                    TalkCenter.shared.show()
+                } else if TalkCenter.shared.isActive {
                     TalkCenter.shared.end()
                 } else {
                     workspace?.voiceToggleRequests += 1
                 }
             }
             .keyboardShortcut("v", modifiers: [.command, .option])
-            .disabled(workspace == nil && !TalkCenter.shared.isActive)
+            .disabled(workspace == nil && !TalkCenter.shared.isActive && !callIsHidden)
 
             // The Inspector (`docs/inspector.md` §1): show or hide it, open an address, switch tabs.
             // The menus read the one the chat shows and make it only when an item is chosen, so
@@ -478,6 +531,9 @@ struct HermesCommands: Commands {
                     }
                 }
             }
+            #if os(macOS)
+            resultItems
+            #endif
 
             // Search (`docs/search.md`): find in this chat, or search every chat in the sidebar.
             Button("Find in Chat…") {

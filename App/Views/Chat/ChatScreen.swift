@@ -1,4 +1,5 @@
 import HermesKit
+import HermesPush
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -12,9 +13,13 @@ struct ChatScreen: View {
     var isActive = true
 
     @Environment(AppModel.self) private var app
+    @Environment(WindowRouter.self) private var router: WindowRouter?
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @AppStorage(PreferenceKey.haptics) private var hapticsEnabled = true
     @State private var composerFocused = false
+    /// Scoped Model & Effort popover above the bottom composer anchor (`docs/polish-wave1.md` §1A).
+    @State private var showsModelPopover = false
     /// The bottom bar's glass: the approval card and error banner grow out of the composer's.
     @Namespace private var bottomGlass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -29,6 +34,18 @@ struct ChatScreen: View {
     /// redraws nothing.
     @State private var heights = ChatHeights()
     @State private var showsPermissions = false
+    /// Measured `CodeBox` overflow of the docked `ApprovalCard` (keyed by approval id so a stale
+    /// measurement or out-of-order appear/disappear can never carry across requests).
+    @State private var dockedCommandOverflows: (id: String, overflows: Bool)?
+    /// Measured `.global` frame of the docked `ApprovalCard`'s `CodeBox`, keyed by approval id, so
+    /// overlap with the floating iPad `TalkPanel` disables spoken Allow immediately.
+    @State private var dockedCommandFrame: (id: String, frame: CGRect)?
+    /// Per-presentation token for the currently mounted docked `ApprovalCard`.
+    @State private var dockedPresentationToken = UUID()
+    /// True when the docked `ApprovalCard` is covered by `panelOverChat` (narrow Inspector or
+    /// sidebar overlay) or one of its own confirmation alerts (`Always Allow`, `Deny with a note`),
+    /// keyed by approval id.
+    @State private var dockedApprovalCovered: (id: String, covered: Bool)?
     /// The card stepped aside for the dock (`docksWhileTyping`), changed with an animation.
     @State private var docksRequest = false
     /// The card's bottom edge in the window, which stays put however tall the card is, and the
@@ -50,13 +67,10 @@ struct ChatScreen: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// The window's width, measured around the split view's columns; 0 outside a window's root.
     @Environment(\.windowWidth) private var windowWidth
-    /// Where the bottom bar begins in the window: the Bot's open cards end 12 pt above it.
-    @State private var barTop: CGFloat?
-    /// The cards pill and the chat's layer in the window, for laying the open panel over the pill.
-    @State private var botCardsPillFrame: CGRect?
-    @State private var chatLayerFrame: CGRect = .zero
-    /// The open panel's own layer, which reaches under the bars.
-    @State private var botCardsLayerFrame: CGRect = .zero
+    /// Where the Bot's open cards are laid, read only while they're open (`BotCardsFrames`).
+    @State private var cardsFrames = BotCardsFrames()
+    /// Block-scoped quote & list copy overlay and quiet zero-reflow receipt (`docs/chat.md` §3).
+    @State private var blockCopy = BlockCopyCoordinator()
 
     private var isMac: Bool {
         #if os(macOS)
@@ -157,28 +171,37 @@ struct ChatScreen: View {
                 isWide: isWide,
                 composerFocused: $composerFocused
             )
+            .environment(\.blockCopy, blockCopy)
             // Behind another route the Bot's cards stop being read, as when the chat closes.
             if let botCards, isActive {
                 BotCardsLifetime(model: botCards)
                     .id(botCards.profile)
             }
-            // The open cards close on a tap or a scroll anywhere in the chat (`docs/bots-groups-skills.md` §1.4).
-            if botCardsPanelIsOpen {
+            // The open cards (or bottom Model & Effort popover) close on a tap or scroll in the chat.
+            if botCardsPanelIsOpen || showsModelPopover {
                 Color.clear
                     .contentShape(Rectangle())
-                    .onTapGesture { botCards?.setOpen(false) }
-                    .simultaneousGesture(DragGesture(minimumDistance: 6).onChanged { _ in botCards?.setOpen(false) })
+                    .onTapGesture {
+                        botCards?.setOpen(false)
+                        showsModelPopover = false
+                    }
+                    .simultaneousGesture(DragGesture(minimumDistance: 6).onChanged { _ in
+                        botCards?.setOpen(false)
+                        showsModelPopover = false
+                    })
                     .accessibilityHidden(true)
-                // Typing closes them too. Only while they're open: watching the draft from the
-                // screen itself redrew the whole chat on every keystroke (`docs/chat.md` §3c).
-                DraftWatcher(conversation: conversation) { botCards?.setOpen(false) }
+                if botCardsPanelIsOpen {
+                    // Typing closes Bot cards too. Only while they're open: watching the draft from the
+                    // screen itself redrew the whole chat on every keystroke (`docs/chat.md` §3c).
+                    DraftWatcher(conversation: conversation) { botCards?.setOpen(false) }
+                }
             }
         }
         // The Mac never opens the cards' panel (`BotCardsPlacement`), so it skips the global
         // frames the panel is placed by: each changed on every frame of a sidebar or Inspector
         // animation and redrew the whole screen (`docs/chat.md` §3c).
         #if !os(macOS)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { chatLayerFrame = $0 }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { cardsFrames.chatLayer = $0 }
         .animation(reduceMotion ? .easeOut(duration: 0.2) : .snappy(duration: 0.3), value: botCardsPanelIsOpen)
         #endif
         // Whole points: a fraction from an animating column is no reason to redraw.
@@ -187,9 +210,10 @@ struct ChatScreen: View {
         // it stays below the fold (`docs/chat.md` §5).
         .bottomBarClearOfFold(ceiling: metrics.ceiling) {
             bottomBar
+                .padding(.trailing, talkPanelTrailingClearance)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { heights.bar = $0; refitLift() }
                 #if !os(macOS)
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY.rounded() } action: { barTop = $0 }
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY.rounded() } action: { cardsFrames.barTop = $0 }
                 #endif
         }
         .safeAreaBar(edge: .top) {
@@ -203,7 +227,7 @@ struct ChatScreen: View {
                 }
                 // The Bot's cards: a pill under the toolbar where the toolbar has no room for them.
                 if let botCards, botCards.isShown, case .bar(let groups, let opensPanel, let isLarge) = botCardsPlacement {
-                    BotCardsPill(model: botCards, groups: groups, opensPanel: opensPanel, isLarge: isLarge) { botCardsPillFrame = $0 }
+                    BotCardsPill(model: botCards, groups: groups, opensPanel: opensPanel, isLarge: isLarge) { cardsFrames.pill = $0 }
                         .padding(.top, 8)
                         .padding(.horizontal, isLarge ? (isWide ? 20 : 10) : 0)
                         .frame(maxWidth: isLarge ? Theme.readableWidth + 40 : nil)
@@ -232,7 +256,9 @@ struct ChatScreen: View {
         // view below it, which with Increase Contrast was a grey band above the open list.
         #if !os(macOS)
         .overlay { botCardsLayer }
+        .overlay { BlockCopyOverlay(coordinator: blockCopy, bottomBarHeight: heights.bar) }
         #endif
+        .onChange(of: conversation.stableKey) { _, _ in blockCopy.dismiss() }
         .onChange(of: composerFocused) { _, focused in
             if focused { closeBotCardsPanel() }
         }
@@ -322,11 +348,15 @@ struct ChatScreen: View {
         .onChange(of: conversation.id) {
             // Another chat in the same screen: nothing of the last one's carries over.
             composerFocused = false
+            showsModelPopover = false
             showsPermissions = false
         }
         // A screen kept warm behind another route gives up the keyboard to it.
         .onChange(of: isActive) { _, active in
-            if !active { composerFocused = false }
+            if !active {
+                composerFocused = false
+                showsModelPopover = false
+            }
         }
         .onDrop(of: [.image, .fileURL], isTargeted: nil) { providers in
             // Every drop is taken, and what this chat can't send is said in the composer's
@@ -358,22 +388,12 @@ struct ChatScreen: View {
                 composerFocused = true
             }
         }
-        // The call minimised (`talkMinimised`): its pill at the top of the chat.
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if let call = TalkCenter.shared.session, !TalkCenter.shared.isExpanded {
-                CallPill(session: call)
-                    .padding(.horizontal, 10)
-                    .padding(.bottom, 6)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            } else if let waiting = TalkCenter.shared.pendingCall, !TalkCenter.shared.isExpanded {
-                // A call from outside the app, minimised while it waits (`talkWaitingMinimised`).
-                PendingCallPill(call: waiting)
-                    .padding(.horizontal, 10)
-                    .padding(.bottom, 6)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
+        #if os(iOS)
+        // The call minimised (`talkMinimised`): its pill at the top of the chat. The Mac shows it
+        // over every page of the chats window instead (`CallPillHost`).
+        .safeAreaInset(edge: .top, spacing: 0) { CallPillSlot() }
         .animation(.snappy(duration: 0.25), value: TalkCenter.shared.isExpanded)
+        #endif
         // One task per chat and route, so a switch starts and cancels one task rather than three.
         // It loads the chat. While this chat is on screen its Inspector keeps its previews;
         // switching away or leaving cancels the task, and they're let go a while later. Another
@@ -418,8 +438,7 @@ struct ChatScreen: View {
     /// taller than that and pushed the composer off the screen, so past it the card scrolls
     /// (`docs/quick-actions.md` §1).
     private var dockRoom: CGFloat {
-        guard let ceiling = metrics.ceiling, let dockBottom, dockBottom > ceiling else { return .infinity }
-        return max(160, dockBottom - ceiling - 12)
+        RequestDock.room(ceiling: metrics.ceiling, dockBottom: dockBottom)
     }
 
     private var dockOverflows: Bool { dockContentHeight > dockRoom + 1 }
@@ -436,7 +455,7 @@ struct ChatScreen: View {
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dockContentHeight = $0 }
         }
-        .modifier(HugsContent(maxHeight: dockRoom))
+        .modifier(HugsContent(maxHeight: dockRoom, fitsOffer: true))
         .scrollPosition($dockScroll)
         .defaultScrollAnchor(.bottom)
         // A card that only starts to overflow when the phone turns kept its top in view on iOS 27,
@@ -463,6 +482,98 @@ struct ChatScreen: View {
         dockScroll.scrollTo(edge: .bottom)
     }
 
+    /// Trailing clearance reserved for the floating iPad `TalkPanel` when an approval card is
+    /// docked, shifting the card cleanly left of the panel whenever the chat column is wide enough
+    /// so wide multiline commands never sit underneath the call panel (`docs/voice.md` §4.1a).
+    private var talkPanelTrailingClearance: CGFloat {
+        #if os(iOS)
+        guard conversation.pendingApproval != nil,
+              TalkCenter.shared.usesPanelPresentation,
+              TalkCenter.shared.isExpanded,
+              let panelFrame = TalkCenter.shared.panelFrameInGlobal,
+              !panelFrame.isEmpty else { return 0 }
+        let chatLayer = cardsFrames.chatLayer
+        guard !chatLayer.isEmpty else { return 0 }
+        let needed = max(0, chatLayer.maxX - (panelFrame.minX - 16))
+        guard needed > 0, chatLayer.width - needed >= 420 else { return 0 }
+        return needed
+        #else
+        0
+        #endif
+    }
+
+    /// True when any Inspector sheet/overlay, permissions sheet, sidebar overlay, floating iPad
+    /// `TalkPanel` intersecting `CodeBox`, chat alert or `ApprovalCard` confirmation dialog
+    /// obscures the docked approval card (`docs/voice.md` §4.1a).
+    private func dockedIsCovered(for approvalID: String) -> Bool {
+        let inspectorSheetOrChanges: Bool = {
+            guard let inspector = conversation.shownInspector else { return false }
+            if inspector.changesSheet != nil { return true }
+            return inspector.isPresented && !usesInspectorPanel
+        }()
+        let panelIntersectsCommand: Bool = {
+            guard TalkCenter.shared.usesPanelPresentation,
+                  TalkCenter.shared.isExpanded,
+                  let panelFrame = TalkCenter.shared.panelFrameInGlobal,
+                  !panelFrame.isEmpty else { return false }
+            // Fail closed until `CodeBox` reports its `.global` frame.
+            guard let measured = dockedCommandFrame, measured.id == approvalID, !measured.frame.isEmpty else {
+                return true
+            }
+            // When the spoken-answer chip is hidden, include its height margin so hiding the chip
+            // cannot shrink `TalkPanel` clear of `CodeBox` and oscillate spoken Allow back on.
+            let hintMargin: CGFloat = TalkCenter.shared.session?.liveApprovalHint == nil ? 56 : 0
+            let effectivePanel = CGRect(
+                x: panelFrame.minX,
+                y: panelFrame.minY,
+                width: panelFrame.width,
+                height: panelFrame.height + hintMargin
+            )
+            return measured.frame.insetBy(dx: -2, dy: -2).intersects(effectivePanel)
+        }()
+        let cardCovered = dockedApprovalCovered?.id == approvalID ? (dockedApprovalCovered?.covered ?? false) : false
+        return showsPermissions
+            || sidebarShowsOverChat
+            || cardCovered
+            || panelIntersectsCommand
+            || inspectorSheetOrChanges
+            || router?.sheet != nil
+            || conversation.modelConfirmation != nil
+            || conversation.pendingRestart != nil
+    }
+
+    /// Reports the composer-docked approval card's actual visibility and clipping state to an
+    /// active Talk call whenever this dock is the presented approval surface (iPad landscape, Mac,
+    /// or minimized iPhone call; `docs/voice.md` §4.1a).
+    private func reportDockedApprovalToTalk(_ approval: ApprovalRequest) {
+        guard let talk = TalkCenter.shared.session, talk.conversation === conversation else { return }
+        // When full-screen `TalkScreen` is expanded over this chat, `TalkApprovalSlot` owns
+        // visibility reporting instead of the covered composer dock underneath.
+        guard TalkCenter.shared.usesPanelPresentation || !TalkCenter.shared.isExpanded else { return }
+        let visibleCommand = approval.command.map { VisibleText.of($0).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
+        let measured = dockedCommandOverflows?.id == approval.id ? dockedCommandOverflows?.overflows : nil
+        let overflows = visibleCommand.isEmpty ? true : (measured ?? true)
+        let foreground = scenePhase == .active && isActive
+        let needsPanelFrame = TalkCenter.shared.usesPanelPresentation
+            && TalkCenter.shared.isExpanded
+            && (TalkCenter.shared.panelFrameInGlobal.map { !$0.isEmpty } ?? false)
+        let hasCommandFrame = dockedCommandFrame?.id == approval.id && !(dockedCommandFrame?.frame.isEmpty ?? true)
+        let measurementPending = !visibleCommand.isEmpty
+            && foreground
+            && !(dockOverflows || docksRequest)
+            && (measured == nil || (needsPanelFrame && !hasCommandFrame))
+        talk.reportApprovalPresentation(
+            id: approval.id,
+            presentationToken: dockedPresentationToken,
+            visibleCommand: visibleCommand,
+            commandOverflows: overflows,
+            isForegroundVisible: foreground,
+            isCovered: dockedIsCovered(for: approval.id),
+            isClippedByAncestor: dockOverflows || docksRequest,
+            isMeasurementPending: measurementPending
+        )
+    }
+
     @ViewBuilder
     private var requestDock: some View {
         if docksRequest {
@@ -486,10 +597,50 @@ struct ChatScreen: View {
                         conversation.respond(to: approval, with: .once, quietly: true)
                     },
                     showPermissions: { showsPermissions = true }
-                ) : nil
+                ) : nil,
+                onCommandOverflowChange: { overflows in
+                    dockedCommandOverflows = (approval.id, overflows)
+                    reportDockedApprovalToTalk(approval)
+                },
+                onCommandFrameChange: { frame in
+                    dockedCommandFrame = (approval.id, frame)
+                    reportDockedApprovalToTalk(approval)
+                },
+                onCoverChange: { covered in
+                    dockedApprovalCovered = (approval.id, covered)
+                    reportDockedApprovalToTalk(approval)
+                }
             )
             // A new request gets a new card: no alert or Face ID prompt carries over to it.
             .id(approval.id)
+            .onAppear {
+                dockedPresentationToken = UUID()
+                reportDockedApprovalToTalk(approval)
+            }
+            .onChange(of: approval) { _, next in
+                dockedPresentationToken = UUID()
+                reportDockedApprovalToTalk(next)
+            }
+            .onChange(of: scenePhase) { _, _ in reportDockedApprovalToTalk(approval) }
+            .onChange(of: isActive) { _, _ in reportDockedApprovalToTalk(approval) }
+            .onChange(of: dockedIsCovered(for: approval.id)) { _, _ in reportDockedApprovalToTalk(approval) }
+            .onChange(of: dockOverflows) { _, _ in reportDockedApprovalToTalk(approval) }
+            .onChange(of: docksRequest) { _, _ in reportDockedApprovalToTalk(approval) }
+            .onChange(of: TalkCenter.shared.isActive) { _, _ in reportDockedApprovalToTalk(approval) }
+            .onChange(of: TalkCenter.shared.isExpanded) { _, _ in reportDockedApprovalToTalk(approval) }
+            .onChange(of: TalkCenter.shared.usesPanelPresentation) { _, _ in reportDockedApprovalToTalk(approval) }
+            .onChange(of: TalkCenter.shared.panelFrameInGlobal) { _, _ in reportDockedApprovalToTalk(approval) }
+            .onDisappear {
+                let disappearingToken = dockedPresentationToken
+                if dockedCommandOverflows?.id == approval.id { dockedCommandOverflows = nil }
+                if dockedCommandFrame?.id == approval.id { dockedCommandFrame = nil }
+                if dockedApprovalCovered?.id == approval.id { dockedApprovalCovered = nil }
+                if let talk = TalkCenter.shared.session,
+                   talk.conversation === conversation,
+                   TalkCenter.shared.usesPanelPresentation || !TalkCenter.shared.isExpanded {
+                    talk.clearApprovalPresentation(id: approval.id, presentationToken: disappearingToken)
+                }
+            }
             .sheet(isPresented: $showsPermissions) {
                 ChatPermissionsSheet(conversation: conversation)
             }
@@ -536,9 +687,10 @@ struct ChatScreen: View {
     /// How far to raise the composer so it sits a little above the middle of an empty chat,
     /// leaving room above it for the greeting.
     /// Measurements only re-fit a centred composer (window resized, keyboard shown); the glide
-    /// down on the first send is `onChange(of: centersComposer)`'s, animated.
+    /// down on the first send is `onChange(of: centersComposer)`'s, animated. Opening or resizing
+    /// the scoped Model & Effort popover never refits the lift, so the bottom anchor stays pinned.
     private func refitLift() {
-        if centersComposer { updateLift() }
+        if centersComposer, !showsModelPopover { updateLift() }
     }
 
     private func updateLift() {
@@ -592,9 +744,15 @@ struct ChatScreen: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .transition(ComposerView.rowAppears)
                     }
-                    ComposerView(conversation: conversation, workspace: workspace, focused: $composerFocused, onVoiceMode: voiceModeAction)
+                    ComposerView(
+                        conversation: conversation,
+                        workspace: workspace,
+                        focused: $composerFocused,
+                        onVoiceMode: voiceModeAction,
+                        showsModelPopover: $showsModelPopover,
+                        onPanelHeightChange: { heights.composer = $0; refitLift() }
+                    )
                         .glassEffectID("composer", in: bottomGlass)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { heights.composer = $0 }
                     if centersComposer, !startsInProject {
                         centredChips
                             .padding(.top, 6)
@@ -604,10 +762,16 @@ struct ChatScreen: View {
                 }
             }
         }
-        .frame(maxWidth: Theme.readableWidth + 40)
+        .frame(maxWidth: Self.bottomBarMaxWidth)
         .padding(.horizontal, isWide ? 20 : 10)
         .padding(.bottom, (isWide ? 14 : 6) + metrics.lift)
     }
+
+    #if os(macOS)
+    private static let bottomBarMaxWidth: CGFloat = 720
+    #else
+    private static let bottomBarMaxWidth: CGFloat = Theme.readableWidth + 40
+    #endif
 
     // MARK: Toolbar
 
@@ -744,14 +908,14 @@ struct ChatScreen: View {
         return true
     }
 
-    /// The open panel's layer, which reaches under the bars.
     /// The Bot Screen's status is asked while the chat shows with Bot Mode up (`docs/inspector.md` §2.6).
     private var asksScreenStatus: Bool { isActive && roster?.isConnected == true }
     private var screenStatusTaskID: String { "\(conversation.id)-\(asksScreenStatus)" }
 
+    /// The open panel's layer, which reaches under the bars.
     private var botCardsLayer: some View {
         Color.clear
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { botCardsLayerFrame = $0 }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { cardsFrames.layer = $0 }
             .overlay(alignment: .topLeading) { botCardsPanel }
             .ignoresSafeArea()
             .animation(reduceMotion ? .easeOut(duration: 0.2) : .snappy(duration: 0.3), value: botCardsPanelIsOpen)
@@ -760,12 +924,12 @@ struct ChatScreen: View {
     /// The open list, laid over the pill and ending 12 pt above the composer.
     @ViewBuilder
     private var botCardsPanel: some View {
-        if botCardsPanelIsOpen, let botCards, let pill = botCardsPillFrame,
+        if botCardsPanelIsOpen, let botCards, let pill = cardsFrames.pill,
            case .bar(_, _, let isLarge) = botCardsPlacement {
             BotCardsPanel(model: botCards, isLarge: isLarge, maxHeight: botCardsPanelHeight(below: pill))
                 .frame(width: pill.width)
-                .padding(.leading, max(0, pill.minX - botCardsLayerFrame.minX))
-                .padding(.top, max(0, pill.minY - botCardsLayerFrame.minY))
+                .padding(.leading, max(0, pill.minX - cardsFrames.layer.minX))
+                .padding(.top, max(0, pill.minY - cardsFrames.layer.minY))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .transition(reduceMotion ? .opacity : .scale(scale: 0.92, anchor: panelAnchor(pill)).combined(with: .opacity))
         }
@@ -773,13 +937,14 @@ struct ChatScreen: View {
 
     /// The room from the pill's top to 12 pt above the composer, never past the chat's own bottom.
     private func botCardsPanelHeight(below pill: CGRect) -> CGFloat {
-        let bottom = min(barTop ?? chatLayerFrame.maxY, chatLayerFrame.maxY)
+        let chatLayer = cardsFrames.chatLayer
+        let bottom = min(cardsFrames.barTop ?? chatLayer.maxY, chatLayer.maxY)
         return max(160, bottom - pill.minY - 12)
     }
 
     /// The pill's top centre in the panel's layer, where the panel grows from.
     private func panelAnchor(_ pill: CGRect) -> UnitPoint {
-        let layer = botCardsLayerFrame
+        let layer = cardsFrames.layer
         guard layer.width > 0, layer.height > 0 else { return .top }
         return UnitPoint(x: (pill.midX - layer.minX) / layer.width, y: (pill.minY - layer.minY) / layer.height)
     }
@@ -919,10 +1084,17 @@ private struct ComposerFocusRequest: ViewModifier {
     /// A screen kept warm behind another route (Mac) leaves the request for when it shows.
     let isActive: Bool
     @Binding var focused: Bool
+    #if os(macOS)
+    /// Two Mac windows can show the same chat: only the one in front takes the request, so Esc in
+    /// one window never moves focus in another (`docs/inspector.md` §2.10).
+    @Environment(\.appearsActive) private var appearsActive
+    #else
+    private let appearsActive = true
+    #endif
 
     func body(content: Content) -> some View {
-        content.task(id: isActive && workspace.composerFocusRequest == conversation.id) {
-            guard isActive, workspace.composerFocusRequest == conversation.id else { return }
+        content.task(id: isActive && appearsActive && workspace.composerFocusRequest == conversation.id) {
+            guard isActive, appearsActive, workspace.composerFocusRequest == conversation.id else { return }
             workspace.composerFocusRequest = nil
             focused = true
         }
@@ -1277,6 +1449,21 @@ private final class MeasuredSize {
 }
 #endif
 
+/// Where the Bot's open cards are laid: the pill, the chat's layer, the panel's own layer and where
+/// the bottom bar begins, in the window. Observable, so a frame that moves redraws only what reads
+/// it, and the screen reads them only while the panel is open. As the screen's own state each one
+/// redrew the whole chat whenever it moved: on every frame of a keyboard's slide, and on every
+/// pass while a card settled into the dock (`docs/chat.md` §3c).
+@Observable
+private final class BotCardsFrames {
+    var pill: CGRect?
+    var chatLayer: CGRect = .zero
+    /// The open panel's own layer, which reaches under the bars.
+    var layer: CGRect = .zero
+    /// The open cards end 12 pt above the bottom bar.
+    var barTop: CGFloat?
+}
+
 /// What the chat shows from its measurements: how far the centred composer is raised in an empty
 /// chat, and where the top bar (and any banner under it) ends, which menus above the composer
 /// stop at. One value in whole points, written only when it changes: a launch measured four
@@ -1294,7 +1481,6 @@ private final class ChatHeights {
     var bar: CGFloat = 0
     var composer: CGFloat = 0
     var chips: CGFloat = 0
-
     /// Raises the composer so it sits a little above the middle of the chat, leaving room above
     /// it for the greeting.
     func lift(isWide: Bool) -> CGFloat {
@@ -1310,7 +1496,7 @@ private final class ChatHeights {
 
 /// One chat's content under the screen's bars: its transcript, or what shows before it has one.
 /// Built per chat, so a chat kept warm behind the shown one keeps its own (`WarmChatStack`).
-private struct ChatContent: View {
+struct ChatContent: View {
     let conversation: ConversationModel
     let workspace: BotWorkspace
     /// Wide layouts centre the composer on an empty chat.
@@ -1365,24 +1551,48 @@ private struct ChatContent: View {
         default:
             if conversation.isEmpty, let roster, let name = conversation.botName {
                 if roster.hasLoaded || roster.state.isOnline {
-                    BotHelloView(
-                        roster: roster,
-                        botName: name,
-                        conversation: conversation,
-                        workspace: workspace,
-                        centersComposer: centersComposer,
-                        composerFocused: $composerFocused
-                    )
+                    VStack(spacing: 0) {
+                        if let endedCall = TalkCenter.shared.emptyChatRecord(for: conversation) {
+                            CallSummaryCard(
+                                record: endedCall,
+                                showsTurns: .constant(false),
+                                onTalkAgain: { TalkCenter.shared.start(conversation: conversation, workspace: workspace) }
+                            )
+                            .frame(maxWidth: 680)
+                            .padding(.horizontal, 16)
+                            .padding(.top, 12)
+                        }
+                        BotHelloView(
+                            roster: roster,
+                            botName: name,
+                            conversation: conversation,
+                            workspace: workspace,
+                            centersComposer: centersComposer,
+                            composerFocused: $composerFocused
+                        )
+                    }
                 } else {
                     ChatSkeleton()
                 }
             } else if conversation.isEmpty {
-                EmptyChatView(
-                    workspace: workspace,
-                    conversation: conversation,
-                    centersComposer: centersComposer,
-                    composerFocused: $composerFocused
-                )
+                VStack(spacing: 0) {
+                    if let endedCall = TalkCenter.shared.emptyChatRecord(for: conversation) {
+                        CallSummaryCard(
+                            record: endedCall,
+                            showsTurns: .constant(false),
+                            onTalkAgain: { TalkCenter.shared.start(conversation: conversation, workspace: workspace) }
+                        )
+                        .frame(maxWidth: 680)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
+                    }
+                    EmptyChatView(
+                        workspace: workspace,
+                        conversation: conversation,
+                        centersComposer: centersComposer,
+                        composerFocused: $composerFocused
+                    )
+                }
             } else {
                 Group {
                     #if os(iOS)

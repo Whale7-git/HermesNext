@@ -339,6 +339,12 @@ struct FinePrint: View {
 struct CodeBox: View {
     let text: String
     var risk: String?
+    /// Reports whether the rendered command overflows the box's visible height (used by live voice
+    /// spoken-approval gating so overflowing scripts remain tap-only).
+    var onOverflowChange: ((Bool) -> Void)? = nil
+    /// Reports the rendered command box's `.global` frame so docked approval surfaces can detect
+    /// intersection with the floating iPad `TalkPanel` overlay (`docs/voice.md` §4.1a).
+    var onFrameChange: ((CGRect) -> Void)? = nil
 
     @State private var textHeight: CGFloat = 0
     #if os(iOS)
@@ -366,7 +372,10 @@ struct CodeBox: View {
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        textHeight = height
+                        onOverflowChange?(height > maxHeight + 1)
+                    }
             }
             // Sized in the same pass it is laid out in: a height set from the measured text took a
             // second pass, with the box first filling all the room it was offered. Inside the card
@@ -391,25 +400,34 @@ struct CodeBox: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.hairline))
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+            onFrameChange?(frame)
+        }
     }
 }
 
 /// A scroll view as tall as its content, up to `maxHeight`, and scrolling past that. Also caps the
-/// card rising over the composer (`ChatScreen`).
+/// card rising over the composer (`ChatScreen`), which `fitsOffer` keeps within the height the bar
+/// offers it too (`RequestDock.height`).
 struct HugsContent: ViewModifier {
     let maxHeight: CGFloat
+    var fitsOffer = false
 
     func body(content: Content) -> some View {
-        Capped(maxHeight: maxHeight) { content }
+        Capped(maxHeight: maxHeight, fitsOffer: fitsOffer) { content }
     }
 
     private nonisolated struct Capped: Layout {
         let maxHeight: CGFloat
+        let fitsOffer: Bool
 
         func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
             guard let child = subviews.first else { return .zero }
             let ideal = child.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
-            return CGSize(width: proposal.width ?? ideal.width, height: min(ideal.height, maxHeight))
+            let height = fitsOffer
+                ? RequestDock.height(ideal: ideal.height, room: maxHeight, offered: proposal.height)
+                : min(ideal.height, maxHeight)
+            return CGSize(width: proposal.width ?? ideal.width, height: height)
         }
 
         func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
