@@ -1,5 +1,7 @@
 name: HermesNext Upstream Sync
 on:
+  push:
+    branches: ['integration/upstream-*']
   schedule:
     # Check upstream every 6 hours; zero macOS compilation is triggered by this workflow.
     - cron: '0 */6 * * *'
@@ -21,7 +23,7 @@ concurrency:
 
 jobs:
   sync:
-    if: github.repository == 'Whale7-git/HermesNext'
+    if: github.repository == 'Whale7-git/HermesNext' && github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -191,3 +193,40 @@ jobs:
               exit 1
             fi
           fi
+
+  validate_candidate:
+    if: github.repository == 'Whale7-git/HermesNext' && github.event_name == 'push'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify upstream tree boundary
+        run: |
+          set -euo pipefail
+          git fetch --no-tags https://github.com/vburojevic/hermes.git main
+          base="$(git merge-base HEAD FETCH_HEAD)"
+          git diff --exit-code "$base" HEAD -- App Packages Push UITests Share project.yml Hermes.xcodeproj CHANGELOG.md AGENTS.md CLAUDE.md
+          echo "Upstream baseline: $base"
+      - name: Run all independent overlay and localization tests
+        run: |
+          set -uo pipefail
+          failed=0
+          for script in check-hermesnext-localization.py test-hermesnext-customizations.py test-hermesnext-stability-overlays.py test-hermesnext-voice-overlays.py test-hermesnext-ux-overlays.py test-hermesnext-chat-tools-overlays.py; do
+            echo "::group::$script"
+            python3 "Scripts/$script" || failed=1
+            echo "::endgroup::"
+          done
+          exit "$failed"
+      - name: Apply every overlay and enforce strict validation
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          git archive HEAD | tar -x -C "$work"
+          python3 "$work/Scripts/prepare-hermesnext.py"
+          python3 "$work/Scripts/apply-hermesnext-customizations.py" --report "$work/hermesnext-customizations.json"
+          python3 "$work/Scripts/check-hermesnext-overlays.py" --root "$work" --customizations "$work/hermesnext-customizations.json"
