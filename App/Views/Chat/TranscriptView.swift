@@ -1,5 +1,8 @@
 import HermesKit
 import SwiftUI
+#if os(macOS)
+import QuartzCore
+#endif
 
 /// The scrolling conversation, following new output while the reader is at the end.
 ///
@@ -40,8 +43,10 @@ struct TranscriptView: View {
     @State private var runwayRoom = RunwayRoom()
     private var runway: CGFloat { runwayRoom.height }
     /// From sending until the message is at the top: the chat's decorative loops (the reply's
-    /// shimmer, faces) hold still, so the glide has the main thread to itself.
-    @State private var isGliding = false
+    /// shimmer, faces) hold still, so the glide has the main thread to itself. Kept in a gate
+    /// observed only by those loops so starting/ending the glide never invalidates `TranscriptView`
+    /// or every past reply's `ReplyEnvironment.Look`.
+    @State private var glidePause = MotionPauseGate()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Read in callbacks, never drawn: kept out of SwiftUI state, or every scroll frame and every
     /// streamed word would redraw the whole transcript.
@@ -57,6 +62,13 @@ struct TranscriptView: View {
     /// A search result landed here: its row flashes once (`surface` → `canvas`).
     @State private var flashKey: String?
     @State private var flashOn = false
+    /// Jump to Source just landed: the outline's halo settles over 0.6 s (`docs/inspector.md` §2.11).
+    @State private var sourceSettling = false
+    /// VoiceOver moves to the reply Jump to Source landed on.
+    @AccessibilityFocusState private var sourceFocused: Bool
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
 
     /// The first row shown. The chat opens on the latest `pageSize` rows; new rows only add below,
     /// and scrolling near the top shows a page more. (Counting from the end instead, each new row
@@ -126,7 +138,12 @@ struct TranscriptView: View {
     #if os(macOS)
     /// Only the window in front reads: a chat in a window behind another isn't being read.
     @Environment(\.controlActiveState) private var windowState
+    /// Which chat window this is, so a flash meant for another window showing the same chat
+    /// leaves this one alone.
+    @Environment(WindowRouter.self) private var router: WindowRouter?
     private var isReadingWindow: Bool { windowState == .key }
+    /// A sidebar or Inspector over the chat keeps Esc for itself.
+    @Environment(\.panelOverChat) private var panelOverChat
     #else
     private var isReadingWindow: Bool { true }
     #endif
@@ -279,6 +296,17 @@ struct TranscriptView: View {
                         .transition(isPrepending || isAppending ? .identity : Self.insertion(for: shown.item, holding: holdsTurn))
                 }
                 if reachesEnd {
+                    // Live calls ended by the service before any delegated turn still show their
+                    // `callSummaryEnded` card with the reason and Call Again (`docs/voice.md` §4.1a).
+                    // Restrict strictly to zero-turn records so paged-out older calls never reappear.
+                    let placedCalls = Set(folds.cardAfter.values)
+                    ForEach(calls.filter { $0.turns == 0 && $0.endReason != nil && !placedCalls.contains($0.id) }) { record in
+                        CallSummaryCard(
+                            record: record,
+                            showsTurns: .constant(false),
+                            onTalkAgain: { TalkCenter.shared.start(conversation: conversation, workspace: workspace) }
+                        )
+                    }
                     ForEach(conversation.asides) { aside in
                         AsideCard(aside: aside) { conversation.dismissAside(aside) }
                             .transition(.growIn.combined(with: .opacity).animation(Theme.spring))
@@ -318,10 +346,14 @@ struct TranscriptView: View {
                 }
             }
             .scrollTargetLayout()
-            .background { ScrollHoldFinder(hold: hold) }
-            .transformEnvironment(\.pausesDecorativeMotion) { paused in
-                paused = paused || isGliding
+            .background {
+                ScrollHoldFinder(hold: hold)
+                // Esc for the source outline rides here: one more modifier on the body type-checks too slowly.
+                #if os(macOS)
+                SourceReturnEscape(conversation: conversation, panelOverChat: panelOverChat)
+                #endif
             }
+            .environment(\.motionPauseGate, glidePause)
             // No animation on the whole stack: each card above brings its own, so a reload or a
             // reply streaming in the same moment doesn't move every row with it.
             .frame(maxWidth: Theme.readableWidth)
@@ -338,6 +370,8 @@ struct TranscriptView: View {
         .environment(\.checkpoints, conversation.usesGateway ? conversation.checkpoints : nil)
         // Opened from search: land on the message that matched (`docs/search.md`).
         .task(id: conversation.searchFocus?.id) { await landOnSearchMatch() }
+        // Jump to Source from Pins: the reply the pin came from (`docs/inspector.md` §2.11).
+        .task(id: conversation.shownInspector?.sourceReturn?.generation) { await landOnSourceReturn() }
         // ⌘F: the shown match.
         .onChange(of: findTarget) { _, id in
             guard let id, let item = conversation.rows.first(where: { $0.id == id }) else { return }
@@ -442,8 +476,8 @@ struct TranscriptView: View {
                 if isFollowing != atEnd { isFollowing = atEnd }
                 return
             }
-            // Sending: the glide to the message is on its way.
-            if edge.landing { return }
+            // Sending: the glide to the message is on its way or running.
+            if edge.landing || edge.gliding { return }
             // Reading the newest turn from its start: nothing moves the view. Past the bottom,
             // the arrow shows there's more.
             if holdsTurn {
@@ -533,6 +567,15 @@ struct TranscriptView: View {
                     .transition(reduceMotion ? .opacity : .offset(y: 12).combined(with: .scale(scale: 0.9)).combined(with: .opacity))
             }
         }
+        #if os(iOS)
+        // `pinStrip`: the chat's pins over the composer on iPhone, where Pins is a sheet. Outside
+        // the jump pill's overlay, so the pill rides above the strip.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if sizeClass == .compact, let host = conversation.widgetHost {
+                PinStrip(host: host) { conversation.inspector.openPins() }
+            }
+        }
+        #endif
         #if os(macOS)
         .overlay { SelectionReplyOverlay(words: conversation.selectedWords) }
         .onChange(of: conversation.isWorking, initial: true) { _, working in conversation.selectedWords.streaming = working }
@@ -646,7 +689,7 @@ struct TranscriptView: View {
     /// stayed where it was as the rows above went, and the view showed blank room past the end
     /// until it caught up.
     private func trimWindow() {
-        guard isFollowing, !holdsTurn, runway == 0, settled, !isScrolledByHand, !edge.landing, !isGliding,
+        guard isFollowing, !holdsTurn, runway == 0, settled, !isScrolledByHand, !edge.landing, !edge.gliding,
               !isPrepending, abs(edge.distance) <= Self.bottomPadding + 4,
               divider == nil, flashKey == nil, conversation.searchFocus == nil, conversation.findText == nil
         else { return }
@@ -682,11 +725,13 @@ struct TranscriptView: View {
         switch phase {
         case .tracking, .interacting, .decelerating:
             if !isScrolledByHand { isScrolledByHand = true }
+            // Scrolling by hand ends a Jump to Source: the outline goes and nothing pulls back.
+            if conversation.shownInspector?.sourceReturn != nil { conversation.shownInspector?.clearSourceReturn() }
             edge.pinned = false // where the person scrolls it, it stays
             #if DEBUG
             if SendFrameTiming.enabled { recordSendUserTakeover() }
             #endif
-            if edge.landing || isGliding { abandonGlide() }
+            if edge.landing || edge.gliding { abandonGlide() }
         case .idle:
             // (The end of the window isn't the end of the chat while reading far back.)
             let atEnd = edge.distance <= 72 && lastShownKey == nil
@@ -800,25 +845,89 @@ struct TranscriptView: View {
     }
 
     /// Brings a row into the window, scrolls it to the middle and flashes it once. A passage just
-    /// quoted, or a row already on screen, only flashes.
-    private func land(on target: TranscriptItem, scrolls: Bool = true) async {
+    /// quoted, or a row already on screen, only flashes. Not animated, it jumps there and the
+    /// mark comes and goes without fading.
+    private func land(on target: TranscriptItem, scrolls: Bool = true, animated: Bool = true) async {
         let all = conversation.rows
         let key = conversation.displayID(for: target)
         if let index = all.firstIndex(where: { $0.id == target.id }) { bringIntoWindow(index, of: all) }
         if scrolls {
             isFollowing = false
-            try? await Task.sleep(for: .milliseconds(150))
-            withAnimation(.smooth(duration: 0.35)) { position.scrollTo(id: key, anchor: .center) }
+            if animated {
+                try? await Task.sleep(for: .milliseconds(150))
+                withAnimation(.smooth(duration: 0.35)) { position.scrollTo(id: key, anchor: .center) }
+            } else {
+                var transaction = Transaction(animation: nil)
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { position.scrollTo(id: key, anchor: .center) }
+            }
         }
         flashKey = key
         flashOn = true
         try? await Task.sleep(for: .milliseconds(400))
-        withAnimation(.easeOut(duration: 0.8)) { flashOn = false }
+        withAnimation(animated ? .easeOut(duration: 0.8) : nil) { flashOn = false }
         try? await Task.sleep(for: .milliseconds(850))
         if flashKey == key { flashKey = nil }
         // Rows that came in on the way and are well off screen go again.
         dropBelow()
         dropAbove()
+    }
+
+    /// The outline's state for a row: set only on the reply Jump to Source landed on.
+    private func sourceReturn(on item: TranscriptItem) -> InspectorModel.SourceReturn? {
+        guard case .assistant = item, let returned = conversation.shownInspector?.sourceReturn,
+              returned.target.turnID == item.id else { return nil }
+        return returned
+    }
+
+    /// Jump to Source: the reply comes into the window and to the middle, its outline's halo
+    /// settles, and VoiceOver moves to it. Under Reduce Motion it's there at once, outline still.
+    private func landOnSourceReturn() async {
+        guard let returned = conversation.shownInspector?.sourceReturn else { return }
+        let all = conversation.rows
+        guard let index = all.firstIndex(where: { $0.id == returned.target.turnID }) else { return }
+        let key = conversation.displayID(for: all[index])
+        bringIntoWindow(index, of: all)
+        isFollowing = false
+        holdsTurn = false
+        sourceSettling = !reduceMotion
+        edge.sourceFrame = nil
+        // The row takes its outline (and a sheet goes) before the view moves to it.
+        try? await Task.sleep(for: .milliseconds(150))
+        guard !Task.isCancelled else { return }
+        func move(_ scroll: () -> Void) {
+            if reduceMotion {
+                var instant = Transaction()
+                instant.disablesAnimations = true
+                withTransaction(instant, scroll)
+            } else {
+                withAnimation(.smooth(duration: 0.45), scroll)
+            }
+        }
+        // A reply taller than the chat lands with its top under the bar, so the outline's header
+        // and badge show; centred, they'd be above the window.
+        if let top = tallSourceTop() {
+            move { position.scrollTo(y: top) }
+        } else {
+            move { position.scrollTo(id: key, anchor: .center) }
+        }
+        if !reduceMotion { withAnimation(.easeOut(duration: 0.6)) { sourceSettling = false } }
+        try? await Task.sleep(for: .milliseconds(reduceMotion ? 50 : 500))
+        guard !Task.isCancelled else { return }
+        // A reply measured only once the scroll laid it out: its top, if it turned out too tall.
+        if let top = tallSourceTop() { move { position.scrollTo(y: top) } }
+        sourceFocused = true
+    }
+
+    /// Where to put a reply Jump to Source landed on that doesn't fit the chat, or nil when it
+    /// fits (or hasn't been laid out yet).
+    private func tallSourceTop() -> CGFloat? {
+        guard let frame = edge.sourceFrame, edge.container > 0,
+              frame.height > edge.container - Self.landingGap * 2 else { return nil }
+        let top = max(0, frame.minY - Self.landingGap)
+        // Already there (the second check after a first scroll that landed it).
+        if abs(edge.top - top) < 2 { return nil }
+        return top
     }
 
     /// Fixes the window's top once there are rows, so later rows only add below it.
@@ -1105,7 +1214,7 @@ struct TranscriptView: View {
     /// measured first: the rows counted as on screen (`visibleKeys`) can still be the ones a
     /// page going in above pushed off it, and a drop counted from them took the rows on screen.
     private func dropBelow() {
-        guard !isFollowing, !isPrepending, !isAppending, !edge.landing, !isGliding, flashKey == nil, dropCheckKey == nil else { return }
+        guard !isFollowing, !isPrepending, !isAppending, !edge.landing, !edge.gliding, flashKey == nil, dropCheckKey == nil else { return }
         let all = conversation.rows
         let visible = Set(edge.visibleKeys)
         guard let lastVisible = all.lastIndex(where: { visible.contains(conversation.displayID(for: $0)) }) else { return }
@@ -1122,7 +1231,7 @@ struct TranscriptView: View {
             }
             // Not measured, the reader went on, or the row is on screen: another time.
             let screenBottom = edge.visibleTop + edge.container
-            guard let top = edge.dropCheckTop, !isFollowing, !isPrepending, !isAppending, !edge.landing, !isGliding,
+            guard let top = edge.dropCheckTop, !isFollowing, !isPrepending, !isAppending, !edge.landing, !edge.gliding,
                   TranscriptWindow.dropsOnlyBelow(firstGoingTop: Double(top), screenBottom: Double(screenBottom)),
                   conversation.rows.contains(where: { conversation.displayID(for: $0) == last }) else {
                 #if DEBUG
@@ -1144,7 +1253,7 @@ struct TranscriptView: View {
     /// moves. They're measured first, a few rows at a time, to come back the same way.
     @discardableResult
     private func dropAbove() -> Bool {
-        guard !isFollowing, !isPrepending, !isAppending, !edge.landing, !isGliding, flashKey == nil else {
+        guard !isFollowing, !isPrepending, !isAppending, !edge.landing, !edge.gliding, flashKey == nil else {
             #if DEBUG
             if UserDefaults.standard.bool(forKey: "HERMES_SCROLL_LOG") { print("SCROLLLOG no drop above: following \(isFollowing) prepending \(isPrepending) appending \(isAppending)") }
             #endif
@@ -1179,7 +1288,7 @@ struct TranscriptView: View {
             }
             let frames = keys.compactMap { edge.frames[$0] }
             // Not measured (rows changed meanwhile), or the reader went on: another time.
-            guard frames.count == keys.count, !isFollowing, !edge.landing, !isGliding,
+            guard frames.count == keys.count, !isFollowing, !edge.landing, !edge.gliding,
                   let firstNow = conversation.rows.firstIndex(where: { conversation.displayID(for: $0) == keys[0] }),
                   firstNow == firstShownIndex(in: conversation.rows) else {
                 isPrepending = false
@@ -1258,9 +1367,19 @@ struct TranscriptView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     DeliveryReplyCaption(answering: answers, botName: { conversation.botTitle($0) })
                     row(for: item, extraTeams: extraTeams, spokenReplies: spokenReplies, latestReply: latestReply)
+                        .modifier(SourceReturnFrame(returned: sourceReturn(on: item), settling: sourceSettling, focus: $sourceFocused))
                 }
             } else {
                 row(for: item, extraTeams: extraTeams, spokenReplies: spokenReplies, latestReply: latestReply)
+                    .modifier(SourceReturnFrame(returned: sourceReturn(on: item), settling: sourceSettling, focus: $sourceFocused))
+            }
+        }
+        .background {
+            if sourceReturn(on: item) != nil {
+                Color.clear
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.contentSpace)) } action: { frame in
+                        edge.sourceFrame = frame
+                    }
             }
         }
     }
@@ -1404,6 +1523,8 @@ struct TranscriptView: View {
         var visibleTop: CGFloat = 0
         /// A message was just sent: the glide to it waits for the room after it.
         var landing = false
+        /// The send glide is in flight (until `endGlide()` settles it or the person takes over).
+        var gliding = false
         /// The runway for the sent message has gone in; the glide goes once it's laid out.
         var landingArmed = false
         var landingFallback: Task<Void, Never>?
@@ -1411,6 +1532,8 @@ struct TranscriptView: View {
         var glide = 0
         /// Where the New Messages line is, in the content's coordinates.
         var dividerTop: CGFloat?
+        /// Where the reply Jump to Source landed on is, in the content's coordinates.
+        var sourceFrame: CGRect?
         /// Where the rows in `measuredKeys` are, in the content's coordinates.
         var frames: [String: CGRect] = [:]
         /// Where the row in `dropCheckKey` starts, in the content's coordinates.
@@ -1493,11 +1616,17 @@ struct TranscriptView: View {
     private static func insertion(for item: TranscriptItem, holding: Bool) -> AnyTransition {
         switch item {
         case .user(let entry) where entry.isFromPerson && entry.id.hasPrefix("local-"):
+            #if os(macOS)
+            // On macOS, a per-row insertion animation runs SwiftUI's ViewGraph animation clock
+            // across all transcript rows during the send glide.
+            .identity
+            #else
             .asymmetric(
                 insertion: .scale(scale: 0.96, anchor: .bottomTrailing)
                     .combined(with: .opacity.animation(.easeOut(duration: 0.2))),
                 removal: .identity
             )
+            #endif
         // The reply starting with your message: it fades in below it.
         case .assistant(let turn) where turn.isWorking:
             .asymmetric(insertion: .opacity, removal: .identity)
@@ -1586,7 +1715,6 @@ struct TranscriptView: View {
             anchorKey = conversation.displayID(for: .user(entry))
             holdsTurn = true
             isFollowing = true
-            isGliding = !reduceMotion
             // Held where it is by a point, not by the end's id. A position held by id keeps that
             // view in place as the content changes: the runway going in below dragged the whole
             // chat up by its height in one frame, before the glide had begun.
@@ -1595,6 +1723,11 @@ struct TranscriptView: View {
         edge.anchorTop = nil
         edge.pinned = false
         edge.landing = true
+        edge.gliding = !reduceMotion
+        if !reduceMotion, !glidePause.isPaused {
+            glidePause.isPaused = true
+            FaceTicker.shared.beginPause()
+        }
         edge.landingArmed = false
         edge.landingFallback?.cancel()
         edge.landingFallback = Task { @MainActor in
@@ -1698,6 +1831,19 @@ struct TranscriptView: View {
             #endif
             #if DEBUG
             let requestedTop = SendFrameTiming.enabled ? edge.anchorTop.map { max(0, $0 - Self.landingGap) } : nil
+            #endif
+            #if os(macOS)
+            if let anchorTop = edge.anchorTop,
+               hold.glide(to: max(0, anchorTop - Self.landingGap), duration: Self.landingDuration, onComplete: {
+                   guard edge.glide == glide else { return }
+                   endGlide()
+                   edge.pinned = true
+                   #if DEBUG
+                   if SendFrameTiming.enabled { armAnchorSettleCheck(glide: glide, requestedTop: requestedTop) }
+                   #endif
+               }) {
+                return
+            }
             #endif
             withAnimation(Self.landingMotion) { scrollToAnchor() }
             Task { @MainActor in
@@ -1850,11 +1996,14 @@ struct TranscriptView: View {
 
     /// The message is at the top (or the person took over): the loops move again.
     private func endGlide() {
-        if isGliding {
-            var instant = Transaction()
-            instant.disablesAnimations = true
-            withTransaction(instant) { isGliding = false }
+        hold.stopGlide()
+        let wasGliding = edge.gliding
+        edge.gliding = false
+        if glidePause.isPaused {
+            glidePause.isPaused = false
+            FaceTicker.shared.endPause()
         }
+        if wasGliding { updateRunway() }
     }
 
     private func cancelLanding() {
@@ -1882,6 +2031,10 @@ struct TranscriptView: View {
     /// changes only below what's on screen, so it goes in without animation. Once it's in place,
     /// a pending glide goes.
     private func updateRunway() {
+        // Once the glide is in flight, freeze runway resizing until `endGlide()`: the anchor
+        // row's insertion scale shifts `anchorTop` by fractions of a point across frames, and
+        // resizing `runwayRoom` mid-glide triggers full-transcript layout passes every frame.
+        if edge.gliding && !edge.landing { return }
         var target: CGFloat = 0
         let room = edge.keyboardHiding || edge.room <= 0 ? edge.viewport : min(edge.room, edge.viewport)
         if anchorKey != nil, let top = edge.anchorTop, let end = edge.tailEnd, room > 0 {
@@ -2282,7 +2435,14 @@ extension TranscriptView {
             }
             .onChange(of: conversation.flashRequest) { _, request in
                 guard let request, let item = conversation.rows.first(where: { $0.id == request.rowID }) else { return }
-                Task { await land(on: item, scrolls: request.why.scrolls(rowOnScreen: isRowVisible(request.rowID))) }
+                #if os(macOS)
+                // The same chat in two windows: only the one the request names moves.
+                if let window = request.window, window != router?.windowID { return }
+                #endif
+                Task {
+                    await land(on: item, scrolls: request.why.scrolls(rowOnScreen: isRowVisible(request.rowID)),
+                               animated: request.animated)
+                }
             }
             .onChange(of: conversation.jumpToLatestRequests) { jumpToEnd() }
             .onChange(of: isFollowing, initial: true) { _, following in
@@ -2581,6 +2741,11 @@ extension TranscriptView {
 
     /// Leaving: a chat left scrolled up opens there next time.
     fileprivate func rememberPlace() {
+        hold.stopGlide()
+        if glidePause.isPaused {
+            glidePause.isPaused = false
+            FaceTicker.shared.endPause()
+        }
         guard let key = conversation.inboxKey else { return }
         guard !isFollowing, let top = edge.visibleKeys.first,
               let item = conversation.rows.first(where: { conversation.displayID(for: $0) == top }) else {
@@ -2899,6 +3064,185 @@ struct VoiceOverLandingTarget: ViewModifier {
     }
 }
 
+/// `pinSourceJumpHighlight`: the reply Jump to Source landed on, on a raised card with a 1.5 pt
+/// ink outline, where it came from above it (`docs/inspector.md` §2.11). Applied to every reply,
+/// so a row keeps its identity as the outline comes and goes.
+private struct SourceReturnFrame: ViewModifier {
+    let returned: InspectorModel.SourceReturn?
+    /// The halo around the outline, fading out over 0.6 s after the jump.
+    let settling: Bool
+    let focus: AccessibilityFocusState<Bool>.Binding
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+        let on = returned != nil
+        VStack(alignment: .leading, spacing: on ? 8 : 0) {
+            if let returned {
+                Text(returned.label)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondaryText)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: on ? 10 : 0) {
+                if let returned {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            SourceReturnHeader(returned: returned)
+                            Spacer(minLength: 8)
+                            if let badge = returned.badge { PinBadge(text: badge, isUpdated: true) }
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            SourceReturnHeader(returned: returned)
+                            if let badge = returned.badge { PinBadge(text: badge, isUpdated: true) }
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel([returned.label, returned.badge].compactMap { $0 }.joined(separator: ", "))
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused(focus)
+                }
+                content
+            }
+            .padding(on ? 12 : 0)
+            .background {
+                if on { shape.fill(Theme.surfaceRaised) }
+            }
+            .overlay {
+                if on {
+                    ZStack {
+                        shape.stroke(Theme.ink.opacity(0.2), lineWidth: 8).opacity(settling ? 1 : 0)
+                        shape.strokeBorder(Theme.ink, lineWidth: 1.5)
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
+        }
+    }
+}
+
+private struct SourceReturnHeader: View {
+    let returned: InspectorModel.SourceReturn
+
+    var body: some View {
+        Label("Source turn · \(returned.turnLabel)", systemImage: "pin.fill")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Theme.primaryText)
+    }
+}
+
+#if os(iOS)
+/// `pinStrip`: two or more pins in this chat, on one glass bar over the composer. The chips are
+/// opaque (no glass on glass); any of them, or Open Pins, opens the Pins sheet.
+private struct PinStrip: View {
+    let host: WidgetHost
+    let openPins: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let pins = host.chatPins
+        if pins.count >= 2, typeSize.isAccessibilitySize {
+            // At accessibility sizes the chips would truncate to initials and the strip would
+            // cover half the chat, so it folds into one full-width button; the sheet lists them.
+            Button(action: openPins) {
+                Label("Open Pins · \(pins.count)", systemImage: "pin.fill")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.primaryText)
+                    .lineLimit(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
+        } else if pins.count >= 2 {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Label("Pinned in this chat · \(pins.count)", systemImage: "pin.fill")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.primaryText)
+                    Spacer(minLength: 8)
+                    Button("Open Pins", action: openPins)
+                        .buttonStyle(WidgetActionButtonStyle(role: .secondary, fillsWidth: false))
+                }
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(pins) { ref in
+                            PinStripChip(host: host, ref: ref, action: openPins)
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+            }
+            .padding(12)
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
+        }
+    }
+}
+
+private struct PinStripChip: View {
+    let host: WidgetHost
+    let ref: PinnedWidgetRef
+    let action: () -> Void
+
+    var body: some View {
+        let current = host.current(ref)
+        let state = host.state(of: current.ref)
+        let payload = state?.showsLiveContent == true ? host.store.payload(ref.widgetID) : nil
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(state.map { current.ref.displayTitle(for: $0) } ?? ref.title)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.primaryText)
+                    Text("· \(current.label)")
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                    if let state {
+                        Text(state.compactStatusText)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(tint(state))
+                    }
+                }
+                .lineLimit(1)
+                Text(detail(payload: payload))
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: 220, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens Pins")
+        .task(id: ref.widgetID) { if state == nil { host.load(ref) } }
+    }
+
+    private func tint(_ state: PinnedWidgetState) -> Color {
+        switch state.tone {
+        case .live: Theme.success
+        case .updated: Theme.info
+        case .caution: Theme.caution
+        case .neutral: Theme.secondaryText
+        }
+    }
+
+    /// "8,796 avg · rev 2": the value as it reads now; nothing of a private or gone widget.
+    private func detail(payload: WidgetPayload?) -> String {
+        let revision = String(localized: "rev \(ref.latestRevision ?? ref.savedRevision)")
+        guard let payload, !payload.isPrivate else { return revision }
+        let value = payload.envelope.summary ?? payload.envelope.fallbackText
+        return "\(value) · \(revision)"
+    }
+}
+#endif
+
 /// A transcript row, as proposed, with its edges its own frame's. The transcript's stack lines its
 /// rows up by their leading edge and asks each where that is; a row answers by asking its own
 /// stacks all the way down, measuring their text, on every layout pass. Rows that grew in had
@@ -3017,8 +3361,133 @@ enum ReplyPhase: Equatable {
 final class ScrollHold {
     #if os(iOS)
     fileprivate weak var view: UIScrollView?
+    func stopGlide() {}
     #else
     fileprivate weak var view: NSScrollView?
+    private var glideLink: CADisplayLink?
+    private var glideProxy: GlideTickProxy?
+    private var glideStart: CFTimeInterval?
+    private var glideWaitTicks = 0
+    private var glideDuration: CFTimeInterval = 0
+    private var glideFromOffset: CGFloat = 0
+    private var glideToOffset: CGFloat = 0
+    private var glideCompletion: (() -> Void)?
+
+    /// Smoothly glides the transcript's `NSScrollView` to `targetTop` (`anchorTop - landingGap`,
+    /// measured from content top below the top bar) on a display link using the exact cubic Bezier
+    /// curve `(0.32, 0, 0.12, 1)`. Stepping `NSClipView` directly avoids driving SwiftUI's
+    /// `ScrollPosition` animation clock through `AttributeGraph` on every display frame.
+    func glide(to targetTop: CGFloat, duration: CFTimeInterval, onComplete: @escaping () -> Void) -> Bool {
+        stopGlide()
+        guard let view, view.window != nil, duration > 0 else { return false }
+        let proxy = GlideTickProxy { [weak self] link in
+            self?.tickGlide(link)
+        }
+        let link = view.displayLink(target: proxy, selector: #selector(GlideTickProxy.tick(_:)))
+        glideProxy = proxy
+        glideLink = link
+        glideStart = nil
+        glideWaitTicks = 0
+        glideDuration = duration
+        // Store the requested `targetTop` here and resolve both start/end offsets on the first
+        // display tick, after AppKit has updated `documentView.frame.height` with the new runway.
+        glideFromOffset = 0
+        glideToOffset = targetTop
+        glideCompletion = onComplete
+        link.add(to: .main, forMode: .common)
+        return true
+    }
+
+    func stopGlide() {
+        glideLink?.invalidate()
+        glideLink = nil
+        glideProxy = nil
+        glideStart = nil
+        glideWaitTicks = 0
+        glideCompletion = nil
+    }
+
+    private func tickGlide(_ link: CADisplayLink) {
+        guard let view else { return stopGlide() }
+        // Capture start time and post-layout scroll bounds on the first display tick after commit
+        // so the send frame's layout cost never eats into the glide curve and `documentView`
+        // already includes the runway height.
+        let now = link.targetTimestamp > 0 ? link.targetTimestamp : CACurrentMediaTime()
+        let start: CFTimeInterval
+        if let existing = glideStart {
+            start = existing
+        } else {
+            let clip = view.contentView
+            let contentHeight = view.documentView?.frame.height ?? 0
+            let topInset = view.contentInsets.top
+            let bottomInset = view.contentInsets.bottom
+            let isFlipped = view.documentView?.isFlipped ?? true
+            let currentOffset = isFlipped ? clip.bounds.minY : (contentHeight - clip.bounds.maxY)
+            let desiredOffset = CGFloat(SendGlideMath.targetContentOffset(
+                targetTop: Double(glideToOffset),
+                topInset: Double(topInset),
+                bottomInset: Double(bottomInset),
+                contentHeight: Double(contentHeight),
+                clipHeight: Double(clip.bounds.height)
+            ))
+            // `NextFrame.run` on macOS dispatches on the next main turn, so tick 0 can arrive
+            // before AppKit commits the new runway height to `documentView.frame.height`. If the
+            // target still clamps short of `glideToOffset - topInset`, wait a few display ticks
+            // for AppKit's layout pass before concluding the chat is genuinely short.
+            let unclamped = max(-topInset, glideToOffset - topInset)
+            if desiredOffset < unclamped - 1, glideWaitTicks < 8 {
+                glideWaitTicks += 1
+                return
+            }
+            guard abs(desiredOffset - currentOffset) > 0.5 else {
+                applyOffset(desiredOffset, in: view)
+                let done = glideCompletion
+                stopGlide()
+                done?()
+                return
+            }
+            glideFromOffset = currentOffset
+            glideToOffset = desiredOffset
+            glideStart = now
+            return
+        }
+        let elapsed = max(0, now - start)
+        let t = min(1, elapsed / glideDuration)
+        let eased = SendGlideMath.timingCurve(t)
+        let offset = glideFromOffset + (glideToOffset - glideFromOffset) * CGFloat(eased)
+        applyOffset(offset, in: view)
+        if t >= 1 {
+            let done = glideCompletion
+            stopGlide()
+            done?()
+        }
+    }
+
+    private func applyOffset(_ offset: CGFloat, in view: NSScrollView) {
+        let clip = view.contentView
+        let contentHeight = view.documentView?.frame.height ?? 0
+        let isFlipped = view.documentView?.isFlipped ?? true
+        let originY = CGFloat(SendGlideMath.clipOriginY(
+            contentOffset: Double(offset),
+            contentHeight: Double(contentHeight),
+            clipHeight: Double(clip.bounds.height),
+            isFlipped: isFlipped
+        ))
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: originY))
+        view.reflectScrolledClipView(clip)
+    }
+
+    private final class GlideTickProxy: NSObject {
+        let onTick: @MainActor (CADisplayLink) -> Void
+
+        init(_ onTick: @escaping @MainActor (CADisplayLink) -> Void) {
+            self.onTick = onTick
+        }
+
+        @objc func tick(_ link: CADisplayLink) {
+            MainActor.assumeIsolated { onTick(link) }
+        }
+    }
     #endif
 
     /// Moves what's shown down the content by `delta`, as the rows above it grew by that much.
@@ -3116,6 +3585,25 @@ private struct SendLiveProbe: View {
             .onChange(of: hasProse, initial: true) { _, arrived in
                 if arrived { edge.recordFirstProse(for: turnID) }
             }
+    }
+}
+#endif
+
+#if os(macOS)
+/// Esc clears the source outline from anywhere in the window (`docs/widgets.md` §4.1). An
+/// approval's Deny, or a panel over the chat, keeps Esc while it shows.
+private struct SourceReturnEscape: View {
+    let conversation: ConversationModel
+    let panelOverChat: Bool
+
+    var body: some View {
+        if conversation.shownInspector?.sourceReturn != nil, conversation.pendingApproval == nil, !panelOverChat {
+            Button("Clear Highlight") { conversation.shownInspector?.clearSourceReturn() }
+                .keyboardShortcut(.cancelAction)
+                .frame(width: 0, height: 0)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
     }
 }
 #endif

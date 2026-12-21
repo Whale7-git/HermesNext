@@ -388,6 +388,11 @@ class UXOverlayTests(unittest.TestCase):
             self.assertIn("let encodedIndex = try? JSONEncoder().encode(", img_store)
             self.assertIn("hermesNextForwarded = HermesNextForwardedQueue<QueuedFollowUp>()", conv)
             self.assertIn("hermesNextForwarded.markPendingConfirmation()", conv)
+            resume = conv.split("private func applyResumeSnapshot(", 1)[1].split("switch VoiceHeldTurnCoordinator.planAttach(", 1)[0]
+            self.assertIn("hermesNextForwarded.markPendingConfirmation()", resume)
+            self.assertIn("if case .queuedOnGateway(let admissionID) = outcome, repurposed?.heldToken == nil", conv)
+            self.assertIn("holdOnGateway(item.line, item: item, voiceRedirectToken: repurposed?.heldToken)", conv)
+            self.assertIn("$0.kind == .fromQueue", conv)
             self.assertIn("hermesNextForwarded.applyPendingSubmissions(in: event.payload)", conv)
             self.assertIn("hermesNextForwarded.reconcile(stored: messages)", conv)
             self.assertTrue((root / "App/HermesNext/HermesNextForwardedQueue.swift").is_file())

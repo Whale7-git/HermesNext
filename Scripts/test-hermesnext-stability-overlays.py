@@ -164,40 +164,34 @@ class StabilityOverlayTests(unittest.TestCase):
 
 
     def test_model_settings_fix_overlay(self):
-        rels = [
-            "App/Model/ConversationModel.swift",
-            "App/Views/Composer/ComposerView.swift",
-        ]
+        rel = "App/Model/ConversationModel.swift"
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
-            self._copy_sources(root, rels)
+            self._copy_sources(root, [rel])
             self.assertTrue(overlay.apply_model_settings_fix(root))
-            conv = (root / rels[0]).read_text()
-            composer = (root / rels[1]).read_text()
+            conv = (root / rel).read_text()
             self.assertIn("reasoningEffort: effectiveEffort?.rawValue", conv)
             self.assertIn("let desiredEffort = effectiveEffort", conv)
-            self.assertIn("let wanted = RunSettings(model: model, effort: desiredEffort)", conv)
-            self.assertIn("let wireModel: ModelSelection? = model ?? (previous?.model != nil ? defaultSelection : nil)", conv)
-            self.assertIn("workspace.rememberModelChoice(conversation.model, effort: $0)", composer)
+            self.assertIn("let wanted = RunSettings(model: model ?? baseline, effort: desiredEffort)", conv)
+            self.assertIn("declaredEfforts(for: model ?? effectiveBaselineModel)", conv)
+            self.assertIn("sendSessionModelChange(runtime: runtime, roster: roster, selection: nil)", conv)
+            self.assertIn('operation: "model", payload: payload', conv)
+            self.assertIn("confirmToken: result?", conv)
+            self.assertIn("SessionWire.reasoningConfig", conv)
 
     def test_model_settings_fix_atomic_fallback(self):
-        rels = [
-            "App/Model/ConversationModel.swift",
-            "App/Views/Composer/ComposerView.swift",
-        ]
+        rel = "App/Model/ConversationModel.swift"
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
-            self._copy_sources(root, rels)
-            conv_target = root / rels[0]
-            composer_target = root / rels[1]
-            original_conv = conv_target.read_text()
-            mutated_composer = composer_target.read_text().replace("set: { conversation.reasoningEffort = $0 }", "set: { _ = $0 }")
-            composer_target.write_text(mutated_composer)
+            self._copy_sources(root, [rel])
+            target = root / rel
+            mutated = target.read_text().replace(
+                "let wanted = RunSettings(model: model ?? baseline, effort: reasoningEffort)",
+                "let wanted = RunSettings(model: model, effort: reasoningEffort)",
+            )
+            target.write_text(mutated)
             self.assertFalse(overlay.apply_model_settings_fix(root))
-            self.assertEqual(conv_target.read_text(), original_conv)
-            self.assertEqual(composer_target.read_text(), mutated_composer)
-
-
+            self.assertEqual(target.read_text(), mutated)
 
     def test_helper_team_unanchored_live_fix_overlay(self):
         rels = [

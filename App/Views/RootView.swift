@@ -334,6 +334,29 @@ struct RootView: View {
         }
         #endif
         #endif
+        #if os(macOS)
+        // Tells the result routing which window this is, so ⌘[, ⌥⌘W, ⌘W and Esc act on the
+        // active one and a detached tab can find its chat again (docs/inspector.md §2.10).
+        .background {
+            ResultWindowReporter { [router, app, openWindow] window in
+                MacResultWindows.shared.chatWindowAppeared(window, router: router, app: app, openWindow: openWindow)
+            }
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+        }
+        .background {
+            // ⌥⌘W is the system's Close All while the Option key is down; in this window's own
+            // key equivalents it detaches the focused result tab instead, when there is one.
+            Button("Detach Result Tab to New Window") {
+                MacResultWindows.shared.perform(.detachResultTab, inspectorFocused: true)
+            }
+            .keyboardShortcut(ResultCommand.detachResultTab.combo.shortcut)
+            .disabled(!MacResultWindows.shared.isAvailable(.detachResultTab, inspectorFocused: true))
+            .opacity(0)
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+        }
+        #endif
         .focusedSceneValue(\.windowRouter, router)
         // Outermost, so sheets inherit them too.
         .environment(router)
@@ -405,13 +428,17 @@ struct RootView: View {
     /// `hermesapp://share?id=<uuid>` (the Share Extension, `docs/composer.md` §8.4): stages a share
     /// the person opened in Hermes from the share sheet in the chosen chat's composer, unsent.
     /// Carries only the staged share's UUID; an unknown id does nothing. `hermesapp://setup` is the
-    /// sheet's Open Hermes when nothing is connected (§8.1): Settings, or the app's own pairing
-    /// when it has no gateway yet.
+    /// sheet's Open Hermes when nothing is connected (§8.1): Settings (its own window on the Mac),
+    /// or the app's own pairing when it has no gateway yet.
     private func openShareLink(_ url: URL) -> Bool {
         if ShareSetupLink.matches(url, acceptedSchemes: PairingLink.acceptedSchemes) {
-            #if os(iOS)
-            if !app.workspaces.isEmpty { router.sheet = .settings }
-            #endif
+            if !app.workspaces.isEmpty {
+                #if os(iOS)
+                router.sheet = .settings
+                #else
+                openSettings()
+                #endif
+            }
             return true
         }
         guard let link = ShareLink(url: url, acceptedSchemes: PairingLink.acceptedSchemes) else { return false }
@@ -576,12 +603,15 @@ struct RootView: View {
         #if os(iOS)
         let cycle = LaunchFlags.take("HERMES_OPEN_CYCLE")
         let refreshAfter = LaunchFlags.takeSeconds("HERMES_REFRESH_AFTER")
-        let showChanges = LaunchFlags.takeSeconds("HERMES_SHOW_CHANGES")
         #endif
+        let showChanges = LaunchFlags.takeSeconds("HERMES_SHOW_CHANGES")
         let sendHere = LaunchFlags.take("HERMES_SEND_HERE")
         let draftText = LaunchFlags.take("HERMES_DRAFT")
         let sendText = LaunchFlags.take("HERMES_SEND")
         let sendFirst = LaunchFlags.take("HERMES_SEND_FIRST")
+        if let pins = LaunchFlags.take("HERMES_PINS") {
+            Task { await seedDebugPins(pins, in: workspace) }
+        }
         // `-HERMES_STUCK_TURN <s>`: that long after launch, the open chat holds as if it never heard
         // a turn end (`docs/chat.md` §4b): Send queues, and the chat settles from the gateway.
         if let stuckAfter {
@@ -622,6 +652,7 @@ struct RootView: View {
             await app.refreshInBackground()
             return
         }
+        #endif
         // `-HERMES_SHOW_CHANGES <s>`: that long after launch, the open chat's latest turn's changes
         // open as its Changes row opens them (the Inspector's tab, or the sheet; `docs/chat.md` §2).
         if let showChanges {
@@ -631,7 +662,6 @@ struct RootView: View {
                 if let key = conversation.latestChangesKey { conversation.inspector.showChanges(turn: key) }
             }
         }
-        #endif
         // `-HERMES_SEND_HERE <text>` sends into the chat that's open, `-HERMES_SEND_HERE_AFTER <s>`
         // after launch (default 6), three times 20 s apart (send-animation checks), or
         // `-HERMES_SEND_HERE_ROUNDS <n>` times (1: once, as typed). `-HERMES_SEND_HERE_CHAT <id>`
@@ -718,6 +748,37 @@ struct RootView: View {
         // sends it, or `<seconds>` after typing it). Several follow-ups go one after another,
         // separated by `|`.
         await sendDebugFollowUp(in: conversation, workspace: workspace)
+    }
+
+    /// `-HERMES_PINS all,missing,offline,expired,access,open` (`docs/widgets.md` §4.1): for 90 s,
+    /// `all` pins every widget the open chat shows that can be pinned, as it arrives; the state
+    /// names add made-up pins in those states once the chat has a reply; `open` opens Pins once two
+    /// are in. `-HERMES_PINS_JUMP <s>`: that long after launch, Jump to Source on the first updated pin,
+    /// or else the first that can return to its reply.
+    private func seedDebugPins(_ spec: String, in workspace: BotWorkspace) async {
+        let parts = spec.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+        let jumpAfter = LaunchFlags.takeSeconds("HERMES_PINS_JUMP")
+        let start = ContinuousClock.now
+        var added = false
+        var opened = false
+        var jumped = false
+        while ContinuousClock.now - start < .seconds(90) {
+            try? await Task.sleep(for: .seconds(1))
+            let conversation = workspace.currentConversation
+            guard let host = conversation.widgetHost else { continue }
+            if parts.contains("all") { host.debugPinAll() }
+            if !added { added = host.debugAddPins(parts) }
+            if parts.contains("open"), !opened, host.chatPins.count >= 2 {
+                conversation.inspector.openPins()
+                opened = true
+            }
+            if let jumpAfter, !jumped, ContinuousClock.now - start >= .seconds(jumpAfter),
+               let first = host.chatPins.first(where: { host.state(of: $0)?.isUpdated == true })
+                ?? host.chatPins.first(where: { host.state(of: $0)?.allowsSourceReturn == true }) {
+                conversation.inspector.jumpToSource(first, state: host.state(of: first))
+                jumped = true
+            }
+        }
     }
 
     /// `-HERMES_SEND_FIRST <text>` sends that first, in the chat `-HERMES_SEND` then goes to, and
@@ -945,6 +1006,9 @@ struct MainView: View {
     @SceneStorage("window.selectionGateway") private var storedSelectionGateway: String?
     /// iPhone: the window was back on the list, so it opens there again with the chat unpushed.
     @SceneStorage("window.onList") private var storedOnList = false
+    /// Where the window was, held back while a notice or link decided what to show: it comes back
+    /// if that opened nothing (`docs/notifications.md` §3).
+    @State private var heldRestore: String?
 
     var body: some View {
         splitView
@@ -1002,6 +1066,13 @@ struct MainView: View {
                       storedSelectionGateway == workspace.id.uuidString else { return }
                 reopen(stored)
             }
+            // The notice or link a restore waited for decided: if it opened nothing, the window
+            // comes back where it was, unless the person picked something meanwhile.
+            .onChange(of: workspace.outsideRouteSettles) {
+                guard let held = heldRestore else { return }
+                heldRestore = nil
+                if workspace.outsideRouteReleased, workspace.selection == nil { reopen(held) }
+            }
             // The gateway listed its Bots: a restored chat with a Bot that's gone falls back to
             // the list (`docs/connecting-and-voice.md` §8).
             .onChange(of: workspace.roster?.hasLiveList == true) { _, live in
@@ -1009,6 +1080,8 @@ struct MainView: View {
             }
             // Another chat, Bot or page: the composer it typed into is gone.
             .onChange(of: workspace.selection) {
+                // Something is on screen now: a restore held back for a notice or link is dropped.
+                heldRestore = nil
                 #if os(macOS)
                 router?.layout.closeSidebarOver()
                 #endif
@@ -1022,8 +1095,19 @@ struct MainView: View {
     }
 
     private func reopen(_ stored: String) {
-        // A notice or link tapped while the app started wins over where the window was.
-        guard !workspace.keepsOutsideChoice, let item = SidebarItem(storedValue: stored) else { return }
+        // A notice or link tapped while the app started wins over where the window was. One still
+        // deciding keeps the restore for when it opens nothing.
+        heldRestore = nil
+        switch workspace.outsideHold {
+        case .deciding:
+            heldRestore = stored
+            return
+        case .chosen:
+            return
+        case .free:
+            break
+        }
+        guard let item = SidebarItem(storedValue: stored) else { return }
         // The list the item lives in, since the window may have been on the other one.
         switch item {
         case .project: workspace.sidebarMode = .chats
@@ -1071,6 +1155,11 @@ struct MainView: View {
                     .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                     #endif
             }
+            #if os(macOS)
+            // The minimised call's pill on every page, and what keeps the call on screen
+            // (`docs/voice.md` §4.5).
+            .modifier(CallPillHost())
+            #endif
         }
         .navigationSplitViewStyle(.balanced)
         // Measured around the columns, not inside one: a column's limits taken from its own width

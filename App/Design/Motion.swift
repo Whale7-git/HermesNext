@@ -61,11 +61,23 @@ final class PowerState {
     }
 }
 
+/// A localized pause gate for decorative motion (such as the send glide in `TranscriptView`) that
+/// only views actively running decorative loops subscribe to. Passing this reference once in the
+/// environment avoids changing `EnvironmentValues.pausesDecorativeMotion` across every row and
+/// past `ReplyNSTextView` in a long chat when the glide starts and ends.
+@MainActor
+@Observable
+final class MotionPauseGate {
+    var isPaused = false
+}
+
 extension EnvironmentValues {
     /// True while the window isn't in front, is occluded, the screen is locked, or Low Power Mode
     /// is on. Decorative loops (blinks, shimmer, auras, pulsing dots) hold still; Reduce Motion
     /// stops them altogether.
     @Entry var pausesDecorativeMotion = false
+    /// An optional local pause gate (e.g. during a send glide) observed only by decorative loops.
+    @Entry var motionPauseGate: MotionPauseGate? = nil
     /// True while the view's window or container is hidden, occluded, backgrounded, or behind a
     /// locked screen — independent of Low Power Mode so functional loading indicators (`Spinner`)
     /// remain visible in Low Power Mode while still stopping when offscreen or occluded.
@@ -290,6 +302,88 @@ extension View {
     func pausesMotionWhenAway(pausesWhenInactive: Bool = true) -> some View {
         modifier(PausesMotionWhenAway(pausesWhenInactive: pausesWhenInactive))
     }
+
+    /// Applies one per-event curve from the 0C motion contract (`Theme.Motion`, `docs/chat.md` §4a)
+    /// for a single local value, respecting Reduce Motion without wrapping whole screens in a spring.
+    func motionContract<Value: Equatable>(_ event: MotionEvent, value: Value) -> some View {
+        modifier(MotionContractModifier(event: event, value: value))
+    }
+
+    /// Immediate (`0 ms`) local press-down feedback and snappy spring release (`0.26 s / 0.90 damping`),
+    /// instant under Reduce Motion.
+    func pressContractAnimation(isPressed: Bool) -> some View {
+        modifier(PressContractModifier(isPressed: isPressed))
+    }
+}
+
+/// Event kinds in the 0C motion contract (`blocks/polish-continuity.elyx#motionContractCard`).
+nonisolated enum MotionEvent: Sendable, Hashable {
+    /// Touch-down / press: immediate (`0 ms`), zero bounce.
+    case press
+    /// Release / cancel: snappy spring (`0.26 s / 0.90 damping`), instant under Reduce Motion.
+    case release
+    /// Semantic replacement (turn header title, anchor label, headline): `0.24 s` crossfade,
+    /// atomic instant swap under Reduce Motion.
+    case replace
+    /// Card, popover, or approval arrival: card spring (`0.42 s / 0.16 bounce`), atomic fade under Reduce Motion.
+    case cardArrival
+    /// Neutral refusal appearance: `0.24 s` gentle fade, zero shake, instant under Reduce Motion.
+    case refusal
+
+    func animation(reduceMotion: Bool) -> Animation? {
+        switch self {
+        case .press: Theme.Motion.press
+        case .release: Theme.Motion.release(reduceMotion: reduceMotion)
+        case .replace: Theme.Motion.replace(reduceMotion: reduceMotion)
+        case .cardArrival: Theme.Motion.cardArrival(reduceMotion: reduceMotion)
+        case .refusal: Theme.Motion.refusal(reduceMotion: reduceMotion)
+        }
+    }
+}
+
+private struct MotionContractModifier<Value: Equatable>: ViewModifier {
+    let event: MotionEvent
+    let value: Value
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.animation(event.animation(reduceMotion: reduceMotion), value: value)
+    }
+}
+
+private struct PressContractModifier: ViewModifier {
+    let isPressed: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.animation(Theme.Motion.pressInteraction(isPressed: isPressed, reduceMotion: reduceMotion), value: isPressed)
+    }
+}
+
+extension AnyTransition {
+    /// Semantic replacement transition (`0.24 s` gentle crossfade, atomic swap under Reduce Motion).
+    static func semanticReplacement(reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .identity : .opacity.animation(Theme.gentle)
+    }
+
+    /// Card, popover, or approval arrival transition (`0.42 s / 0.16 bounce` with subtle rise,
+    /// atomic opacity fade with zero vertical travel under Reduce Motion).
+    static func cardArrival(reduceMotion: Bool) -> AnyTransition {
+        if reduceMotion {
+            return .opacity.animation(Theme.Motion.reduceMotionCardFade)
+        }
+        return .asymmetric(
+            insertion: .opacity.combined(with: .offset(y: 6)).animation(Theme.cardMotion),
+            removal: .opacity.animation(Theme.snappy)
+        )
+    }
+
+    /// Neutral refusal transition (`0.24 s` gentle fade, zero shake, atomic under Reduce Motion).
+    static func neutralRefusal(reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .identity : .opacity.animation(Theme.gentle)
+    }
 }
 
 /// A decorative loop (a pulsing halo, waving dots, a shimmer) that runs only while it can be seen:
@@ -304,11 +398,13 @@ struct DecorativeLoop<Content: View>: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.pausesDecorativeMotion) private var motionPaused
+    @Environment(\.motionPauseGate) private var motionPauseGate
     @State private var isShown = false
     @State private var isOnScreen = true
 
     var body: some View {
-        content(isShown && isOnScreen && !reduceMotion && !motionPaused)
+        let gatePaused = motionPauseGate?.isPaused ?? false
+        content(isShown && isOnScreen && !reduceMotion && !motionPaused && !gatePaused)
             .onAppear { isShown = true }
             .onDisappear { isShown = false }
             .onScrollVisibilityChange(threshold: 0.01) { isOnScreen = $0 }

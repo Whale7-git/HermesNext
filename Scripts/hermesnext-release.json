@@ -1,7 +1,7 @@
 {
-  "version": "1.0.72",
-  "build": 72,
-  "upstream_sha": "615b2e7",
-  "notes": "HermesNext 1.0.72 (Build 72) — Upstream sync to 615b2e7 (#188): fix Bot Mode connection setup after early WebSocket rejection, align Edit Gateway sign-in refusal handling with live connections, and return to the list when a restored Bot chat belongs to a deleted Bot. Tracked upstream product source unchanged. Later upstream changes remain pending overlay compatibility validation.",
-  "release_notes": "HermesNext 1.0.72 (Build 72) — Upstream sync to 615b2e7 (#188): fix Bot Mode connection setup after early WebSocket rejection, align Edit Gateway sign-in refusal handling with live connections, and return to the list when a restored Bot chat belongs to a deleted Bot. Tracked upstream product source unchanged. Later upstream changes remain pending overlay compatibility validation."
+  "version": "1.0.73",
+  "build": 73,
+  "upstream_sha": "5be79fe",
+  "notes": "HermesNext 1.0.73 (Build 73) — Complete upstream integration to 5be79fe (27 additional commits after 615b2e7): live voice engines (GPT-Live, Grok, Gemini, ElevenLabs), model and reasoning session mutations, Tailscale credential recovery, inspector result tabs, chat pins, task delivery diagnostics, composer and approval improvements. Adapt HermesNext overlays for the new model protocol, retryable errors, attachment sending, reconnect, forwarded queues and compaction; add 116 Simplified Chinese entries. Preserve all 59 overlay manifest IDs and exact upstream product source.",
+  "release_notes": "HermesNext 1.0.73 (Build 73) — Complete upstream integration to 5be79fe (27 additional commits after 615b2e7): live voice engines (GPT-Live, Grok, Gemini, ElevenLabs), model and reasoning session mutations, Tailscale credential recovery, inspector result tabs, chat pins, task delivery diagnostics, composer and approval improvements. Adapt HermesNext overlays for the new model protocol, retryable errors, attachment sending, reconnect, forwarded queues and compaction; add 116 Simplified Chinese entries. Preserve all 59 overlay manifest IDs and exact upstream product source."
 }

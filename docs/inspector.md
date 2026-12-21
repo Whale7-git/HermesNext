@@ -116,7 +116,7 @@ follows its behaviour where this doc is silent.
   - **Ink dot:** Hermes opened the tab (`preview.open`) or acted in it and its turn is still
     running, or Hermes is driving it right now.
   - **Pin:** the tab stays across every chat on that gateway. Pin and unpin from the tab's context
-    menu or the strip's … menu.
+    menu or the strip's … menu. The Pins tab (§2.10) belongs to its chat and has no Pin Tab.
   - A tab that changes while unseen (new terminal output, a file a turn changed, Changes after a
     turn) bolds its title until it's shown.
   - A Changes tab reads "Changes · 4" once it has looked.
@@ -148,6 +148,7 @@ follows its behaviour where this doc is silent.
 | **Team** | `teamCard`, + menu | As in [helpers.md](helpers.md): the team, or one helper's transcript |
 | **Plan** | + menu | The latest plan (`todo.updated`), the running turn's first |
 | **Sources** | + menu | The latest turn's search results (no gateway call) |
+| **Pins** | + menu ("2 in this chat"), Open Pins on iPhone's `pinStrip` | The widgets pinned to this chat, read from the gateway's widget store (no extra call; §2.10, [widgets.md](widgets.md) §4.1) |
 
 Paths are the gateway machine's. A file path from a pill that isn't absolute is resolved against
 the chat's working folder: the live session's `cwd`, else its project's folder, else the gateway's
@@ -323,7 +324,8 @@ edits did, not what's uncommitted.
   in part, written whole, edits shown one by one) and its diff, numbered and highlighted.
 - A running turn's files and counts follow its edits as they land.
 - **Mac:** ↑ and ↓ move between files once the list has focus (a click on a file gives it), Esc
-  closes the tab, and the tab is in Inspector Tabs (⌥⌘1–9) like any other.
+  gives the composer keyboard focus (in its own window, docks the tab back, §2.10), and the tab
+  is in Inspector Tabs (⌥⌘1–9) like any other.
 - Open opens the file in a File tab, read through the gateway; a deleted file has no Open.
 
 ### 2.8 Pictures and videos in the File tab
@@ -377,6 +379,80 @@ a link to a file a reply sends included ([chat.md](chat.md) §2).
 - The states are the File tab's: loading, gone, too big ("This file is too big to open here"),
   not allowed (a file the gateway keeps private), and couldn't load with Try Again
   ([errors.md](errors.md) §10.3).
+
+### 2.10 Results on the Mac
+
+On the Mac a result tab (Changed Files, a File tab, a Preview) is reached, moved and left from the
+keyboard, and a tab in its own window remembers where it came from. Each window keeps its own
+state, so the commands below act on the window in front only (`ResultWindows`, `MacResultWindows`).
+
+| Command | Keys | Does |
+|---|---|---|
+| Open Quickly… | ⌘K | Search, with Actions & Results on top while a result has focus |
+| Open Result | ⇧⌘O | Shows the focused result's tab in the Inspector and gives it focus |
+| Return to Source | ⌘[ | Shows the turn the result came from in its chat window |
+| Detach Result Tab to New Window | ⌥⌘W | Moves the tab into its own window |
+| Copy Gateway Path | ⌥⌘C | Copies the result's file path on the gateway |
+| Close Tab | ⌘W | In a tab's own window, docks it back; in the panel, closes the tab |
+| Close | Esc | Closes ⌘K first; in a tab's own window, docks it back |
+
+- The Chat menu lists Open Result, Return to Source, Detach Result Tab to New Window and Copy
+  Gateway Path, each turned off when the window in front has no result for it. ⌘K, ⌘1/2, ⌥⌘I,
+  ⌘L, ⌥⌘1–9, ⌘F, ⇧⌘B and ⌥⌘Z keep what they did.
+- **Focus** (`macFocusedResultWithContextMenu`): the Inspector panel with keyboard focus draws a
+  focus ring and a line along its bottom, "Keyboard focus · Source: <chat> · Turn N · Press ⌘[
+  to return or Esc to give the composer focus". A tab's context menu starts with Return to Source
+  (Turn N), Open in New Window, Copy Gateway Path and Close Tab & Restore Focus, with their keys,
+  then Pin Tab; Close Tab & Restore Focus is its only close item.
+- **⌘K** (`macQuickOpenResultsPalette`): while a result in this window has focus, the palette
+  starts with Actions & Results, "Scoped to Window N · <chat>": Open Result with the tab and turn
+  and its gateway path, Return to Source with the turn and window, and Detach Result Tab to New
+  Window. Typing filters them with the rest; ↑ and ↓ select and Return runs one. Esc closes the
+  palette before anything else.
+- **A tab in its own window** (`macDetachedTabWindow`): a header names where it came from
+  ("From: Release notes · Turn 3"), with the window and the gateway under it, and Return to
+  Source ⌘[. Esc and ⌘W dock the tab back in its chat and give that window's composer keyboard
+  focus, as its footer says. Return to Source brings the chat window in front, shows the turn
+  and leaves the tab where it is.
+- **Stale source** (`macStaleSourceBanner`): once the chat window the tab came from closes, the
+  header says "Source chat window was closed", that the chat is still on the gateway, and offers
+  Reopen Turn N, which opens the chat in a new window and shows the turn. The tab keeps working.
+- **Talk** (`macCallPanelFocusGuard`): the Talk panel takes clicks without taking keyboard focus;
+  focus goes back to the window it was in once the click is done, so typing carries on there.
+- Under Reduce Motion or Low Power Mode, Esc, ⌘[ and ⌘W move keyboard focus and show the turn at
+  once: no scroll, and the turn's mark comes and goes without fading. Otherwise the chat scrolls to
+  the turn as it does for any jump. With the chat open in two windows, only the one the command
+  names moves.
+- In a narrow window the header, the banner and the palette's section titles wrap their trailing
+  button or scope under the text instead of clipping it. Mac text doesn't follow Dynamic Type.
+
+### 2.11 Pins
+
+The Pins tab ("Pins · 2") holds the widgets pinned to this chat ([widgets.md](widgets.md) §4.1).
+It is the chat's own: it never becomes a workspace pin, and a widget pinned in one chat never
+shows in another. On iPad landscape and the Mac it docks beside the chat like any tab; on iPhone
+it opens in the sheet at medium height, from Open Pins or a chip on `pinStrip`.
+
+- A line on top says what it is: "Chat-scoped live references · Never copied to workspace pins".
+- **`pinInspectorCard`** for a pin that checks out: its title with a Live or Updated (rev 2)
+  badge, its value as it reads now (the widget's summary and subtitle), "Source: Turn 4 · Saved
+  09:14 (rev 1) · Last checked 14:20 (rev 2)" (or Unchanged), then Jump to Source and Unpin. At
+  the accessibility sizes the badge wraps under the title and the buttons stack full width.
+- **`pinUnavailableStates`** for one that doesn't: Offline ("Can't verify latest revision", the
+  last check time, Retry), Private (Open goes to its card in the chat), Missing, Expired and
+  Access removed (Unpin). Offline and Expired are cautions; the others are neutral. At the
+  accessibility sizes the button goes below the words, full width. A pin whose widget isn't read
+  yet shows a skeleton row while it loads.
+- Cards and rows are opaque (the surface color with a hairline edge, the value box on the canvas
+  color), so the chat never shows through a glass Inspector.
+- **Jump to Source** goes to the exact turn in this chat and outlines it
+  ([widgets.md](widgets.md) §4.1). Beside the chat the Inspector stays open; on iPhone the sheet
+  closes so the reply shows.
+- On the Mac a focused card takes ↩ (Jump to Source) and ⌘⌫ (Unpin). Esc clears the outline
+  wherever focus is, unless an approval or a panel over the chat takes it first; with no outline,
+  Esc goes on to the Inspector. A hint line at the bottom says so: "↩ Jump to Source
+  · ⌥⌘I Inspector · ⌘⌫ Unpin · Esc Clear highlight".
+- With Reduce Motion the list changes in one step.
 
 ## 3. Reaching localhost
 
@@ -486,6 +562,9 @@ rebinding) isn't caught.
   name, with Quick Look's own reading of what's in it.
 - The pill reads "Inspector, localhost:5173, Hermes is using this, 2 more tabs", hint "Opens the
   Inspector".
+- On the Mac, a tab window's header reads as one element ("From: Release notes · Turn 3, Window
+  1 · Home") with Return to Source as its own button; the stale banner reads as one element with
+  Reopen Turn N after it. The panel's focus line reads its source and keys once.
 
 ## 6. Acceptance checks
 
@@ -532,6 +611,11 @@ rebinding) isn't caught.
   when its window closes.
 - In a Mac window under 840 pt the panel opens over the chat; ⌥⌘I, Esc and the toolbar button
   close it, ⌘L and ⌥⌘1–9 still work, and widening the window puts it back beside the chat.
+- On the Mac, against the mock's "many edits" reply: ⌘K with Changed Files focused starts with
+  Actions & Results; ⌥⌘W moves the tab into its own window with "From: <chat> · Turn N";
+  ⌘[ there brings the chat in front at that turn; Esc and ⌘W dock it back and the composer has
+  focus. Closing the chat window shows the stale banner, and Reopen Turn N opens the chat again.
+  With two chat windows, each command acts on the one in front only.
 - Light, dark and Increase Contrast match the design.
 
 ## 7. Setup

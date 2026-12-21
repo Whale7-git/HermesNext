@@ -104,50 +104,16 @@ def apply_composer_attachment_send_race(root):
             '                        onPasteFiles: { count in\n                            let owner = conversation\n                            owner.beginAttachmentLoad(count: count)\n                            return { urls in\n                                defer { owner.endAttachmentLoad(count: count) }\n                                guard !Task.isCancelled, urls.count == count else {\n                                    owner.attachProblems.append(.attachPickFailed(nil))\n                                    return\n                                }\n                                await owner.attachFiles(urls)\n                            }\n                        }',
         ),
         (
-            "        .onChange(of: photoSelection) { _, items in\n"
-            "            guard !items.isEmpty else { return }\n"
-            "            photoSelection = []\n"
-            "            Task {\n"
-            "                for item in items {\n"
-            "                    // A photo that didn't load is said, never dropped (`docs/errors.md` §10.1).\n"
-            "                    await conversation.attachPicture(try? await item.loadTransferable(type: Data.self))\n"
-            "                }\n"
-            "            }\n"
-            "        }",
-            "        .onChange(of: photoSelection) { _, items in\n"
-            "            guard !items.isEmpty else { return }\n"
-            "            photoSelection = []\n"
-            "            conversation.beginAttachmentLoad(count: items.count)\n"
-            "            Task {\n"
-            "                for item in items {\n"
-            "                    defer { conversation.endAttachmentLoad() }\n"
-            "                    // A photo that didn't load is said, never dropped (`docs/errors.md` §10.1).\n"
-            "                    await conversation.attachPicture(try? await item.loadTransferable(type: Data.self))\n"
-            "                }\n"
-            "            }\n"
-            "        }",
+            "            .onChange(of: photoSelection) { _, items in\n                guard !items.isEmpty else { return }\n                photoSelection = []\n                Task {\n                    for item in items {\n                        // A photo that didn't load is said, never dropped (`docs/errors.md` §10.1).\n                        await conversation.attachPicture(try? await item.loadTransferable(type: Data.self))\n                    }\n                }\n            }",
+            "            .onChange(of: photoSelection) { _, items in\n                guard !items.isEmpty else { return }\n                photoSelection = []\n                conversation.beginAttachmentLoad(count: items.count)\n                Task {\n                    for item in items {\n                        defer { conversation.endAttachmentLoad() }\n                        // A photo that didn't load is said, never dropped (`docs/errors.md` §10.1).\n                        await conversation.attachPicture(try? await item.loadTransferable(type: Data.self))\n                    }\n                }\n            }",
         ),
         (
-            "            case .success(let urls):\n"
-            "                Task { await conversation.attachFiles(urls) }",
-            "            case .success(let urls):\n"
-            "                conversation.beginAttachmentLoad(count: urls.count)\n"
-            "                Task {\n"
-            "                    defer { conversation.endAttachmentLoad(count: urls.count) }\n"
-            "                    await conversation.attachFiles(urls)\n"
-            "                }",
+            "                case .success(let urls):\n                    Task { await conversation.attachFiles(urls) }",
+            "                case .success(let urls):\n                    conversation.beginAttachmentLoad(count: urls.count)\n                    Task {\n                        defer { conversation.endAttachmentLoad(count: urls.count) }\n                        await conversation.attachFiles(urls)\n                    }",
         ),
         (
-            "            CameraPicker { data in\n"
-            "                Task { await conversation.attachPicture(data) }\n"
-            "            }",
-            "            CameraPicker { data in\n"
-            "                conversation.beginAttachmentLoad()\n"
-            "                Task {\n"
-            "                    defer { conversation.endAttachmentLoad() }\n"
-            "                    await conversation.attachPicture(data)\n"
-            "                }\n"
-            "            }",
+            "                CameraPicker { data in\n                    Task { await conversation.attachPicture(data) }\n                }",
+            "                CameraPicker { data in\n                    conversation.beginAttachmentLoad()\n                    Task {\n                        defer { conversation.endAttachmentLoad() }\n                        await conversation.attachPicture(data)\n                    }\n                }",
         ),
         (
             "            if !conversation.attachments.isEmpty {\n"

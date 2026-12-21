@@ -123,7 +123,9 @@ class CustomizationsTests(unittest.TestCase):
             self.assertIn("bot.backend?.signIn != bots[index].backend?.signIn", app_model)
             self.assertIn("func clearBackendCredential(for botID: UUID)", app_model)
             self.assertIn("HermesNextBotPasswordStore.load(for: botID, url: link.url, username: username)", roster)
-            self.assertIn("client = Self.makeClient(botID: botID, link: link, credential: savedCredential(), store: store, gate: credentialGate, generation: generation)", roster)
+            self.assertIn("func reconnectNow(reloadCredential: Bool = false) async {", roster)
+            self.assertIn("let shouldReplace = reloadCredential || (saved != nil && saved != current)", roster)
+            self.assertIn("replaceClient(with: saved)", roster)
             self.assertIn("credential = probe.credential", editor)
             self.assertIn("keepsBackendCredential && signIn != .automatic", editor)
             self.assertIn("app.clearBackendCredential(for: bot.id)", editor)
@@ -254,7 +256,7 @@ class CustomizationsTests(unittest.TestCase):
             self.assertIn('id: "url_scheme"', manifest_text)
             self.assertIn('id: "local_live_activity"', manifest_text)
             self.assertIn('id: "about_customizations"', manifest_text)
-            self.assertIn('id: "model_settings_fix", title: "Model Settings & Effort Persistence Fix", target: "ConversationModel · ComposerView", applied: true', manifest_text)
+            self.assertIn('id: "model_settings_fix", title: "Model Settings & Effort Persistence Fix", target: "ConversationModel", applied: true', manifest_text)
             self.assertIn('id: "helper_team_dedup"', manifest_text)
             self.assertIn('id: "chinese_voice_barge_in", title: "Chinese Voice Barge-In & Stop Phrases", target: "HermesKit/Voice/TalkEars.swift", applied: true', manifest_text)
             self.assertIn('id: "apps_and_tools_cancel_fix", title: "Apps & Tools Refresh Cancellation Fix", target: "App/Model/AppsAndToolsModel.swift", applied: true', manifest_text)
@@ -471,6 +473,7 @@ class CustomizationsTests(unittest.TestCase):
             "App/Views/Chat/ChatScreen.swift",
             "App/Views/Bots/BotSheet.swift",
             "App/Model/AppModel.swift",
+            "App/Views/Chat/ModelPicker.swift",
         ]
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
@@ -487,7 +490,12 @@ class CustomizationsTests(unittest.TestCase):
             bs = (root / "App/Views/Bots/BotSheet.swift").read_text(encoding="utf-8")
             self.assertIn("hermesNextSwitchBotModel", cm)
             self.assertIn("hermesNextSwitchBotReasoning", cm)
-            self.assertIn("hermesNextApplyBotRunSettings", cm)
+            self.assertNotIn("hermesNextApplyBotRunSettings", cm)
+            self.assertIn("sendSessionModelChange(", cm)
+            self.assertIn("confirmToken: confirmToken", cm)
+            self.assertIn("SessionWire.reasoningConfig", cm)
+            self.assertIn("confirmToken: token", (root / "App/HermesNext/HermesNextBotModelControls.swift").read_text())
+            self.assertIn("hermesnext.bot.effort.", (root / "App/Views/Chat/ModelPicker.swift").read_text())
             self.assertIn("HermesNextBotModelHelpers.profileModel", sc)
             self.assertIn("HermesNextBotModelPickerSheet", cs)
             self.assertIn("HermesNextBotEditModelSection", bs)

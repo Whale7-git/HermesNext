@@ -9,7 +9,7 @@ struct CallPill: View {
     var body: some View {
         HStack(spacing: 10) {
             Button {
-                TalkCenter.shared.isExpanded = true
+                TalkCenter.shared.show()
             } label: {
                 HStack(spacing: 10) {
                     BotFace(appearance: session.figureAppearance, size: 24, mood: session.phase == .working ? .working : .listening, dots: true)
@@ -97,8 +97,9 @@ private struct PillWave: View {
     }
 }
 
-/// After a call (`callSummary`): the spoken turns fold into one card. What was done, how long,
-/// turns, approvals and steps, Transcript (opens the turns in place) and Talk Again.
+/// After a call (`callSummary`, `callSummaryEnded`): the spoken turns fold into one card. What was
+/// done, how long, turns, approvals and steps, Transcript (opens the turns in place) and Talk Again
+/// (or Call Again when the live service ended the call).
 struct CallSummaryCard: View {
     let record: CallRecord
     @Binding var showsTurns: Bool
@@ -123,17 +124,32 @@ struct CallSummaryCard: View {
                         .foregroundStyle(Theme.secondaryText)
                 }
                 Spacer(minLength: 0)
-                Button {
-                    withAnimation(reduceMotion ? nil : Theme.snappy) { showsTurns.toggle() }
-                } label: {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 13, weight: .semibold))
-                        .rotationEffect(.degrees(showsTurns ? 180 : 0))
-                        .foregroundStyle(Theme.secondaryText)
-                        .frame(width: 32, height: 32)
+                if record.turns > 0 {
+                    Button {
+                        withAnimation(reduceMotion ? nil : Theme.snappy) { showsTurns.toggle() }
+                    } label: {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 13, weight: .semibold))
+                            .rotationEffect(.degrees(showsTurns ? 180 : 0))
+                            .foregroundStyle(Theme.secondaryText)
+                            .frame(width: 32, height: 32)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(showsTurns ? "Hide the turns" : "Show the turns")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(showsTurns ? "Hide the turns" : "Show the turns")
+            }
+            if let endReason = record.endReason {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.warning)
+                        .accessibilityHidden(true)
+                    Text(endReason.message)
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.primaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
             }
             if let summary = record.summary {
                 VStack(alignment: .leading, spacing: 4) {
@@ -148,29 +164,33 @@ struct CallSummaryCard: View {
                     }
                 }
             }
-            HStack(spacing: 6) {
-                Chip(text: record.turns == 1 ? String(localized: "1 turn") : String(localized: "\(record.turns) turns"))
-                if record.approvals > 0 {
-                    Chip(text: record.approvals == 1 ? String(localized: "1 approval") : String(localized: "\(record.approvals) approvals"))
-                }
-                if record.steps > 0 {
-                    Chip(text: record.steps == 1 ? String(localized: "1 step") : String(localized: "\(record.steps) steps"))
+            if record.turns > 0 {
+                HStack(spacing: 6) {
+                    Chip(text: record.turns == 1 ? String(localized: "1 turn") : String(localized: "\(record.turns) turns"))
+                    if record.approvals > 0 {
+                        Chip(text: record.approvals == 1 ? String(localized: "1 approval") : String(localized: "\(record.approvals) approvals"))
+                    }
+                    if record.steps > 0 {
+                        Chip(text: record.steps == 1 ? String(localized: "1 step") : String(localized: "\(record.steps) steps"))
+                    }
                 }
             }
             HStack(spacing: 8) {
-                Button {
-                    withAnimation(reduceMotion ? nil : Theme.snappy) { showsTurns.toggle() }
-                } label: {
-                    Text("Transcript")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.primaryText)
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                        .background(Theme.controlFill, in: Capsule())
-                        .contentShape(Capsule())
+                if record.turns > 0 {
+                    Button {
+                        withAnimation(reduceMotion ? nil : Theme.snappy) { showsTurns.toggle() }
+                    } label: {
+                        Text("Transcript")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.primaryText)
+                            .frame(maxWidth: .infinity, minHeight: 40)
+                            .background(Theme.controlFill, in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(PressableStyle())
                 }
-                .buttonStyle(PressableStyle())
                 Button(action: onTalkAgain) {
-                    Label("Talk Again", systemImage: "waveform")
+                    Label(record.endReason == nil ? "Talk Again" : "Call Again", systemImage: "waveform")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 40)
                 }
@@ -183,11 +203,17 @@ struct CallSummaryCard: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// "6 min 12 s · 09:41–09:47".
+    /// "3 min 08 s · GPT-Live" when service-ended with an engine, or "6 min 12 s · 09:41–09:47".
     private var meta: String {
         let length = Duration.seconds(record.duration).formatted(.units(allowed: [.minutes, .seconds], width: .abbreviated))
+        if record.endReason != nil, let engine = record.engineTitle {
+            return "\(length) · \(engine)"
+        }
         let start = record.startedAt.formatted(date: .omitted, time: .shortened)
         let end = record.endedAt.formatted(date: .omitted, time: .shortened)
+        if let engine = record.engineTitle {
+            return "\(length) · \(start)–\(end) · \(engine)"
+        }
         return "\(length) · \(start)–\(end)"
     }
 
@@ -229,9 +255,20 @@ struct TalkPresentation: ViewModifier {
             .onGeometryChange(for: CGSize.self) { $0.size } action: { new in
                 if LayoutBucket.moves(size, to: new, step: 32) { size = new }
             }
+            .onAppear {
+                center.usesPanelPresentation = usesPanel
+                if !(usesPanel && hasCall && center.isExpanded) { center.panelFrameInGlobal = nil }
+            }
+            .onChange(of: usesPanel) { _, value in
+                center.usesPanelPresentation = value
+                if !(value && hasCall && center.isExpanded) { center.panelFrameInGlobal = nil }
+            }
+            .onChange(of: hasCall && center.isExpanded) { _, shown in
+                if !(usesPanel && shown) { center.panelFrameInGlobal = nil }
+            }
             .overlay(alignment: .topTrailing) {
-                if usesPanel, center.isExpanded {
-                    Group {
+                if usesPanel, hasCall, center.isExpanded {
+                    ZStack {
                         if let session = center.session {
                             TalkPanel(session: session)
                         } else if let call = center.pendingCall {
@@ -239,6 +276,10 @@ struct TalkPresentation: ViewModifier {
                             PendingCallPanel(call: call)
                         }
                     }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                        center.panelFrameInGlobal = frame.isEmpty ? nil : frame
+                    }
+                    .onDisappear { center.panelFrameInGlobal = nil }
                     .padding(.top, 88)
                     .padding(.trailing, 24)
                     .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: .topTrailing)))
@@ -261,16 +302,18 @@ struct TalkPresentation: ViewModifier {
             .modifier(PendingCallAnnouncer())
         #else
         content
-            .modifier(TalkWindowOpener())
             .modifier(PendingCallAnnouncer())
+            .modifier(TalkWindowRegistration())
         #endif
     }
 }
 
 #if os(macOS)
-/// The Mac's call window (`macTalk`): small, floating over every app, opened and closed with
-/// the call. Space mutes while it's focused; ⌥⌘V starts and ends.
+/// The Mac's call window (`macTalk`): small, floating over every app and on every Space, up
+/// while the call is and not minimised (`TalkWindowDriver`). Space mutes while it's focused.
 struct TalkWindowContent: View {
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
     private var center: TalkCenter { .shared }
 
     var body: some View {
@@ -288,48 +331,354 @@ struct TalkWindowContent: View {
             }
         }
         .fixedSize()
+        .background(CallWindowProbe())
+        .onAppear { TalkWindowDriver.shared.register(openWindow, dismissWindow) }
     }
 }
 
-/// Opens the call window when a call starts, or one from outside the app waits to, and closes
-/// it when the call ends or the waiting one is cancelled.
-private struct TalkWindowOpener: ViewModifier {
+/// Lets the driver open and close the call's window from any window of the app, the welcome
+/// window included, so a call started from outside the app (Shortcuts, Hey Hermes) always shows.
+struct TalkWindowRegistration: ViewModifier {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
 
-    private var shown: Bool { TalkCenter.shared.session != nil || TalkCenter.shared.pendingCall != nil }
-
     func body(content: Content) -> some View {
-        content.onChange(of: shown) { _, shown in
-            if shown { openWindow(id: TalkCenter.windowID) } else { dismissWindow(id: TalkCenter.windowID) }
+        content.onAppear { TalkWindowDriver.shared.register(openWindow, dismissWindow) }
+    }
+}
+
+/// Keeps the call on screen on the Mac (`docs/voice.md` §4.5): it runs `CallWindowPlan` against
+/// the call's window, the chats windows that show the pill and `TalkCenter`, so a live call always
+/// shows in its window, the pill or the Dock, wherever it was started from.
+@MainActor
+@Observable
+final class TalkWindowDriver {
+    static let shared = TalkWindowDriver()
+
+    private(set) var plan = CallWindowPlan()
+
+    @ObservationIgnored private var openWindow: OpenWindowAction?
+    @ObservationIgnored private var dismissWindow: DismissWindowAction?
+    @ObservationIgnored private(set) weak var callWindow: NSWindow?
+    /// The app is closing the call's window, so its close isn't the person's.
+    @ObservationIgnored private var closingByApp = false
+    /// The chats windows showing the pill, by the probe that saw each one.
+    @ObservationIgnored private var hosts: [UUID: WeakWindow] = [:]
+    @ObservationIgnored private var hostLoss: Task<Void, Never>?
+    @ObservationIgnored private var mainWait: Task<Void, Never>?
+    @ObservationIgnored private var showRequests = 0
+    /// The call's window was asked for: it comes to the front once it's up.
+    @ObservationIgnored private var bringsWindowForward = false
+    @ObservationIgnored private var observers: [any NSObjectProtocol] = []
+    @ObservationIgnored private var isWatching = false
+
+    private struct WeakWindow {
+        weak var window: NSWindow?
+    }
+
+    private init() {}
+
+    /// Starts watching on first use; every window that can open the call's window registers how.
+    func register(_ openWindow: OpenWindowAction, _ dismissWindow: DismissWindowAction) {
+        self.openWindow = openWindow
+        self.dismissWindow = dismissWindow
+        guard !isWatching else { return }
+        isWatching = true
+        let center = NotificationCenter.default
+        for (name, hidden) in [(NSApplication.didHideNotification, true), (NSApplication.didUnhideNotification, false)] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.send(.appHiddenChanged(hidden)) }
+            })
         }
+        // Any window that comes and goes can be a chats window showing the pill.
+        for name in [NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
+                     NSWindow.willCloseNotification, NSWindow.didBecomeKeyNotification,
+                     NSWindow.didChangeOcclusionStateNotification] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                // A closing window is still visible while it says so.
+                Task { @MainActor in self?.hostsChanged() }
+            })
+        }
+        watch()
+        run(plan.settle())
+    }
+
+    /// The call's window is up: it follows the person across Spaces and over full-screen apps.
+    func callWindowOpened(_ window: NSWindow) {
+        callWindow = window
+        closingByApp = false
+        window.collectionBehavior.formUnion([.canJoinAllSpaces, .fullScreenAuxiliary])
+        if bringsWindowForward {
+            bringsWindowForward = false
+            window.orderFrontRegardless()
+        }
+        send(.windowOpened)
+    }
+
+    /// The call's window was ordered in or became key. SwiftUI reopens a closed window without its
+    /// views moving again, so this is how its coming back (the Window menu, say) shows.
+    func callWindowMayHaveAppeared(_ window: NSWindow) {
+        guard window.isVisible, !window.isMiniaturized else { return }
+        // Show Call already counts the window as up, so a reopen it asked for comes forward here.
+        if bringsWindowForward {
+            bringsWindowForward = false
+            window.orderFrontRegardless()
+        }
+        guard plan.window != .onScreen else { return }
+        callWindowOpened(window)
+    }
+
+    func callWindowClosing(_ window: NSWindow) {
+        guard window === callWindow else { return }
+        let byPerson = !closingByApp
+        closingByApp = false
+        send(.windowClosed(byPerson: byPerson))
+    }
+
+    func callWindowMiniaturized(_ miniaturized: Bool) {
+        send(miniaturized ? .windowMiniaturized : .windowDeminiaturized)
+    }
+
+    /// A chats window that shows the pill came or went. Each probe changes only its own entry, so
+    /// a remounted window's old and new probes can report in any order.
+    func hostMoved(_ probe: UUID, to window: NSWindow?) {
+        hosts[probe] = window.map { WeakWindow(window: $0) }
+        hostsChanged()
+    }
+
+    private func hostsChanged() {
+        hosts = hosts.filter { $0.value.window != nil }
+        let onScreen = hosts.values.contains { $0.window.map { $0.isVisible && !$0.isMiniaturized } ?? false }
+        hostLoss?.cancel()
+        if onScreen || !plan.pillHostOnScreen {
+            send(.pillHostChanged(onScreen))
+            return
+        }
+        // Switching chats or gateways remounts the chats window's views for a moment: only a loss
+        // that lasts brings the call back to its window.
+        hostLoss = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            self?.send(.pillHostChanged(false))
+        }
+    }
+
+    /// Follows `TalkCenter`: the call, whether it's minimised, and requests to show it.
+    private func watch() {
+        let center = TalkCenter.shared
+        let state = withObservationTracking {
+            (center.session != nil || center.pendingCall != nil, center.isExpanded, center.showRequests)
+        } onChange: { [weak self] in
+            // Called before the change lands, once for everything changed in one go.
+            Task { @MainActor in self?.watch() }
+        }
+        // Both at once: `end()` drops the call and expands it for next time in one turn.
+        var effects = plan.handle(.centerChanged(hasCall: state.0, isExpanded: state.1))
+        if state.2 != showRequests {
+            showRequests = state.2
+            effects += plan.handle(.showRequested)
+        }
+        run(effects)
+    }
+
+    private func send(_ event: CallWindowPlan.Event) {
+        run(plan.handle(event))
+    }
+
+    private func run(_ effects: [CallWindowPlan.Effect]) {
+        var shown = false
+        for effect in effects {
+            switch effect {
+            case .showWindow:
+                // Once per change: a new call both starts and asks to be shown.
+                guard !shown else { continue }
+                shown = true
+                showCallWindow()
+            case .closeWindow:
+                bringsWindowForward = false
+                if let callWindow, callWindow.isVisible || callWindow.isMiniaturized {
+                    // Its will-close notice arrives inside `close()`.
+                    closingByApp = true
+                    callWindow.close()
+                    closingByApp = false
+                } else {
+                    // Not known here yet, or SwiftUI is still putting it up.
+                    dismissWindow?(id: TalkCenter.windowID)
+                }
+            case .expand:
+                TalkCenter.shared.isExpanded = true
+            case .collapse:
+                TalkCenter.shared.isExpanded = false
+            case .showMainWindow:
+                showMainWindow()
+            }
+        }
+    }
+
+    private func showCallWindow() {
+        // Hidden with ⌘H: the call is asked for, so the app comes back with it.
+        if NSApp.isHidden { NSApp.unhide(nil) }
+        // SwiftUI keeps the closed window for the next time, without its views moving again.
+        guard let window = callWindow, window.isVisible || window.isMiniaturized else {
+            bringsWindowForward = true
+            openWindow?(id: TalkCenter.windowID)
+            return
+        }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        // Floating, so in front of every app's windows without taking the keyboard from them.
+        window.orderFrontRegardless()
+    }
+
+    /// The call was minimised with no chats window up: one comes forward to show its pill.
+    private func showMainWindow() {
+        let windows = NSApp.windows.filter {
+            $0.identifier?.rawValue.hasPrefix("\(HermesApp.mainWindow)-") == true && $0.windowNumber > 0
+        }
+        if let window = windows.first(where: \.isMiniaturized) ?? windows.first {
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            openWindow?(id: HermesApp.mainWindow)
+        }
+        mainWait?.cancel()
+        mainWait = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
+            self?.send(.mainWindowWaitEnded)
+        }
+    }
+}
+
+/// Tells the driver about the call's window: up, closing, in the Dock or back.
+private struct CallWindowProbe: NSViewRepresentable {
+    func makeNSView(context: Context) -> ProbeView { ProbeView() }
+    func updateNSView(_ view: ProbeView, context: Context) {}
+
+    final class ProbeView: NSView {
+        private var observers: [any NSObjectProtocol] = []
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stopObserving()
+            guard let window else { return }
+            let center = NotificationCenter.default
+            observers.append(center.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak window] _ in
+                MainActor.assumeIsolated {
+                    if let window { TalkWindowDriver.shared.callWindowClosing(window) }
+                }
+            })
+            for (name, miniaturized) in [(NSWindow.didMiniaturizeNotification, true), (NSWindow.didDeminiaturizeNotification, false)] {
+                observers.append(center.addObserver(forName: name, object: window, queue: .main) { _ in
+                    MainActor.assumeIsolated { TalkWindowDriver.shared.callWindowMiniaturized(miniaturized) }
+                })
+            }
+            // The window coming back after a close: this view stays in it, so only these say so.
+            for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.didBecomeKeyNotification] {
+                observers.append(center.addObserver(forName: name, object: window, queue: .main) { [weak window] _ in
+                    Task { @MainActor in
+                        if let window { TalkWindowDriver.shared.callWindowMayHaveAppeared(window) }
+                    }
+                })
+            }
+            // After SwiftUI's update that put the view here, which this may change.
+            Task { [weak window] in
+                if let window { TalkWindowDriver.shared.callWindowOpened(window) }
+            }
+        }
+
+        private func stopObserving() {
+            observers.forEach(NotificationCenter.default.removeObserver)
+            observers = []
+        }
+
+        isolated deinit { stopObserving() }
+    }
+}
+
+/// Tells the driver which chats window shows the pill.
+private struct PillHostProbe: NSViewRepresentable {
+    func makeNSView(context: Context) -> ProbeView { ProbeView() }
+    func updateNSView(_ view: ProbeView, context: Context) {}
+
+    final class ProbeView: NSView {
+        private let key = UUID()
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            Task { [key, weak window] in TalkWindowDriver.shared.hostMoved(key, to: window) }
+        }
+
+        isolated deinit {
+            let key = key
+            Task { TalkWindowDriver.shared.hostMoved(key, to: nil) }
+        }
+    }
+}
+
+/// The chats window's side of the call on the Mac: the pill at the top of the detail column on
+/// every page, and the driver that keeps the call on screen.
+struct CallPillHost: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .safeAreaInset(edge: .top, spacing: 0) { CallPillSlot() }
+            .animation(.snappy(duration: 0.25), value: TalkCenter.shared.isExpanded)
+            .background(PillHostProbe())
+            .modifier(TalkWindowRegistration())
     }
 }
 
 /// The call in the menu bar while it lasts: who, the state, Mute, Show and End. (ActivityKit
 /// doesn't run in Mac apps, so this is the Mac's Live Activity.)
 struct TalkMenuBar: View {
-    @Environment(\.openWindow) private var openWindow
     @Environment(AppModel.self) private var app
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
     private var center: TalkCenter { .shared }
 
     var body: some View {
         if let session = center.session {
             Text("\(session.speakerName) · \(session.status)")
             Button(session.isMuted ? "Unmute" : "Mute", action: session.toggleMute)
-            Button("Show Call") { openWindow(id: TalkCenter.windowID) }
+            Button("Show Call", action: show)
             Divider()
             Button("End Call", action: center.end)
         } else if let call = center.pendingCall {
             let copy = PendingCallCopy(call, workspace: app.currentWorkspace)
             Text("\(copy.name) · \(copy.title)")
-            Button("Show Call") { openWindow(id: TalkCenter.windowID) }
+            Button("Show Call", action: show)
             Divider()
             Button("Cancel Call", action: center.cancelPending)
         }
     }
+
+    /// Works with no other window of the app open.
+    private func show() {
+        TalkWindowDriver.shared.register(openWindow, dismissWindow)
+        center.show()
+    }
 }
 #endif
+
+/// The minimised call's pill (`talkMinimised`), or the pill of a call from outside the app that
+/// waits to start (`talkWaitingMinimised`): at the top of the chat on iPhone and iPad, and of the
+/// chats window's detail column on the Mac.
+struct CallPillSlot: View {
+    private var center: TalkCenter { .shared }
+
+    var body: some View {
+        if let call = center.session, !center.isExpanded {
+            CallPill(session: call)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 6)
+                .transition(.move(edge: .top).combined(with: .opacity))
+        } else if let waiting = center.pendingCall, !center.isExpanded {
+            PendingCallPill(call: waiting)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 6)
+                .transition(.move(edge: .top).combined(with: .opacity))
+        }
+    }
+}
 
 /// Calls started from outside the chat (Shortcuts, the control, the Action button, Hey Hermes):
 /// the Bot's chat opens (Hermes gets a new chat) and the call starts there. Until it can,
@@ -691,7 +1040,7 @@ struct PendingCallPill: View {
         let copy = PendingCallCopy(call, workspace: app.currentWorkspace)
         HStack(spacing: 10) {
             Button {
-                TalkCenter.shared.isExpanded = true
+                TalkCenter.shared.show()
             } label: {
                 HStack(spacing: 10) {
                     BotFace(appearance: copy.appearance, size: 24, mood: copy.mood)
@@ -737,6 +1086,9 @@ struct PendingCallPill: View {
 struct PendingCallAnnouncer: ViewModifier {
     @Environment(AppModel.self) private var app
     @Environment(WindowRouter.self) private var router: WindowRouter?
+    #if os(macOS)
+    @Environment(\.openSettings) private var openSettings
+    #endif
     private var center: TalkCenter { .shared }
 
     private struct Key: Equatable {
@@ -764,6 +1116,14 @@ struct PendingCallAnnouncer: ViewModifier {
                 case .setUpBotMode:
                     guard let workspace = app.currentWorkspace else { return }
                     router.sheet = .editGateway(workspace.bot)
+                case .voiceSettings(let target):
+                    center.pendingVoiceTarget = target
+                    #if os(macOS)
+                    UserDefaults.standard.set("voice", forKey: MacSettingsView.paneKey)
+                    openSettings()
+                    #else
+                    router.showVoiceSettings()
+                    #endif
                 }
             }
     }
