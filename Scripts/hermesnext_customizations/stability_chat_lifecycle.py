@@ -60,11 +60,21 @@ def apply_retryable_turn_error_cleanup(root):
         recoveryTask?.cancel()""",
         ),
         (
-            """    private func beginRemoteTurn(startedAt: Date? = nil, continuingStored: Bool = true) {
+            """    private func beginRemoteTurn(
+        startedAt: Date? = nil,
+        continuingStored: Bool = true,
+        promoteExpected: Bool = true,
+        executionGeneration: Int? = nil
+    ) {
         // A turn running on the gateway answers "how did it end?" (and "did Hermes get it?").
         unconfirmed = nil
         if turnError?.canRetry == false { turnError = nil }""",
-            """    private func beginRemoteTurn(startedAt: Date? = nil, continuingStored: Bool = true) {
+            """    private func beginRemoteTurn(
+        startedAt: Date? = nil,
+        continuingStored: Bool = true,
+        promoteExpected: Bool = true,
+        executionGeneration: Int? = nil
+    ) {
         // A turn running on the gateway answers "how did it end?" (and "did Hermes get it?").
         unconfirmed = nil
         // HermesNext (#162): A newer remote turn supersedes any earlier retryable failure card.
