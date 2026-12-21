@@ -5,7 +5,7 @@ from .common import patch_atomic, warning
 
 
 def apply_bot_model_controls(root):
-    """Enable real Bot Chat /model & /reasoning via config.set, Bot menu Switch Model, and Edit Bot Default Model."""
+    """Keep immediate Bot Chat controls while delegating the wire protocol and per-turn settings to upstream."""
     source = root / "Customizations/Components/HermesNextBotModelControls.swift"
     destination = root / "App/HermesNext/HermesNextBotModelControls.swift"
     files = [
@@ -14,53 +14,11 @@ def apply_bot_model_controls(root):
         root / "App/Views/Chat/ChatScreen.swift",
         root / "App/Views/Bots/BotSheet.swift",
         root / "App/Model/AppModel.swift",
+        root / "App/Views/Chat/ModelPicker.swift",
     ]
     if not source.is_file() or destination.exists() or not all(f.is_file() for f in files):
         warning("bot model controls: component or target file unavailable; keeping upstream")
         return False
-
-    cm_efforts_old = (
-        "    var offeredEfforts: [ReasoningEffort] {\n"
-        "        ReasoningEffort.offered(declared: workspace?.modelOptions?.declaredEfforts(for: model))\n"
-        "    }\n"
-        "\n"
-        "    /// The level Hermes runs for this chat: the one asked for, brought down to the nearest\n"
-        "    /// level the model declares, as Hermes does.\n"
-        "    var effectiveEffort: ReasoningEffort? {\n"
-        "        reasoningEffort?.clamped(to: workspace?.modelOptions?.declaredEfforts(for: model))\n"
-        "    }"
-    )
-    cm_efforts_new = (
-        "    private var hermesNextEffectiveModel: ModelSelection? {\n"
-        "        model ?? HermesNextBotModelHelpers.profileModel(roster: roster, botName: botName)\n"
-        "    }\n"
-        "\n"
-        "    var offeredEfforts: [ReasoningEffort] {\n"
-        "        ReasoningEffort.offered(declared: workspace?.modelOptions?.declaredEfforts(for: hermesNextEffectiveModel))\n"
-        "    }\n"
-        "\n"
-        "    /// The level Hermes runs for this chat: the one asked for, brought down to the nearest\n"
-        "    /// level the model declares, as Hermes does.\n"
-        "    var effectiveEffort: ReasoningEffort? {\n"
-        "        reasoningEffort?.clamped(to: workspace?.modelOptions?.declaredEfforts(for: hermesNextEffectiveModel))\n"
-        "    }"
-    )
-
-    cm_init_old = (
-        "    init(roster: BotRoster, botName: String, workspace: BotWorkspace?) {\n"
-        "        self.workspace = workspace\n"
-        "        self.roster = roster\n"
-        "        self.botName = botName\n"
-        "        self.stableKey = \"bot:\\(botName)\"\n"
-    )
-    cm_init_new = (
-        "    init(roster: BotRoster, botName: String, workspace: BotWorkspace?) {\n"
-        "        self.workspace = workspace\n"
-        "        self.roster = roster\n"
-        "        self.botName = botName\n"
-        "        self.stableKey = \"bot:\\(botName)\"\n"
-        "        self.reasoningEffort = HermesNextBotModelSettings.shared.reasoningEffort(gatewayID: roster.botID, botName: botName)\n"
-    )
 
     cm_cmd_old = (
         "        case \"model\":\n"
@@ -135,79 +93,12 @@ def apply_bot_model_controls(root):
         "            return"
     )
 
-    cm_turn_old = (
-        "                if !isBotChat {\n"
-        "                    await applyRunSettings(runtime: runtime, roster: roster)\n"
-        "                }\n"
-    )
-    cm_turn_new = (
-        "                if !isBotChat {\n"
-        "                    await applyRunSettings(runtime: runtime, roster: roster)\n"
-        "                } else {\n"
-        "                    await hermesNextApplyBotRunSettings(runtime: runtime, roster: roster)\n"
-        "                }\n"
-    )
-
     cm_methods_anchor = "    func pickModel(_ selection: ModelSelection?) {\n"
     cm_methods_new = (
-        "    /// Apply explicit Bot Chat model/reasoning overrides over the gateway socket without\n"
-        "    /// clobbering the Bot's profile default when no session override was picked.\n"
-        "    private func hermesNextApplyBotRunSettings(runtime: String, roster: BotRoster) async {\n"
-        "        let previous = appliedRunSettings\n"
-        "        var applied = previous ?? RunSettings(model: nil, effort: nil)\n"
-        "        var notApplied: [(setting: String, error: any Error)] = []\n"
-        "        if let model, model != previous?.model {\n"
-        "            let modelValue = model.provider.isEmpty ? model.model : \"\\(model.model) --provider \\(model.provider)\"\n"
-        "            var result: JSONValue?\n"
-        "            do {\n"
-        "                result = try await roster.request(\"config.set\", [\n"
-        "                    \"session_id\": .string(runtime), \"key\": .string(\"model\"),\n"
-        "                    \"value\": .string(modelValue),\n"
-        "                ])\n"
-        "                if result?[\"confirm_required\"]?.boolValue == true {\n"
-        "                    let message = result?[\"confirm_message\"]?.stringValue ?? result?[\"warning\"]?.stringValue ?? \"\"\n"
-        "                    modelConfirmation = ModelConfirmation(selection: model, message: message)\n"
-        "                    self.model = previous?.model\n"
-        "                    applied.model = previous?.model\n"
-        "                } else {\n"
-        "                    applied.model = model\n"
-        "                }\n"
-        "            } catch {\n"
-        "                notApplied.append((model.shortName, error))\n"
-        "                applied.model = previous?.model\n"
-        "            }\n"
-        "        }\n"
-        "        if let desiredEffort = effectiveEffort, desiredEffort != previous?.effort {\n"
-        "            do {\n"
-        "                _ = try await roster.request(\"config.set\", [\n"
-        "                    \"session_id\": .string(runtime), \"key\": .string(\"reasoning\"), \"value\": .string(desiredEffort.rawValue),\n"
-        "                ])\n"
-        "                applied.effort = desiredEffort\n"
-        "            } catch {\n"
-        "                notApplied.append((String(localized: \"\\(desiredEffort == .off ? \"off\" : desiredEffort.rawValue) reasoning\"), error))\n"
-        "                applied.effort = previous?.effort\n"
-        "            }\n"
-        "        } else if effectiveEffort == nil, previous?.effort != nil {\n"
-        "            do {\n"
-        "                _ = try await roster.request(\"config.set\", [\n"
-        "                    \"session_id\": .string(runtime), \"key\": .string(\"reasoning\"), \"value\": .string(\"auto\"),\n"
-        "                ])\n"
-        "                applied.effort = nil\n"
-        "            } catch {\n"
-        "                notApplied.append((String(localized: \"auto reasoning\"), error))\n"
-        "                applied.effort = previous?.effort\n"
-        "            }\n"
-        "        }\n"
-        "        appliedRunSettings = applied\n"
-        "        if let first = notApplied.first {\n"
-        "            showBanner(Problem.runSettingNotApplied(first.setting, cause: problem(first.error, .backend)).withoutButtons)\n"
-        "        }\n"
-        "    }\n"
-        "\n"
-        "    /// Immediately applies a session-level model switch for a Bot Chat via `config.set`.\n"
+        "    /// Immediately applies a session-level model switch for a Bot Chat via the upstream session protocol.\n"
         "    /// Returns an error description if the switch failed, or `nil` on success / confirmation-required.\n"
         "    @discardableResult\n"
-        "    func hermesNextSwitchBotModel(_ selection: ModelSelection, commandEntryID: String? = nil, confirmExpensive: Bool = false, showBannerOnError: Bool = true) async -> String? {\n"
+        "    func hermesNextSwitchBotModel(_ selection: ModelSelection, commandEntryID: String? = nil, confirmExpensive: Bool = false, confirmToken: String? = nil, showBannerOnError: Bool = true) async -> String? {\n"
         "        guard let roster = gatewayRoster else {\n"
         "            let err = Problem.runSettingNotApplied(selection.shortName, cause: problem(GatewaySocket.Failure.notConnected, .backend))\n"
         "            if let id = commandEntryID {\n"
@@ -220,25 +111,23 @@ def apply_bot_model_controls(root):
         "        let modelValue = selection.provider.isEmpty ? selection.model : \"\\(selection.model) --provider \\(selection.provider)\"\n"
         "        do {\n"
         "            let runtime = try await ensureRuntime()\n"
-        "            var params: [String: JSONValue] = [\n"
-        "                \"session_id\": .string(runtime), \"key\": .string(\"model\"),\n"
-        "                \"value\": .string(modelValue),\n"
-        "            ]\n"
-        "            if confirmExpensive {\n"
-        "                params[\"confirm_expensive_model\"] = .bool(true)\n"
-        "            }\n"
-        "            let result = try await roster.request(\"config.set\", params)\n"
-        "            if result[\"confirm_required\"]?.boolValue == true {\n"
+        "            let result = try await sendSessionModelChange(\n"
+        "                runtime: runtime, roster: roster, selection: selection,\n"
+        "                confirmToken: confirmToken, confirmExpensive: confirmExpensive\n"
+        "            )\n"
+        "            if result[\"confirm_required\"]?.boolValue == true || result[\"status\"]?.stringValue == \"confirmation_required\" {\n"
         "                let message = result[\"confirm_message\"]?.stringValue ?? result[\"warning\"]?.stringValue ?? \"\"\n"
-        "                modelConfirmation = ModelConfirmation(selection: selection, message: message)\n"
+        "                modelConfirmation = ModelConfirmation(selection: selection, message: message, confirmToken: result[\"confirm\"]?.stringValue)\n"
         "                if let id = commandEntryID {\n"
         "                    updateCommand(id) { $0.outcome = .note(String(localized: \"Confirmation required for \\(ModelNames.display(selection.model))\")) }\n"
         "                }\n"
         "                return nil\n"
         "            }\n"
         "            pickModel(selection)\n"
-        "            appliedRunSettings = RunSettings(model: selection, effort: appliedRunSettings?.effort)\n"
+        "            // A model switch resets server reasoning; the next turn must apply it again.\n"
+        "            appliedRunSettings = RunSettings(model: selection, effort: nil)\n"
         "            modelFollow.sent(selection)\n"
+        "            lastTurnModelSelection = selection\n"
         "            let note = String(localized: \"Model changed to \\(ModelNames.display(selection.model))\")\n"
         "            if let id = commandEntryID {\n"
         "                updateCommand(id) { $0.outcome = .note(note) }\n"
@@ -259,14 +148,12 @@ def apply_bot_model_controls(root):
         "\n"
         "    /// Clears any session-level model override so a Bot Chat follows its BotProfile default again.\n"
         "    func hermesNextClearBotModelOverride() {\n"
-        "        model = nil\n"
-        "        appliedRunSettings = RunSettings(model: nil, effort: appliedRunSettings?.effort)\n"
-        "        modelFollow.sent(nil)\n"
+        "        pickModel(nil)\n"
+        "        // Keep the last applied model so upstream can reset a live session on its next turn.\n"
         "    }\n"
         "\n"
-        "    /// Immediately applies a session-level reasoning effort change (including Auto) for a Bot Chat via `config.set`.\n"
+        "    /// Immediately applies a session-level reasoning effort change (including Auto) for a Bot Chat via the upstream session protocol.\n"
         "    func hermesNextSwitchBotReasoning(_ level: ReasoningEffort?, commandEntryID: String? = nil) async {\n"
-        "        let wireValue = level?.rawValue ?? \"auto\"\n"
         "        let setting: String = if let level {\n"
         "            String(localized: \"\\(level == .off ? \"off\" : level.rawValue) reasoning\")\n"
         "        } else {\n"
@@ -283,9 +170,16 @@ def apply_bot_model_controls(root):
         "        }\n"
         "        do {\n"
         "            let runtime = try await ensureRuntime()\n"
-        "            _ = try await roster.request(\"config.set\", [\n"
-        "                \"session_id\": .string(runtime), \"key\": .string(\"reasoning\"), \"value\": .string(wireValue),\n"
-        "            ])\n"
+        "            if let level {\n"
+        "                let value = level.clamped(to: workspace?.modelOptions?.declaredEfforts(for: model ?? effectiveBaselineModel))\n"
+        "                let call = SessionWire.reasoningConfig(sessionID: runtime, value: value.rawValue, profile: gatewayProfile)\n"
+        "                _ = try await roster.request(call.method, call.params)\n"
+        "            } else if try await roster.sessionAuthority() {\n"
+        "                let call = SessionWire.reasoningConfig(sessionID: runtime, value: \"reset\", profile: gatewayProfile)\n"
+        "                _ = try await roster.request(call.method, call.params)\n"
+        "            } else {\n"
+        "                _ = try await sendSessionModelChange(runtime: runtime, roster: roster, selection: model, confirmExpensive: true)\n"
+        "            }\n"
         "            reasoningEffort = level\n"
         "            appliedRunSettings = RunSettings(model: appliedRunSettings?.model, effort: effectiveEffort)\n"
         "            if let botName {\n"
@@ -307,7 +201,8 @@ def apply_bot_model_controls(root):
         "                showBanner(err.withoutButtons)\n"
         "            }\n"
         "        }\n"
-        "    }\n\n"
+        "    }\n"
+        "\n"
         + cm_methods_anchor
     )
 
@@ -315,10 +210,7 @@ def apply_bot_model_controls(root):
         (
             root / "App/Model/ConversationModel.swift",
             [
-                (cm_efforts_old, cm_efforts_new),
-                (cm_init_old, cm_init_new),
                 (cm_cmd_old, cm_cmd_new),
-                (cm_turn_old, cm_turn_new),
                 (cm_methods_anchor, cm_methods_new),
             ],
         ),
@@ -337,8 +229,8 @@ def apply_bot_model_controls(root):
             root / "App/Views/Chat/ChatScreen.swift",
             [
                 (
-                    "    @State private var botCardsLayerFrame: CGRect = .zero\n",
-                    "    @State private var botCardsLayerFrame: CGRect = .zero\n"
+                    "    @State private var cardsFrames = BotCardsFrames()\n",
+                    "    @State private var cardsFrames = BotCardsFrames()\n"
                     "    @State private var hermesNextShowsBotModelPicker = false\n",
                 ),
                 (
@@ -389,11 +281,18 @@ def apply_bot_model_controls(root):
             ],
         ),
         (
+            root / "App/Views/Chat/ModelPicker.swift",
+            [
+                ("        UserDefaults.standard.string(forKey: effortKey(gateway: gateway, bot: bot)).flatMap(ReasoningEffort.init(rawValue:))", "        let defaults = UserDefaults.standard\n        let key = effortKey(gateway: gateway, bot: bot)\n        let legacy = \"hermesnext.bot.effort.\\(gateway.uuidString).\\(bot)\"\n        if let current = defaults.string(forKey: key) {\n            defaults.removeObject(forKey: legacy)\n            return ReasoningEffort(rawValue: current)\n        }\n        guard let raw = defaults.string(forKey: legacy) else { return nil }\n        let value = ReasoningEffort(rawValue: raw)\n        if let value { defaults.set(value.rawValue, forKey: key) }\n        defaults.removeObject(forKey: legacy)\n        return value"),
+                ("        let defaults = UserDefaults.standard\n        if let effort {", "        let defaults = UserDefaults.standard\n        defaults.removeObject(forKey: \"hermesnext.bot.effort.\\(gateway.uuidString).\\(bot)\")\n        if let effort {"),
+            ],
+        ),
+        (
             root / "App/Model/AppModel.swift",
             [
                 (
                     '        let inspectorKeys = ["inspector.pins.\\(botID.uuidString)", "inspector.tabs.\\(botID.uuidString)."]',
-                    '        let inspectorKeys = ["inspector.pins.\\(botID.uuidString)", "inspector.tabs.\\(botID.uuidString).", "hermesnext.bot.effort.\\(botID.uuidString).", "hermesnext.queuePaused.gw-\\(botID.uuidString)-", "hermesnext.queuePaused.bot-\\(botID.uuidString)-"]',
+                    '        let inspectorKeys = ["inspector.pins.\\(botID.uuidString)", "inspector.tabs.\\(botID.uuidString).", "hermesnext.bot.effort.\\(botID.uuidString).", "botEffort.\\(botID.uuidString).", "hermesnext.queuePaused.gw-\\(botID.uuidString)-", "hermesnext.queuePaused.bot-\\(botID.uuidString)-"]',
                 ),
             ],
         ),

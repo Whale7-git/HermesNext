@@ -471,6 +471,7 @@ class CustomizationsTests(unittest.TestCase):
             "App/Views/Chat/ChatScreen.swift",
             "App/Views/Bots/BotSheet.swift",
             "App/Model/AppModel.swift",
+            "App/Views/Chat/ModelPicker.swift",
         ]
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
@@ -487,7 +488,12 @@ class CustomizationsTests(unittest.TestCase):
             bs = (root / "App/Views/Bots/BotSheet.swift").read_text(encoding="utf-8")
             self.assertIn("hermesNextSwitchBotModel", cm)
             self.assertIn("hermesNextSwitchBotReasoning", cm)
-            self.assertIn("hermesNextApplyBotRunSettings", cm)
+            self.assertNotIn("hermesNextApplyBotRunSettings", cm)
+            self.assertIn("sendSessionModelChange(", cm)
+            self.assertIn("confirmToken: confirmToken", cm)
+            self.assertIn("SessionWire.reasoningConfig", cm)
+            self.assertIn("confirmToken: token", (root / "App/HermesNext/HermesNextBotModelControls.swift").read_text())
+            self.assertIn("hermesnext.bot.effort.", (root / "App/Views/Chat/ModelPicker.swift").read_text())
             self.assertIn("HermesNextBotModelHelpers.profileModel", sc)
             self.assertIn("HermesNextBotModelPickerSheet", cs)
             self.assertIn("HermesNextBotEditModelSection", bs)

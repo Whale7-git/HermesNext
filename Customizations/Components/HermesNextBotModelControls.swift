@@ -12,26 +12,13 @@ final class HermesNextBotModelSettings {
 
     private init() {}
 
-    private func storageKey(gatewayID: UUID, botName: String) -> String {
-        "hermesnext.bot.effort.\(gatewayID.uuidString).\(botName)"
-    }
-
     func reasoningEffort(gatewayID: UUID, botName: String) -> ReasoningEffort? {
         _ = revision
-        guard let raw = UserDefaults.standard.string(forKey: storageKey(gatewayID: gatewayID, botName: botName)),
-              !raw.isEmpty else {
-            return nil
-        }
-        return ReasoningEffort(rawValue: raw)
+        return BotModelDefaults.effort(gateway: gatewayID, bot: botName)
     }
 
     func setReasoningEffort(_ effort: ReasoningEffort?, gatewayID: UUID, botName: String) {
-        let key = storageKey(gatewayID: gatewayID, botName: botName)
-        if let effort {
-            UserDefaults.standard.set(effort.rawValue, forKey: key)
-        } else {
-            UserDefaults.standard.removeObject(forKey: key)
-        }
+        BotModelDefaults.saveEffort(effort, gateway: gatewayID, bot: botName)
         revision &+= 1
     }
 }
@@ -117,7 +104,7 @@ struct HermesNextBotModelPickerContent: View {
     @State private var isRefreshing = false
     @State private var isApplying = false
     @State private var errorMessage: String?
-    @State private var pendingConfirmation: (selection: ModelSelection, message: String)?
+    @State private var pendingConfirmation: (selection: ModelSelection, message: String, token: String?)?
     @State private var pendingConfirmClearsOverride = false
 
     private var providers: [ModelProvider] {
@@ -180,7 +167,7 @@ struct HermesNextBotModelPickerContent: View {
                             } else if let confirmation = conversation.modelConfirmation, confirmation.selection == profileModel {
                                 conversation.modelConfirmation = nil
                                 pendingConfirmClearsOverride = true
-                                pendingConfirmation = (profileModel, confirmation.message)
+                                pendingConfirmation = (profileModel, confirmation.message, confirmation.confirmToken)
                                 isApplying = false
                             } else {
                                 if conversation.model == profileModel {
@@ -308,7 +295,7 @@ struct HermesNextBotModelPickerContent: View {
             presenting: pendingConfirmation
         ) { pending in
             Button(String(localized: "Switch")) {
-                confirmExpensiveSelection(pending.selection)
+                confirmExpensiveSelection(pending.selection, token: pending.token)
             }
             Button(String(localized: "Keep Current Model"), role: .cancel) {
                 pendingConfirmClearsOverride = false
@@ -370,7 +357,7 @@ struct HermesNextBotModelPickerContent: View {
                 } else if let confirmation = conversation.modelConfirmation, confirmation.selection == selection {
                     conversation.modelConfirmation = nil
                     pendingConfirmClearsOverride = false
-                    pendingConfirmation = (selection, confirmation.message)
+                    pendingConfirmation = (selection, confirmation.message, confirmation.confirmToken)
                     isApplying = false
                 } else {
                     isApplying = false
@@ -389,7 +376,7 @@ struct HermesNextBotModelPickerContent: View {
                     )
                     if result["confirm_required"]?.boolValue == true {
                         let msg = result["confirm_message"]?.stringValue ?? result["warning"]?.stringValue ?? ""
-                        pendingConfirmation = (selection, msg)
+                        pendingConfirmation = (selection, msg, nil)
                     } else {
                         onDone()
                     }
@@ -401,7 +388,7 @@ struct HermesNextBotModelPickerContent: View {
         }
     }
 
-    private func confirmExpensiveSelection(_ selection: ModelSelection) {
+    private func confirmExpensiveSelection(_ selection: ModelSelection, token: String?) {
         let clearOverride = pendingConfirmClearsOverride
         pendingConfirmClearsOverride = false
         switch mode {
@@ -413,6 +400,7 @@ struct HermesNextBotModelPickerContent: View {
                     selection,
                     commandEntryID: nil,
                     confirmExpensive: true,
+                    confirmToken: token,
                     showBannerOnError: false
                 ) {
                     errorMessage = err
