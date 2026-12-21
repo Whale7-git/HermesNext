@@ -143,13 +143,15 @@ NEW_HOLD_HELPER = """    private func holdOnGateway(_ text: String, item: Queued
     }
 """
 
-OLD_RESUME = """        if let dropped { giveBackDropped(dropped) }
+OLD_RESUME = """        attachedExecutionGeneration = resumedGeneration
+        // Reconcile the reported queue against `runningPrompt` (`inflight` or authority
 """
 
-NEW_RESUME = """        if let dropped { giveBackDropped(dropped) }
+NEW_RESUME = """        attachedExecutionGeneration = resumedGeneration
         if !hermesNextForwarded.isEmpty {
             hermesNextForwarded.markPendingConfirmation()
         }
+        // Reconcile the reported queue against `runningPrompt` (`inflight` or authority
 """
 
 OLD_HERMES_TOOK = """            // In the tray until its turn starts; Hermes sends it after the one running.
