@@ -15,7 +15,8 @@ For engineering rules, overlay checklists, localization conventions, and CI arch
 
 - **Latest Published Release**: [`HermesNext 1.0.71 build71`](https://github.com/Whale7-git/HermesNext/releases/tag/build71) (`93f4bd1c7d038b72e8b72267c1a338e52b98a794`, published `2026-12-20T16:44:13Z`)
 - **Overlay Count**: 59 items (`Customizations/README.md` ↔ `Scripts/hermesnext_customizations/manifest.py`)
-- **Upstream `vburojevic/hermes` (`upstream-sync`)**: `33dce887b563e3d8bcf8cd72a6c1a378a2ab0b3e`
+- **Published release upstream baseline**: `33dce887b563e3d8bcf8cd72a6c1a378a2ab0b3e`
+- **Current `main` / `upstream-sync` upstream baseline**: `615b2e7b580bd3b151465dffbefabb9e12d93c83` (merged PR #188, zero protected-path diff verified; Build 72 candidate, not yet a verified Release).
 - **Build Channels**:
   - Hosted macOS: `Whale7-git/HermesNext/.github/workflows/hermesnext-ios.yml` (Run #95 `success` for `build71`; SideStore Source Run #97 `success`)
   - Self-hosted Linux SweetPad: `Whale7-git/HermesNext-CI/.github/workflows/build-hermesnext.yml` (`[self-hosted, Linux, X64, hermes-sweetpad]`)
@@ -30,6 +31,8 @@ For engineering rules, overlay checklists, localization conventions, and CI arch
 - **Build 70 (`1.0.70`)** — upstream sync `33dce88` (PR #175), real overlay validation in `upstream-sync.yml`, dead `PushCenter.swift` anchor removal, parallel same-SHA safe `HermesNext-CI`.
 
 ## 4. Open / Deferred Issues (Do Not Patch Without Explicit Direction)
+
+- **Next upstream sync blocker**: [failed run 50813819238](https://github.com/Whale7-git/HermesNext/actions/runs/50813819238) at `ad93a59` failed `test_bot_model_controls_overlay_and_atomic_rollback`, `test_model_settings_fix_overlay`, and `test_retryable_turn_error_cleanup_overlay`; the Mac share URL-scheme test also failed transitively in prepare. The official upstream HEAD observed at triage was `ace38554bfc32505daa3c559703574ff01f8621d`. Before syncing further, adapt or retire overlapping overlays against upstream #419's `session.mutate` / `SessionWire` contract, revalidate retryable-error cleanup, and run strict overlay/localization checks. Do not relax test or release gates. This work is not part of the Build 72 candidate.
 
 - `#180` / `#181`: Wait for upstream backend `created_source` contract before classifying `local` sessions / diagnosing pinned-only chats list.
 - `#184`: Remote/cross-device image attachments require an agreed gateway media retrieval contract.

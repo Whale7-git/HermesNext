@@ -6,6 +6,13 @@
 - **本地灵动岛与后台通知**：无需 APNs 即可使用本地灵动岛（含步数/计划进度、单行计时器与 3 km 粗略定位按需保活）及独立后台完成/审批本地通知。
 - **聊天增强与多网关体验**：支持上下文用量详情与安全压缩、我的提问大纲跳转、多选消息导出 Markdown/TXT、Magpie 控制台、Bot 模型切换、多网关队列隔离与桌面快捷方式置顶。
 
+### Build 72 (December 22, 2026)
+
+- **Upstream Sync (#188)**: Sync upstream `vburojevic/hermes@615b2e7` (3 commits).
+- **Bot Mode connection**: Stop early WebSocket upgrade rejection from hanging connection setup; classify Edit Gateway sign-in refusals using the same connection handling as live Bot Mode.
+- **Restored navigation**: Return to the list if the gateway confirms that the Bot for a restored chat was deleted; do not decide from a cached roster.
+- Later upstream changes remain pending overlay compatibility validation; no new HermesNext overlays are introduced in this build.
+
 ### Build 71 (December 20, 2026)
 
 - Prevented settled-question receipts with missing non-nil anchors from attaching to the newest Assistant reply; receipts wait while earlier pages remain unloaded and are pruned once history is fully loaded (#179).

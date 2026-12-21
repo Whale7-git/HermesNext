@@ -1,7 +1,7 @@
 {
-  "version": "1.0.71",
-  "build": 71,
-  "upstream_sha": "33dce88",
-  "notes": "HermesNext 1.0.71 (Build 71) — Fix settled-question receipt placement when non-nil anchors are missing (#179), persist the selected Chats filter across launches (#183), add a Wrap Lines toggle to code blocks (#182), and refresh docs/HANDOFF.md (#187).",
-  "release_notes": "HermesNext 1.0.71 (Build 71) — Fix settled-question receipt placement when non-nil anchors are missing (#179), persist the selected Chats filter across launches (#183), add a Wrap Lines toggle to code blocks (#182), and refresh docs/HANDOFF.md (#187)."
+  "version": "1.0.72",
+  "build": 72,
+  "upstream_sha": "615b2e7",
+  "notes": "HermesNext 1.0.72 (Build 72) — Upstream sync to 615b2e7 (#188): fix Bot Mode connection setup after early WebSocket rejection, align Edit Gateway sign-in refusal handling with live connections, and return to the list when a restored Bot chat belongs to a deleted Bot. Tracked upstream product source unchanged. Later upstream changes remain pending overlay compatibility validation.",
+  "release_notes": "HermesNext 1.0.72 (Build 72) — Upstream sync to 615b2e7 (#188): fix Bot Mode connection setup after early WebSocket rejection, align Edit Gateway sign-in refusal handling with live connections, and return to the list when a restored Bot chat belongs to a deleted Bot. Tracked upstream product source unchanged. Later upstream changes remain pending overlay compatibility validation."
 }
