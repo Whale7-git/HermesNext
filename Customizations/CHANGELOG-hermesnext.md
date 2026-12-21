@@ -6,6 +6,12 @@
 - **本地灵动岛与后台通知**：无需 APNs 即可使用本地灵动岛（含步数/计划进度、单行计时器与 3 km 粗略定位按需保活）及独立后台完成/审批本地通知。
 - **聊天增强与多网关体验**：支持上下文用量详情与安全压缩、我的提问大纲跳转、多选消息导出 Markdown/TXT、Magpie 控制台、Bot 模型切换、多网关队列隔离与桌面快捷方式置顶。
 
+### Build 73 (December 22, 2026)
+
+- **Full upstream sync**: `vburojevic/hermes@5be79fe` (27 additional commits after Build 72's baseline), including multi-provider live voice, chat pins, detachable Inspector results, unified model/effort composer, task delivery diagnostics and improved Bot credential recovery.
+- **Compatibility**: use upstream session mutations and model defaults for Bot model controls and effort settings; preserve confirmation tokens and migrate legacy preferences. Adapt retryable error cleanup, attachment-load gating, queue reconciliation, reconnect and compaction checks to the new lifecycle. Retain upstream delegated-voice token ownership.
+- **Localization and validation**: 116 new Simplified Chinese entries; strict integration checks require all 59 overlay IDs and zero protected-path diff. iOS build and device-level verification are separate release gates.
+
 ### Build 72 (December 22, 2026)
 
 - **Upstream Sync (#188)**: Sync upstream `vburojevic/hermes@615b2e7` (3 commits).

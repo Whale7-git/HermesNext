@@ -23,9 +23,9 @@ For engineering rules, overlay checklists, localization conventions, and CI arch
 
 ## Integration candidate (not a published release)
 
-- Branch `integration/upstream-ace3855` integrates all 26 later upstream commits at `ace38554bfc32505daa3c559703574ff01f8621d`. Protected paths are byte-identical to that upstream tree.
+- Branch `integration/upstream-ace3855` integrates all 27 later upstream commits at `5be79fe47174c8dc6ca5d74af40e8eb9e087c4f2` (the last commit is upstream changelog only). Protected paths are byte-identical to that upstream tree.
 - Adapted model settings and Bot model controls to the upstream session mutation / reasoning protocol, retryable-turn error cleanup, composer attachments, Bot reconnect, forwarded-queue reconciliation, and compaction regression test boundaries. Added 116 new Simplified Chinese entries without replacing existing translations.
-- Strict integration workflow verifies the upstream boundary, independent tests and all 59 overlay statuses in a disposable workspace. Candidate validation and IPA build must pass before reporting a release. Previously queued Build 72 must not be re-tagged or overwritten.
+- Strict integration workflow verifies the upstream boundary, independent tests and all 59 overlay statuses in a disposable workspace. Candidate validation and IPA build must pass before reporting a release. Previously queued Build 72 must not be re-tagged or overwritten; this full candidate reserves Build 73.
 - Delegated voice requests retain the upstream token-aware held queue path; runtime behavior of the new live voice engines and forwarded queues still needs device-level verification.
 
 ## 3. Recent Completed Releases
@@ -39,7 +39,7 @@ For engineering rules, overlay checklists, localization conventions, and CI arch
 
 ## 4. Open / Deferred Issues (Do Not Patch Without Explicit Direction)
 
-- **Next upstream sync blocker**: [failed run 50813819238](https://github.com/Whale7-git/HermesNext/actions/runs/50813819238) at `ad93a59` failed `test_bot_model_controls_overlay_and_atomic_rollback`, `test_model_settings_fix_overlay`, and `test_retryable_turn_error_cleanup_overlay`; the Mac share URL-scheme test also failed transitively in prepare. The official upstream HEAD observed at triage was `ace38554bfc32505daa3c559703574ff01f8621d`. Before syncing further, adapt or retire overlapping overlays against upstream #419's `session.mutate` / `SessionWire` contract, revalidate retryable-error cleanup, and run strict overlay/localization checks. Do not relax test or release gates. This work is not part of the Build 72 candidate.
+- **Previous upstream sync blocker (fixed on integration branch, final release verification pending)**: [failed run 50813819238](https://github.com/Whale7-git/HermesNext/actions/runs/50813819238) at `ad93a59` failed `test_bot_model_controls_overlay_and_atomic_rollback`, `test_model_settings_fix_overlay`, and `test_retryable_turn_error_cleanup_overlay`; the Mac share URL-scheme test also failed transitively in prepare. The official upstream HEAD observed at triage was `ace38554bfc32505daa3c559703574ff01f8621d`. The integration branch adapts overlapping overlays against upstream #419's `session.mutate` / `SessionWire` contract and retryable-error cleanup. Strict core CI passed in [run 50848475664](https://github.com/Whale7-git/HermesNext/actions/runs/50848475664); verify the final candidate and release before closing.
 
 - `#180` / `#181`: Wait for upstream backend `created_source` contract before classifying `local` sessions / diagnosing pinned-only chats list.
 - `#184`: Remote/cross-device image attachments require an agreed gateway media retrieval contract.
