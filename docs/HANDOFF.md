@@ -23,7 +23,13 @@ For engineering rules, overlay checklists, localization conventions, and CI arch
   - Hosted macOS: `Whale7-git/HermesNext/.github/workflows/hermesnext-ios.yml` (Run #95 `success` for `build71`; SideStore Source Run #97 `success`)
   - Self-hosted Linux SweetPad: `Whale7-git/HermesNext-CI/.github/workflows/build-hermesnext.yml` (`[self-hosted, Linux, X64, hermes-sweetpad]`)
 
-## Build 74 release-repair candidate (not yet published)
+## Build 74 dual-channel release (not yet published)
+
+- **Immutable release source SHA**: `2364b4c766538d99e871e8b7745044150d7e2d79` (PR [#191](https://github.com/Whale7-git/HermesNext/pull/191), manually merged after [strict validation 51094635465](https://github.com/Whale7-git/HermesNext/actions/runs/51094635465) passed; identical candidate and merge trees).
+- **Hosted macOS**: [51095389954](https://github.com/Whale7-git/HermesNext/actions/runs/51095389954), triggered 2026-12-22 15:25:42 UTC, source SHA verified, pending at check.
+- **Linux SweetPad**: [51095451526](https://github.com/Whale7-git/HermesNext-CI/actions/runs/51095451526), explicitly dispatched 15:25:58 UTC with `ref: 2364b4c766538d99e871e8b7745044150d7e2d79`, `build_mode: incremental`, `clean_cache: false`, `debug_symbols: false`, `publish_release: true`. [Dispatch 51095407319](https://github.com/Whale7-git/HermesNext-CI/actions/runs/51095407319) on isolated branch `release-dispatch/build74-2364b4c`; queued at check. Confirm actual app checkout SHA in runner logs.
+- Both release channels have actual Run IDs; do not dispatch duplicates. Latest verified published baseline remains Build 71 until release asset/provenance and SideStore checks pass. Older Build 73 hosted retry may still be queued; do not overwrite or retag any published Release.
+
 
 - Build 73 Linux run [51092134040](https://github.com/Whale7-git/HermesNext-CI/actions/runs/51092134040) failed before IPA compilation: Swift 6.4.2 `swift-frontend -interpret` crashed in dictionary mutation during the executable queue-migration fault test. The fixture did not reproduce the app's default MainActor isolation and did not wait for asynchronous writes before disk inspection. The repair uses explicit MainActor isolation, waits for `lastWrite`, adds disk assertions and compiles then executes the same fixture. No storage tests are skipped. Validate on both channels.
 - Repair hosted same-source duplicate Release handling; never overwrite published assets. Reserve Build 74 because the Build 73 hosted retry targets a different immutable source SHA and may still be queued. Keep PR #190 out of this release repair.
