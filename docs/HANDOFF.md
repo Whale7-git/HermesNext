@@ -22,6 +22,9 @@ For engineering rules, overlay checklists, localization conventions, and CI arch
   - Self-hosted Linux SweetPad: `Whale7-git/HermesNext-CI/.github/workflows/build-hermesnext.yml` ([Run #24](https://github.com/Whale7-git/HermesNext-CI/actions/runs/51095451526) `success` for `build74`; SideStore Source [Run #110](https://github.com/Whale7-git/HermesNext/actions/runs/51100186152) `success`)
   - Hosted macOS: `Whale7-git/HermesNext/.github/workflows/hermesnext-ios.yml` (`xcode-27`; [Run #98](https://github.com/Whale7-git/HermesNext/actions/runs/51095389954) `build` cancelled for `build74`)
 
+- **Device-level acceptance**: Pending physical iPhone verification of installation, live voice engines and forwarded/waiting queue behavior. CI and SideStore publication do not establish runtime device acceptance.
+- **Build 74 provenance**: Linux job [157776293196](https://github.com/Whale7-git/HermesNext-CI/actions/runs/51095451526/job/157776293196) confirms checkout and generated `source.txt` at `2364b4c766538d99e871e8b7745044150d7e2d79`, IPA SHA-256 `af667a06b0af8b64cbc0b3ab1b0979a7dd15ba922303400d0450c3ea9fb7576c`, successful publication; hosted run targeted the same SHA but its build job was cancelled. SideStore verification succeeded and reported `build74: source already current`.
+
 ## 3. Recent Completed Releases
 
 - **Build 74 (`1.0.74`)** — PR [#189](https://github.com/Whale7-git/HermesNext/pull/189) + PR [#191](https://github.com/Whale7-git/HermesNext/pull/191) (supersedes unpublished Build 72 / 73):
