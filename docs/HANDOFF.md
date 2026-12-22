@@ -14,21 +14,19 @@ For engineering rules, overlay checklists, localization conventions, and CI arch
 
 ## 2. Verified Baseline
 
-- **Latest Published Release**: [`HermesNext 1.0.71 build71`](https://github.com/Whale7-git/HermesNext/releases/tag/build71) (`93f4bd1c7d038b72e8b72267c1a338e52b98a794`, published `2026-12-20T16:44:13Z`)
+- **Latest Published Release**: [`HermesNext 1.0.74 build74`](https://github.com/Whale7-git/HermesNext/releases/tag/build74) (`2364b4c766538d99e871e8b7745044150d7e2d79`, published `2026-12-22T15:46:40Z`)
 - **Overlay Count**: 59 items (`Customizations/README.md` ↔ `Scripts/hermesnext_customizations/manifest.py`)
-- **Integrated upstream baseline on `main`**: `5be79fe47174c8dc6ca5d74af40e8eb9e087c4f2` (merged via PR [#189](https://github.com/Whale7-git/HermesNext/pull/189) at `933765b1753afdcaf5902e14e251a492d1fd36df`; zero protected-path diff verified).
-- **Latest `upstream-sync` mirror**: `c3814b4bfafe9c67b9413b2af1f5127c85a505b3` — open [PR #190](https://github.com/Whale7-git/HermesNext/pull/190) (overlay compatibility failures on `composer_attachment_send_race` and `waiting_queue_migration`, plus `SidebarView.swift` anchor #3 warning; not yet merged).
-- **In-Flight Release (`1.0.74` / `build74`)**:
-  - Release commit: `2364b4c766538d99e871e8b7745044150d7e2d79` (PR [#191](https://github.com/Whale7-git/HermesNext/pull/191) — fixes Linux Swift `SIGSEGV` in `Scripts/test-hermesnext-waiting-queue-migration.py` and same-SHA duplicate release handling in `hermesnext-ios.yml`).
-  - Self-hosted SweetPad [Run #24](https://github.com/Whale7-git/HermesNext-CI/actions/runs/51095451526): IPA compiled and validated; publishing draft `build74` Release. Promote `build74` to **Latest Published Release** here once published and `HermesNext SideStore Source` succeeds.
-  - Hosted macOS [Run #98](https://github.com/Whale7-git/HermesNext/actions/runs/51095389954): `build` job cancelled.
-  - Build 72 and Build 73 were never published (superseded by Build 74).
+- **Published Upstream Baseline**: `5be79fe47174c8dc6ca5d74af40e8eb9e087c4f2` (merged via PR [#189](https://github.com/Whale7-git/HermesNext/pull/189); zero protected-path diff verified)
+- **Latest `upstream-sync` Mirror**: `c3814b4bfafe9c67b9413b2af1f5127c85a505b3` — open [PR #190](https://github.com/Whale7-git/HermesNext/pull/190) (overlay compatibility failures on `composer_attachment_send_race` and `waiting_queue_migration`, plus `SidebarView.swift` anchor #3 warning; not yet merged)
 - **Build Channels**:
-  - Hosted macOS: `Whale7-git/HermesNext/.github/workflows/hermesnext-ios.yml` (`xcode-27`)
-  - Self-hosted Linux SweetPad: `Whale7-git/HermesNext-CI/.github/workflows/build-hermesnext.yml` (`[self-hosted, Linux, X64, hermes-sweetpad]`)
+  - Self-hosted Linux SweetPad: `Whale7-git/HermesNext-CI/.github/workflows/build-hermesnext.yml` ([Run #24](https://github.com/Whale7-git/HermesNext-CI/actions/runs/51095451526) `success` for `build74`; SideStore Source [Run #110](https://github.com/Whale7-git/HermesNext/actions/runs/51100186152) `success`)
+  - Hosted macOS: `Whale7-git/HermesNext/.github/workflows/hermesnext-ios.yml` (`xcode-27`; [Run #98](https://github.com/Whale7-git/HermesNext/actions/runs/51095389954) `build` cancelled for `build74`)
 
 ## 3. Recent Completed Releases
 
+- **Build 74 (`1.0.74`)** — PR [#189](https://github.com/Whale7-git/HermesNext/pull/189) + PR [#191](https://github.com/Whale7-git/HermesNext/pull/191) (supersedes unpublished Build 72 / 73):
+  - Integrated upstream `vburojevic/hermes` to `5be79fe` (live voice engines, model/reasoning session mutations, Tailscale recovery, inspector result tabs, chat pins, task delivery diagnostics) and adapted overlays + added 116 Simplified Chinese entries.
+  - Fixed Linux Swift `SIGSEGV` in `Scripts/test-hermesnext-waiting-queue-migration.py` (explicit `MainActor` isolation + awaiting async writes + compiled fixture execution) and added same-SHA duplicate Release protection in `hermesnext-ios.yml`.
 - **Build 71 (`1.0.71`)** — closed `#179`, `#182`, `#183`, `#187`:
   - `#187`: Refreshed `docs/HANDOFF.md`.
   - `#179` (`settled_question_missing_anchor_fix`): Prevented settled-question receipts with missing non-nil anchors from attaching to the newest reply; wait while earlier pages remain unloaded and prune stale receipts once history is fully loaded.
