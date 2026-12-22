@@ -3,7 +3,7 @@
 HermesNext 坚持**上游源码零差异**原则：Git 仓库中所有上游受保护路径（`App/`、`Packages/`、`Push/`、`UITests/`、`Share/`、`project.yml`、`Hermes.xcodeproj`、`CHANGELOG.md`）均与上游 [`vburojevic/hermes`](https://github.com/vburojevic/hermes) 保持完全一致。所有定制修改仅在构建阶段由 `Scripts/prepare-hermesnext.py`、`Scripts/apply-hermesnext-stability-overlays.py`、`Scripts/apply-hermesnext-voice-overlays.py`、`Scripts/apply-hermesnext-ux-overlays.py` 与 `Scripts/apply-hermesnext-customizations.py` 注入到临时工作区。
 
 - **集成分支上游基线（候选版本，发布构建待验收）**：`vburojevic/hermes@5be79fe`
-- **当前构建目标**：`1.0.73 (Build 73)`
+- **当前构建目标**：`1.0.74 (Build 74)`
 
 ## 定制功能总表（59 项，与 `HermesNextBuildManifest` 一一对应）
 
