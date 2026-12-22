@@ -79,7 +79,7 @@ def test_full_apply_and_idempotency() -> None:
         assert "defer {" in manual and "usage.compactionEnded(scope, for: self)" in manual
         assert "try? await self.compactBotChat" not in manual
         assert "let runtime = try await self.ensureRuntime()" in manual
-        assert "self.branchBanner(refusal)" in manual
+        assert "self.problem(refusal, .backend)" in manual
         assert "surfaceRefusal: false" in manual and "HermesNextCompactionPolicy.panelUncertainWarning()" in manual
         assert "Compaction could not be confirmed." in compaction_comp
 

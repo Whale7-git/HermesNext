@@ -102,7 +102,7 @@ def apply_chat_context_usage(root: pathlib.Path) -> tuple[bool, dict[pathlib.Pat
                 if let socket = error as? GatewaySocket.Failure, HermesNextCompactionPolicy.isUncertain(socket) {
                     self.finishCommand(entry, output: nil, warning: HermesNextCompactionPolicy.panelUncertainWarning())
                 } else if let refusal = error as? SessionMutation.Refusal {
-                    self.updateCommand(entry.id) { $0.outcome = .failed(self.branchBanner(refusal)) }
+                    self.updateCommand(entry.id) { $0.outcome = .failed(self.problem(refusal, .backend)) }
                 } else {
                     let failure = Problem.command(name: entry.name, error: error, in: self.problemContext(.backend))
                     self.updateCommand(entry.id) { $0.outcome = .failed(failure) }
