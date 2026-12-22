@@ -303,7 +303,7 @@ class StabilityOverlayTests(unittest.TestCase):
             conv = (root / rel).read_text(encoding="utf-8")
             self.assertIn("private var hermesNextGoalStorageKey: String?", conv)
             self.assertIn("hermesNextLoadGoal(gatewayID: workspace.id, stableKey: key, allowLegacyFallback: true)", conv)
-            self.assertIn('hermesNextLoadGoal(gatewayID: roster.botID, stableKey: "bot:\(botName)", allowLegacyFallback: false)', conv)
+            self.assertIn(r'hermesNextLoadGoal(gatewayID: roster.botID, stableKey: "bot:\(botName)", allowLegacyFallback: false)', conv)
             self.assertIn("hermesNextLoadGoal(gatewayID: roster.botID, stableKey: key, allowLegacyFallback: false)", conv)
 
     def test_goal_gateway_scope_fix_atomic_fallback(self):
@@ -313,7 +313,7 @@ class StabilityOverlayTests(unittest.TestCase):
             self._copy_sources(root, [rel])
             target = root / rel
             mutated = target.read_text(encoding="utf-8").replace(
-                'self.goal = UserDefaults.standard.string(forKey: "goal.bot:\(botName)")',
+                r'self.goal = UserDefaults.standard.string(forKey: "goal.bot:\(botName)")',
                 'self.goal = nil',
             )
             target.write_text(mutated, encoding="utf-8")
@@ -387,7 +387,9 @@ class StabilityOverlayTests(unittest.TestCase):
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / rel, dst)
             self.assertTrue(overlay.apply_push_duplicate_gateway_guard(root))
-            self.assertIn("hermesNextNormalizedGatewayURL", (root / "App/Model/AppModel.swift").read_text(encoding="utf-8"))
+            app_model = (root / "App/Model/AppModel.swift").read_text(encoding="utf-8")
+            self.assertIn("hermesNextNormalizedGatewayURL", app_model)
+            self.assertIn("accessHeaders: accessHeaders.isEmpty ? nil : accessHeaders,", app_model)
             self.assertIn("activeAppIDs: Set<UUID>? = nil", (root / "Packages/HermesKit/Sources/HermesPush/PushShared.swift").read_text(encoding="utf-8"))
             self.assertIn("activeAppIDs: model.map", (root / "Push/App/PushCenter.swift").read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as tmp:
@@ -453,8 +455,8 @@ class StabilityOverlayTests(unittest.TestCase):
             self.assertIn("hermesNextPartsStorageKey", cm)
             self.assertIn("var hermesNextQuoteChatKey: String?", cm)
             self.assertIn("hermesNextForgetScopedStorage()", cm)
-            self.assertIn("processes.cleared.\(gatewayID.uuidString).\(base)", cm)
-            self.assertEqual(cm.count('if !isBotChat { UserDefaults.standard.removeObject(forKey: "parts.\(stableKey)") }'), 2)
+            self.assertIn(r"processes.cleared.\(gatewayID.uuidString).\(base)", cm)
+            self.assertEqual(cm.count(r'if !isBotChat { UserDefaults.standard.removeObject(forKey: "parts.\(stableKey)") }'), 2)
             self.assertIn("chat: conversation.hermesNextQuoteChatKey", (root / "App/Views/Chat/TranscriptView.swift").read_text(encoding="utf-8"))
             am = (root / "App/Model/AppModel.swift").read_text(encoding="utf-8")
             self.assertIn("hermesNextGatewayPrefixes", am)

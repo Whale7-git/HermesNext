@@ -96,6 +96,8 @@ class UXOverlayTests(unittest.TestCase):
             self.assertIn("guard pendingAttachmentLoads > 0 else { return false }", conv)
             self.assertEqual(conv.count("if deferSendWhileAttachmentsLoad("), 2)
             self.assertIn("pendingCount: conversation.pendingAttachmentLoads", comp)
+            self.assertIn("conversation.attachments.count + conversation.pendingAttachmentLoads", comp)
+            self.assertEqual(comp.count("await begun.value"), 2)
             self.assertGreaterEqual(comp.count("beginAttachmentLoad("), 7)
             self.assertGreaterEqual(comp.count("endAttachmentLoad("), 7)
             pill = (root / "App/Views/Composer/PillTextView.swift").read_text()

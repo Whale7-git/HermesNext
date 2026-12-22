@@ -91,6 +91,8 @@ class CustomizationsTests(unittest.TestCase):
             self.assertIn("HermesNextQuickPillsRow(workspace: workspace)", sidebar)
             self.assertIn("HermesNextPreferences.shared.chatCardStyleEnabled", sidebar)
             self.assertIn("HermesNextChatBucket.group(listed, workspace: workspace)", sidebar)
+            self.assertIn("uniquingKeysWith:", sidebar)
+            self.assertNotIn("uniqueKeysWithValues:", sidebar)
             self.assertIn("HermesNextGatewayOrder.shared.ordered(app.bots)", sidebar)
             self.assertIn("HermesNextGatewayOrder.shared.isEnabled", settings)
             self.assertIn("HermesNextGatewayOrder.shared.move(in: app.bots", settings)
@@ -470,6 +472,7 @@ class CustomizationsTests(unittest.TestCase):
             "Customizations/Components/HermesNextBotModelControls.swift",
             "App/Model/ConversationModel.swift",
             "App/Model/SlashCatalog.swift",
+            "App/Views/Composer/ComposerView.swift",
             "App/Views/Chat/ChatScreen.swift",
             "App/Views/Bots/BotSheet.swift",
             "App/Model/AppModel.swift",
@@ -487,6 +490,10 @@ class CustomizationsTests(unittest.TestCase):
             cm = (root / "App/Model/ConversationModel.swift").read_text(encoding="utf-8")
             sc = (root / "App/Model/SlashCatalog.swift").read_text(encoding="utf-8")
             cs = (root / "App/Views/Chat/ChatScreen.swift").read_text(encoding="utf-8")
+            comp = (root / "App/Views/Composer/ComposerView.swift").read_text(encoding="utf-8")
+            bmc = (root / "App/HermesNext/HermesNextBotModelControls.swift").read_text(encoding="utf-8")
+            self.assertIn("let _ = HermesNextBotModelSettings.shared.revision", comp)
+            self.assertIn('guard result["ok"]?.boolValue != false else {', bmc)
             bs = (root / "App/Views/Bots/BotSheet.swift").read_text(encoding="utf-8")
             self.assertIn("hermesNextSwitchBotModel", cm)
             self.assertIn("hermesNextSwitchBotReasoning", cm)
