@@ -1,7 +1,7 @@
 {
-  "version": "1.0.75",
-  "build": 75,
+  "version": "1.0.76",
+  "build": 76,
   "upstream_sha": "ca83208",
-  "notes": "HermesNext 1.0.75 (Build 75) — Sync upstream vburojevic/hermes to ca83208 (iPad Inspector Review Desk, small-screen Composer keyboard-safe layout and readable error banners, faster Mac gateway switching, animated PNG inside SVG, off-main-thread skill editor diffing, Version History scroll-to-build, raw-number chart consistency). Adapted chat_list_style, composer_attachment_send_race, waiting_queue_migration, bot_compact_single_flight, and the Swift storage test fixture; all 59 overlays active with zero upstream Git diff.",
-  "release_notes": "HermesNext 1.0.75 (Build 75) — Sync upstream vburojevic/hermes to ca83208 (iPad Inspector Review Desk, small-screen Composer keyboard-safe layout and readable error banners, faster Mac gateway switching, animated PNG inside SVG, off-main-thread skill editor diffing, Version History scroll-to-build, raw-number chart consistency). Adapted chat_list_style, composer_attachment_send_race, waiting_queue_migration, bot_compact_single_flight, and the Swift storage test fixture; all 59 overlays active with zero upstream Git diff."
+  "notes": "HermesNext 1.0.76 (Build 76) — Fixes #193-#200: single-return PushCenter away-presence Task + hard check-awaited-result.py CI gates, preserve Keychain accessHeaders on duplicate gateway URL add, safe uniquingKeysWith + stableID dedup in card-style Chats pagination, Bot default model ok check + live Composer anchor refresh, race-free AttachmentLoader + compact cargo loading count, 44 new Simplified Chinese UI translations, Python 3.14 SyntaxWarning cleanup, and updated Build 75 handoff baseline.",
+  "release_notes": "HermesNext 1.0.76 (Build 76) — Fixes #193-#200: single-return PushCenter away-presence Task + hard check-awaited-result.py CI gates, preserve Keychain accessHeaders on duplicate gateway URL add, safe uniquingKeysWith + stableID dedup in card-style Chats pagination, Bot default model ok check + live Composer anchor refresh, race-free AttachmentLoader + compact cargo loading count, 44 new Simplified Chinese UI translations, Python 3.14 SyntaxWarning cleanup, and updated Build 75 handoff baseline."
 }

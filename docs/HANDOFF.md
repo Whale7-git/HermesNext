@@ -14,27 +14,23 @@ For engineering rules, overlay checklists, localization conventions, and CI arch
 
 ## 2. Verified Baseline
 
-- **Latest Published Release**: [`HermesNext 1.0.74 build74`](https://github.com/Whale7-git/HermesNext/releases/tag/build74) (`2364b4c766538d99e871e8b7745044150d7e2d79`, published `2026-12-22T15:46:40Z`)
+- **Latest Published Release**: [`HermesNext 1.0.75 build75`](https://github.com/Whale7-git/HermesNext/releases/tag/build75) (`f7eef4aabf6e3569a4d053f7320924fa2bae87df`, published `2026-12-22T16:25:25Z`, IPA SHA-256 `a227f6a6a23cc0db56ae94d5363b7a5ad6086f50b03948172d06c0f408dcb0b2`)
 - **Overlay Count**: 59 items (`Customizations/README.md` ↔ `Scripts/hermesnext_customizations/manifest.py`)
-- **Published Upstream Baseline**: `5be79fe47174c8dc6ca5d74af40e8eb9e087c4f2` (merged via PR [#189](https://github.com/Whale7-git/HermesNext/pull/189); zero protected-path diff verified)
-- **Latest `upstream-sync` Mirror**: `c3814b4bfafe9c67b9413b2af1f5127c85a505b3` — open [PR #190](https://github.com/Whale7-git/HermesNext/pull/190) (overlay compatibility failures on `composer_attachment_send_race` and `waiting_queue_migration`, plus `SidebarView.swift` anchor #3 warning; not yet merged)
+- **Published Upstream Baseline**: `ca83208f8baf08f6f5164d055cb388a6e2c0ca9d` (merged via PR [#192](https://github.com/Whale7-git/HermesNext/pull/192), superseding closed PR [#190](https://github.com/Whale7-git/HermesNext/pull/190); zero protected-path diff verified)
+- **Latest `upstream-sync` Mirror**: `ca83208f8baf08f6f5164d055cb388a6e2c0ca9d` (in sync with `main`)
 - **Build Channels**:
-  - Self-hosted Linux SweetPad: `Whale7-git/HermesNext-CI/.github/workflows/build-hermesnext.yml` ([Run #24](https://github.com/Whale7-git/HermesNext-CI/actions/runs/51095451526) `success` for `build74`; SideStore Source [Run #110](https://github.com/Whale7-git/HermesNext/actions/runs/51100186152) `success`)
-  - Hosted macOS: `Whale7-git/HermesNext/.github/workflows/hermesnext-ios.yml` (`xcode-27`; [Run #98](https://github.com/Whale7-git/HermesNext/actions/runs/51095389954) `build` cancelled for `build74`)
-
-- **Device-level acceptance**: Pending physical iPhone verification of installation, live voice engines and forwarded/waiting queue behavior. CI and SideStore publication do not establish runtime device acceptance.
-- **Build 74 provenance**: Linux job [157776293196](https://github.com/Whale7-git/HermesNext-CI/actions/runs/51095451526/job/157776293196) confirms checkout and generated `source.txt` at `2364b4c766538d99e871e8b7745044150d7e2d79`, IPA SHA-256 `af667a06b0af8b64cbc0b3ab1b0979a7dd15ba922303400d0450c3ea9fb7576c`, successful publication; hosted run targeted the same SHA but its build job was cancelled. SideStore verification succeeded and reported `build74: source already current`.
+  - Self-hosted Linux SweetPad: `Whale7-git/HermesNext-CI/.github/workflows/build-hermesnext.yml` ([Run #26](https://github.com/Whale7-git/HermesNext-CI/actions/runs/51106490571) `success` in 514s for `build75`)
+  - Hosted macOS: `Whale7-git/HermesNext/.github/workflows/hermesnext-ios.yml` (`xcode-27`; [Run #100](https://github.com/Whale7-git/HermesNext/actions/runs/51106493366))
+- **Device-level acceptance**: Pending physical iPhone verification of installation, live voice engines, and forwarded/waiting queue behavior. CI and SideStore publication do not establish runtime device acceptance.
 
 ## 3. Recent Completed Releases
 
+- **Build 75 (`1.0.75`)** — PR [#192](https://github.com/Whale7-git/HermesNext/pull/192) + `f7eef4a` (superseded PR [#190](https://github.com/Whale7-git/HermesNext/pull/190)):
+  - Integrated upstream `vburojevic/hermes` to `ca83208` (iPad Inspector Review Desk, small-screen Composer keyboard-safe layout and readable error banners, faster Mac gateway switching, animated PNG inside SVG, off-main-thread skill editor diffing, Version History scroll-to-build, raw-number widget chart consistency).
+  - Adapted `chat_list_style`, `composer_attachment_send_race`, `waiting_queue_migration`, `bot_compact_single_flight`, `chat_context_usage` (`problem(refusal, .backend)`), and the executable Swift queue-migration fixture (`PreloadedReads.swift`).
 - **Build 74 (`1.0.74`)** — PR [#189](https://github.com/Whale7-git/HermesNext/pull/189) + PR [#191](https://github.com/Whale7-git/HermesNext/pull/191) (supersedes unpublished Build 72 / 73):
-  - Integrated upstream `vburojevic/hermes` to `5be79fe` (live voice engines, model/reasoning session mutations, Tailscale recovery, inspector result tabs, chat pins, task delivery diagnostics) and adapted overlays + added 116 Simplified Chinese entries.
-  - Fixed Linux Swift `SIGSEGV` in `Scripts/test-hermesnext-waiting-queue-migration.py` (explicit `MainActor` isolation + awaiting async writes + compiled fixture execution) and added same-SHA duplicate Release protection in `hermesnext-ios.yml`.
-- **Build 71 (`1.0.71`)** — closed `#179`, `#182`, `#183`, `#187`:
-  - `#187`: Refreshed `docs/HANDOFF.md`.
-  - `#179` (`settled_question_missing_anchor_fix`): Prevented settled-question receipts with missing non-nil anchors from attaching to the newest reply; wait while earlier pages remain unloaded and prune stale receipts once history is fully loaded.
-  - `#183` (`persist_inbox_show`): Persisted selected Chats origin filter (`InboxShow`) across launches in Release, falling back to `.thisApp` if unset/invalid.
-  - `#182` (`code_block_wrap_toggle`): Added per-block Wrap / Unwrap toggle to `CodeBlockView` while keeping `>400`-char safety wrap and full-code Copy. (Uses `Theme.primaryText` — upstream `Theme` has no `accent`.)
+  - Integrated upstream `vburojevic/hermes` to `5be79fe` and fixed Linux Swift `SIGSEGV` in `Scripts/test-hermesnext-waiting-queue-migration.py` plus same-SHA duplicate Release protection.
+- **Build 71 (`1.0.71`)** — closed `#179`, `#182`, `#183`, `#187`.
 - **Build 70 (`1.0.70`)** — upstream sync `33dce88` (PR #175), real overlay validation in `upstream-sync.yml`, dead `PushCenter.swift` anchor removal, parallel same-SHA safe `HermesNext-CI`.
 
 ## 4. Open / Deferred Issues (Do Not Patch Without Explicit Direction)

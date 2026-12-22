@@ -6,6 +6,12 @@
 - **本地灵动岛与后台通知**：无需 APNs 即可使用本地灵动岛（含步数/计划进度、单行计时器与 3 km 粗略定位按需保活）及独立后台完成/审批本地通知。
 - **聊天增强与多网关体验**：支持上下文用量详情与安全压缩、我的提问大纲跳转、多选消息导出 Markdown/TXT、Magpie 控制台、Bot 模型切换、多网关队列隔离与桌面快捷方式置顶。
 
+### Build 76 (December 22, 2026)
+
+- **Stability & Swift `-O` safety (#193, #194, #195)**: Rewrote the injected `PushCenter.swift` away-presence `Task` closure to use a single return point (avoiding `swiftlang/swift#92698` `-O` miscompile) and wired `Scripts/check-awaited-result.py` as a hard gate across `hermesnext-ios.yml`, `upstream-sync.yml`, `codemagic.yaml`, and `HermesNext-CI`; preserved existing Keychain `accessHeaders` when re-adding a gateway with the same URL; replaced `Dictionary(uniqueKeysWithValues:)` in card-style Chats pagination with `uniquingKeysWith:` plus `stableID` deduplication in `HermesNextChatBucket.group`.
+- **Composer & Bot defaults (#197, #198)**: Added `ok != false` validation before clearing Bot session model overrides in `HermesNextBotModelControls.swift` and tracked `HermesNextBotModelSettings.shared.revision` in `ComposerView.resolveModelAnchor()` so Edit Bot changes refresh the composer immediately; fixed the `AttachmentLoader.load` begin/end async race with `await begun.value` and included `pendingAttachmentLoads` in compact `ComposerCargo`.
+- **Localization, tooling & docs (#196, #199, #200)**: Added 44 Simplified Chinese translations covering all 10 new `5be79fe..ca83208` UI strings (Inspector Review Desk, `MachineToken`) plus Composer Model Anchor and Outcome Work Summary; fixed 4 Python 3.14 `SyntaxWarning` escape sequences with a `py_compile -W error::SyntaxWarning` CI gate; updated `docs/HANDOFF.md` baseline to Build 75 and removed stale `branchBanner` references.
+
 ### Build 75 (December 22, 2026)
 
 - **Upstream sync (`vburojevic/hermes@ca83208`)**: Integrates 10 upstream commits since `5be79fe`, including iPad Inspector Review Desk (50/50, Wide Desk, full screen), small-screen Composer keyboard-safe layout and readable error banners, faster Mac gateway switching, animated PNG inside SVG support, off-main-thread skill editor diffing, Version History scroll-to-build, and raw-number widget chart consistency.
