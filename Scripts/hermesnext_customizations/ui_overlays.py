@@ -180,7 +180,7 @@ def apply_chat_list_style(root):
             "        let shown = workspace.inboxSessions\n"
             "        let listed = shown.prefix(limit)\n"
             "        if isCardStyle {\n"
-            "            let indexByID = Dictionary(uniqueKeysWithValues: listed.enumerated().map { ($1.stableID, $0) })\n"
+            "            let indexByID = Dictionary(listed.enumerated().map { ($1.stableID, $0) }, uniquingKeysWith: { first, _ in first })\n"
             "            ForEach(HermesNextChatBucket.group(listed, workspace: workspace)) { bucket in\n"
             "                SidebarSectionTitle(title: bucket.title)\n"
             "                ForEach(bucket.sessions, id: \\.stableID) { session in\n"

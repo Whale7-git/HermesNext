@@ -96,7 +96,7 @@ def apply_bot_compact_single_flight(root: pathlib.Path) -> tuple[bool, dict[path
         return False, {}
 
     # A Bot's `/compact` and `/compress` keep upstream `start(text: "/compact")` so `ensureRuntime()`
-    # and refusal banners (`showBanner(.compactFailed(cause: branchBanner(error)))`) stay intact (#107),
+    # and refusal banners (`showBanner(.compactFailed(cause: problem(error, .backend)))`) stay intact (#107),
     # while short-circuiting immediately at entry if a compaction is already in flight (#98).
     updated, ok = _replace_once(
         updated,

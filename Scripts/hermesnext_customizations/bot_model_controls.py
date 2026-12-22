@@ -281,6 +281,18 @@ def apply_bot_model_controls(root):
             ],
         ),
         (
+            root / "App/Views/Composer/ComposerView.swift",
+            [
+                (
+                    "    private func resolveModelAnchor() -> ComposerModelAnchorResolver.Resolved {\n"
+                    "        let _ = botDefaultsRevision",
+                    "    private func resolveModelAnchor() -> ComposerModelAnchorResolver.Resolved {\n"
+                    "        let _ = botDefaultsRevision\n"
+                    "        let _ = HermesNextBotModelSettings.shared.revision",
+                ),
+            ],
+        ),
+        (
             root / "App/Views/Chat/ModelPicker.swift",
             [
                 ("        UserDefaults.standard.string(forKey: effortKey(gateway: gateway, bot: bot)).flatMap(ReasoningEffort.init(rawValue:))", "        let defaults = UserDefaults.standard\n        let key = effortKey(gateway: gateway, bot: bot)\n        let legacy = \"hermesnext.bot.effort.\\(gateway.uuidString).\\(bot)\"\n        if let current = defaults.string(forKey: key) {\n            defaults.removeObject(forKey: legacy)\n            return ReasoningEffort(rawValue: current)\n        }\n        guard let raw = defaults.string(forKey: legacy) else { return nil }\n        let value = ReasoningEffort(rawValue: raw)\n        if let value { defaults.set(value.rawValue, forKey: key) }\n        defaults.removeObject(forKey: legacy)\n        return value"),

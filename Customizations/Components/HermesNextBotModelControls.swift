@@ -21,6 +21,10 @@ final class HermesNextBotModelSettings {
         BotModelDefaults.saveEffort(effort, gateway: gatewayID, bot: botName)
         revision &+= 1
     }
+
+    func notifyBotDefaultsChanged() {
+        revision &+= 1
+    }
 }
 
 @MainActor
@@ -82,12 +86,17 @@ enum HermesNextBotModelHelpers {
             params["confirm_expensive_model"] = .bool(true)
         }
         let result = try await roster.request("profiles.configure", params, timeout: .seconds(60))
-        if result["confirm_required"]?.boolValue != true {
-            await roster.refresh()
-            for conversation in loadedConversations(in: roster, for: botName) {
-                conversation.hermesNextClearBotModelOverride()
-            }
+        if result["confirm_required"]?.boolValue == true {
+            return result
         }
+        guard result["ok"]?.boolValue != false else {
+            throw HermesError.unsupportedServer
+        }
+        await roster.refresh()
+        for conversation in loadedConversations(in: roster, for: botName) {
+            conversation.hermesNextClearBotModelOverride()
+        }
+        HermesNextBotModelSettings.shared.notifyBotDefaultsChanged()
         return result
     }
 }
