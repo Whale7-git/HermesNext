@@ -6,6 +6,11 @@
 - **本地灵动岛与后台通知**：无需 APNs 即可使用本地灵动岛（含步数/计划进度、单行计时器与 3 km 粗略定位按需保活）及独立后台完成/审批本地通知。
 - **聊天增强与多网关体验**：支持上下文用量详情与安全压缩、我的提问大纲跳转、多选消息导出 Markdown/TXT、Magpie 控制台、Bot 模型切换、多网关队列隔离与桌面快捷方式置顶。
 
+### Build 74 (December 22, 2026)
+
+- **Release repair**: Match app MainActor isolation in the executable Swift queue-migration fixture, wait for actual asynchronous persistence before disk fault injection and cleanup, and compile then execute the fixture. Preserve the storage fault cases and add on-disk assertions.
+- **Parallel release safety**: hosted publication recognizes an existing same-source Release and refuses to overwrite a different source. Build 73 retries had already targeted a different immutable SHA; reserve Build 74 for these changes.
+
 ### Build 73 (December 22, 2026)
 
 - **Full upstream sync**: `vburojevic/hermes@5be79fe` (27 additional commits after Build 72's baseline), including multi-provider live voice, chat pins, detachable Inspector results, unified model/effort composer, task delivery diagnostics and improved Bot credential recovery.

@@ -61,12 +61,19 @@ struct WaitingChat: Codable {
 }
 """
 test = r"""
+@MainActor
+extension FollowUpQueueStore {
+    // Test-only barrier: await the actual asynchronous persistence chain before inspecting disk.
+    static func drainFixtureWrites() async { await lastWrite?.value }
+}
+
 func check(_ condition: @autoclosure () -> Bool, _ detail: String) {
     guard condition() else { fatalError(detail) }
 }
 func path(_ value: String) -> URL { HermesStorage.supportRoot.appending(path: value) }
 
-func exercise() throws {
+@MainActor
+func exercise() async throws {
     let fs = FileManager.default
     let id = UUID()
     let message = QueuedFollowUp(id: id, text: "kept", parts: MessageParts(text: "quote"),
@@ -76,6 +83,9 @@ func exercise() throws {
     let item = OutboxItem(message: message, sentAt: Date(timeIntervalSince1970: 100), knownNewestID: 45)
     check(FollowUpQueueStore.save([message], key: "old"), "seed queue")
     check(FollowUpQueueStore.saveOutbox([item], key: "old"), "seed outbox")
+    await FollowUpQueueStore.drainFixtureWrites()
+    check(FollowUpQueueStore.migrationQueue(key: "old")?.first?.id == id, "seed queue committed on disk")
+    check(FollowUpQueueStore.migrationOutbox(key: "old")?.first?.knownNewestID == 45, "seed outbox committed on disk")
     let gateway = UUID()
     check(WaitingChatStore.save([WaitingChat(key: "old")], gateway: gateway), "seed waiting index")
 
@@ -97,6 +107,9 @@ func exercise() throws {
     check(WaitingChatStore.save([WaitingChat(key: "new")], gateway: gateway), "publish destination pointer")
     check(FollowUpQueueStore.save([], key: "old"), "clear old queue after commit")
     check(FollowUpQueueStore.saveOutbox([], key: "old"), "clear old outbox after commit")
+    await FollowUpQueueStore.drainFixtureWrites()
+    check(FollowUpQueueStore.migrationQueue(key: "old")?.isEmpty == true, "old queue cleared on disk")
+    check(FollowUpQueueStore.migrationOutbox(key: "old")?.isEmpty == true, "old outbox cleared on disk")
     check(WaitingChatStore.load(gateway: gateway).first?.key == "new", "restart reads new index")
     check(FollowUpQueueStore.load(key: "new").first?.files.first?.data == Data([3, 4]), "attachments retained")
 
@@ -111,10 +124,15 @@ func exercise() throws {
 }
 
 defer { try? FileManager.default.removeItem(at: HermesStorage.supportRoot) }
-try exercise()
+try await exercise()
 print("Executable Swift storage fault scenarios passed")
 """
 with tempfile.TemporaryDirectory(prefix="hn-queue-migration-") as d:
     file = Path(d) / "main.swift"
-    file.write_text(stubs + source[start:stop] + test)
-    subprocess.run(["swift", str(file)], check=True)
+    # The app uses SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor. Mirror the store\'s
+    # isolation explicitly in the standalone fixture, rather than racing its static dictionary.
+    store = source[start:stop].replace("enum FollowUpQueueStore {", "@MainActor\nenum FollowUpQueueStore {", 1)
+    file.write_text(stubs + store + test)
+    executable = Path(d) / "queue-migration-test"
+    subprocess.run(["swiftc", str(file), "-o", str(executable)], check=True)
+    subprocess.run([str(executable)], check=True)
