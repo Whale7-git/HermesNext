@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.74",
-          "buildVersion": "74",
-          "date": "2026-12-22T15:46:40Z",
-          "localizedDescription": "HermesNext 1.0.74 / build74. HermesNext 1.0.74 (Build 74)——完成上游集成到5be79fe(615b2e7后追加27个承诺):现场语音引擎(GPT-Live,Grok,双子座,11Labs),模型和推理会变,Tailscale证书恢复,检查员结果标签,聊天标针,任务交付诊断,作曲和批准改进. HermesNext 新模型协议的覆盖, 可重试错误, 附件发送, 重联, 转发队列和压缩; 新增116个简化的中文条目。 保存全部59个覆盖显示的ID和准确的上游产品源 。 释放修复: 运行队列迁移文件系统断层方案, 并明确 MainActor 隔离, 等待实际同步持续; 编译并执行 Swift 固定器; 接受在主机频道上已经发布的同源释放, 而无需覆盖 。\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build74)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build74/HermesNext-build74-unsigned.ipa",
-          "size": 42564909,
+          "version": "1.0.75",
+          "buildVersion": "75",
+          "date": "2026-12-22T16:25:25Z",
+          "localizedDescription": "HermesNext 1.0.75 / build75. HermesNext 1.0.75 (建设75) ——同步上游 vburojevic/herms to ca83208 (iPad) 巡视员审查台,小屏幕编译器键盘安全布局和可读错误横幅,更快的Mac网关切换,动画PNG在SVG内部,离线技术编辑器抖动,版本历史卷轴到构建,原始数字图表一致性). 适应性聊天_list_tyle,作曲_attachment_send_race,等待_queue_migration,bot_comp_single_flight,以及Swift存储测试固定;所有59个覆盖线,使用0上游 Git dif.\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build75)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build75/HermesNext-build75-unsigned.ipa",
+          "size": 42829785,
           "minOSVersion": "26.0",
-          "sha256": "af667a06b0af8b64cbc0b3ab1b0979a7dd15ba922303400d0450c3ea9fb7576c"
+          "sha256": "a227f6a6a23cc0db56ae94d5363b7a5ad6086f50b03948172d06c0f408dcb0b2"
         }
       ]
     }

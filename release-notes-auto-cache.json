@@ -1,5 +1,5 @@
 {
-  "tag": "build74",
-  "source_sha256": "d45140999ad1bbe34c35f0a59d4820c5e8d546501b06b28ff61e8450a2a6502f",
-  "zh": "HermesNext 1.0.74 / build74. HermesNext 1.0.74 (Build 74)——完成上游集成到5be79fe(615b2e7后追加27个承诺):现场语音引擎(GPT-Live,Grok,双子座,11Labs),模型和推理会变,Tailscale证书恢复,检查员结果标签,聊天标针,任务交付诊断,作曲和批准改进. HermesNext 新模型协议的覆盖, 可重试错误, 附件发送, 重联, 转发队列和压缩; 新增116个简化的中文条目。 保存全部59个覆盖显示的ID和准确的上游产品源 。 释放修复: 运行队列迁移文件系统断层方案, 并明确 MainActor 隔离, 等待实际同步持续; 编译并执行 Swift 固定器; 接受在主机频道上已经发布的同源释放, 而无需覆盖 。"
+  "tag": "build75",
+  "source_sha256": "e1e10484bbc23c4c0027292b29f0258de58596a02e2c021e3687c111f43412eb",
+  "zh": "HermesNext 1.0.75 / build75. HermesNext 1.0.75 (建设75) ——同步上游 vburojevic/herms to ca83208 (iPad) 巡视员审查台,小屏幕编译器键盘安全布局和可读错误横幅,更快的Mac网关切换,动画PNG在SVG内部,离线技术编辑器抖动,版本历史卷轴到构建,原始数字图表一致性). 适应性聊天_list_tyle,作曲_attachment_send_race,等待_queue_migration,bot_comp_single_flight,以及Swift存储测试固定;所有59个覆盖线,使用0上游 Git dif."
 }
