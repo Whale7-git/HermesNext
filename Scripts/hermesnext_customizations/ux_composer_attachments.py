@@ -122,6 +122,14 @@ def apply_composer_attachment_send_race(root):
             "                AttachmentStrip(attachments: $conversation.attachments, pendingCount: conversation.pendingAttachmentLoads)",
         ),
         (
+            "    private var cargo: ComposerCargo {\n"
+            "        ComposerCargo(\n"
+            "            pictures: conversation.attachments.count, files: conversation.files.count,",
+            "    private var cargo: ComposerCargo {\n"
+            "        ComposerCargo(\n"
+            "            pictures: conversation.attachments.count + conversation.pendingAttachmentLoads, files: conversation.files.count,",
+        ),
+        (
             "        Task {\n"
             "            for image in images {\n"
             "                // Encoded off the main thread: a full-size photo took a noticeable moment.\n"
@@ -210,9 +218,10 @@ def apply_composer_attachment_send_race(root):
             "                }\n"
             "            }",
             "            if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {\n"
-            "                Task { @MainActor in conversation.beginAttachmentLoad() }\n"
+            "                let begun = Task { @MainActor in conversation.beginAttachmentLoad() }\n"
             "                _ = provider.loadObject(ofClass: URL.self) { url, error in\n"
             "                    Task { @MainActor in\n"
+            "                        await begun.value\n"
             "                        defer { conversation.endAttachmentLoad() }\n"
             "                        if let url {\n"
             "                            await conversation.attachFiles([url])\n"
@@ -222,9 +231,10 @@ def apply_composer_attachment_send_race(root):
             "                    }\n"
             "                }\n"
             "            } else if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {\n"
-            "                Task { @MainActor in conversation.beginAttachmentLoad() }\n"
+            "                let begun = Task { @MainActor in conversation.beginAttachmentLoad() }\n"
             "                provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in\n"
             "                    Task { @MainActor in\n"
+            "                        await begun.value\n"
             "                        defer { conversation.endAttachmentLoad() }\n"
             "                        await conversation.attachPicture(data, name: name)\n"
             "                    }\n"

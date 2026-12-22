@@ -128,8 +128,10 @@ struct HermesNextChatBucket: Identifiable {
         var today: [HermesSession] = []
         var yesterday: [HermesSession] = []
         var earlier: [HermesSession] = []
+        var seen = Set<String>()
 
         for session in sessions {
+            guard seen.insert(session.stableID).inserted else { continue }
             if session.pinned {
                 pinned.append(session)
             } else if let date = workspace.rowTime(session) {
