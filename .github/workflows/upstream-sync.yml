@@ -244,3 +244,4 @@ jobs:
           python3 "$work/Scripts/prepare-hermesnext.py"
           python3 "$work/Scripts/apply-hermesnext-customizations.py" --report "$work/hermesnext-customizations.json"
           python3 "$work/Scripts/check-hermesnext-overlays.py" --root "$work" --customizations "$work/hermesnext-customizations.json"
+          python3 "$work/Scripts/check-awaited-result.py" "$work/App" "$work/Push" "$work/Share" "$work/Packages"

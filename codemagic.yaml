@@ -57,6 +57,7 @@ workflows:
           python3 Scripts/prepare-hermesnext.py
           python3 Scripts/apply-hermesnext-customizations.py --report /tmp/hermesnext-customizations.json
           python3 Scripts/check-hermesnext-overlays.py --customizations /tmp/hermesnext-customizations.json
+          python3 Scripts/check-awaited-result.py
           xcodegen generate
 
       - name: Resolve packages & build unsigned iOS app
