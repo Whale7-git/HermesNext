@@ -6,6 +6,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 source = (ROOT / "App/Model/FollowUps.swift").read_text()
+preloaded_src = (ROOT / "Packages/HermesKit/Sources/HermesKit/Storage/PreloadedReads.swift").read_text().replace("import Foundation\n", "")
 start = source.index("enum FollowUpQueueStore {")
 stop = source.index("// MARK: - Settings", start)
 assert "stageWaitingMigration" in source[start:stop], "Run the release overlays first"
@@ -132,7 +133,7 @@ with tempfile.TemporaryDirectory(prefix="hn-queue-migration-") as d:
     # The app uses SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor. Mirror the store\'s
     # isolation explicitly in the standalone fixture, rather than racing its static dictionary.
     store = source[start:stop].replace("enum FollowUpQueueStore {", "@MainActor\nenum FollowUpQueueStore {", 1)
-    file.write_text(stubs + store + test)
+    file.write_text(stubs + "\n" + preloaded_src + "\n" + store + test)
     executable = Path(d) / "queue-migration-test"
     subprocess.run(["swiftc", str(file), "-o", str(executable)], check=True)
     subprocess.run([str(executable)], check=True)

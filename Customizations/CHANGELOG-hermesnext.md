@@ -6,6 +6,11 @@
 - **本地灵动岛与后台通知**：无需 APNs 即可使用本地灵动岛（含步数/计划进度、单行计时器与 3 km 粗略定位按需保活）及独立后台完成/审批本地通知。
 - **聊天增强与多网关体验**：支持上下文用量详情与安全压缩、我的提问大纲跳转、多选消息导出 Markdown/TXT、Magpie 控制台、Bot 模型切换、多网关队列隔离与桌面快捷方式置顶。
 
+### Build 75 (December 22, 2026)
+
+- **Upstream sync (`vburojevic/hermes@ca83208`)**: Integrates 10 upstream commits since `5be79fe`, including iPad Inspector Review Desk (50/50, Wide Desk, full screen), small-screen Composer keyboard-safe layout and readable error banners, faster Mac gateway switching, animated PNG inside SVG support, off-main-thread skill editor diffing, Version History scroll-to-build, and raw-number widget chart consistency.
+- **Overlay adaptations**: Adapted `chat_list_style` (lazy `limit` paging in `SidebarView`), `composer_attachment_send_race` (`!rowsAreChips` guard in `ComposerView`), `waiting_queue_migration` (`PreloadedReads` and `WaitingChatStore` serial `disk.sync`), `bot_compact_single_flight` (`problem(error, .backend)`), and the executable Swift queue-migration test fixture (`PreloadedReads.swift`). All 59 overlays verified active with zero upstream Git diff.
+
 ### Build 74 (December 22, 2026)
 
 - **Release repair**: Match app MainActor isolation in the executable Swift queue-migration fixture, wait for actual asynchronous persistence before disk fault injection and cleanup, and compile then execute the fixture. Preserve the storage fault cases and add on-disk assertions.

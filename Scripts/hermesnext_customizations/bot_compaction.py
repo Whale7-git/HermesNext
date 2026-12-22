@@ -203,7 +203,7 @@ def apply_bot_compact_single_flight(root: pathlib.Path) -> tuple[bool, dict[path
     updated, ok = _replace_once(
         updated,
         "            live = nil\n"
-        "            showBanner(.compactFailed(cause: branchBanner(error))) { [weak self] in\n"
+        "            showBanner(.compactFailed(cause: problem(error, .backend))) { [weak self] in\n"
         "                self?.start(text: \"/compact\", images: [], files: [])\n"
         "            }\n"
         "            return\n",
@@ -215,7 +215,7 @@ def apply_bot_compact_single_flight(root: pathlib.Path) -> tuple[bool, dict[path
         "                addReceipt(HermesNextCompactionPolicy.refusal4009Message(), symbol: \"info.circle\")\n"
         "                return\n"
         "            }\n"
-        "            showBanner(.compactFailed(cause: branchBanner(error))) { [weak self] in\n"
+        "            showBanner(.compactFailed(cause: problem(error, .backend))) { [weak self] in\n"
         "                self?.start(text: \"/compact\", images: [], files: [])\n"
         "            }\n"
         "            return\n",
