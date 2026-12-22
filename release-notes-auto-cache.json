@@ -1,5 +1,5 @@
 {
-  "tag": "build75",
-  "source_sha256": "e1e10484bbc23c4c0027292b29f0258de58596a02e2c021e3687c111f43412eb",
-  "zh": "HermesNext 1.0.75 / build75. HermesNext 1.0.75 (建设75) ——同步上游 vburojevic/herms to ca83208 (iPad) 巡视员审查台,小屏幕编译器键盘安全布局和可读错误横幅,更快的Mac网关切换,动画PNG在SVG内部,离线技术编辑器抖动,版本历史卷轴到构建,原始数字图表一致性). 适应性聊天_list_tyle,作曲_attachment_send_race,等待_queue_migration,bot_comp_single_flight,以及Swift存储测试固定;所有59个覆盖线,使用0上游 Git dif."
+  "tag": "build76",
+  "source_sha256": "e2921b51a50ec17d1a7a4747e10f4334f66ec7436fc6ca4b6cf5dbe8624daa8d",
+  "zh": "HermesNext 1.0.76 / build76. HermesNext 1.0.76 (建造76) — 修复 #193-#200:单返回 PushCenter 远地点任务 + 硬检查-期待结果.py CI门,在重复的网关URL添加上保存键链访问页头,在卡片风格的Chats pagining中安全 UnquingKeysWith + 稳定ID解锁,瓶子默认模式 ok检查 + 直播编曲主播更新,无种族附件Loader + 紧凑货物装载计数,44新简化中文 UI 翻译,Python 3.14 语法Warning,以及更新的Build 75 手动基准."
 }

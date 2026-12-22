@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.75",
-          "buildVersion": "75",
-          "date": "2026-12-22T16:25:25Z",
-          "localizedDescription": "HermesNext 1.0.75 / build75. HermesNext 1.0.75 (建设75) ——同步上游 vburojevic/herms to ca83208 (iPad) 巡视员审查台,小屏幕编译器键盘安全布局和可读错误横幅,更快的Mac网关切换,动画PNG在SVG内部,离线技术编辑器抖动,版本历史卷轴到构建,原始数字图表一致性). 适应性聊天_list_tyle,作曲_attachment_send_race,等待_queue_migration,bot_comp_single_flight,以及Swift存储测试固定;所有59个覆盖线,使用0上游 Git dif.\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build75)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build75/HermesNext-build75-unsigned.ipa",
-          "size": 42829785,
+          "version": "1.0.76",
+          "buildVersion": "76",
+          "date": "2026-12-22T17:37:05Z",
+          "localizedDescription": "HermesNext 1.0.76 / build76. HermesNext 1.0.76 (建造76) — 修复 #193-#200:单返回 PushCenter 远地点任务 + 硬检查-期待结果.py CI门,在重复的网关URL添加上保存键链访问页头,在卡片风格的Chats pagining中安全 UnquingKeysWith + 稳定ID解锁,瓶子默认模式 ok检查 + 直播编曲主播更新,无种族附件Loader + 紧凑货物装载计数,44新简化中文 UI 翻译,Python 3.14 语法Warning,以及更新的Build 75 手动基准.\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build76)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build76/HermesNext-build76-unsigned.ipa",
+          "size": 42833618,
           "minOSVersion": "26.0",
-          "sha256": "a227f6a6a23cc0db56ae94d5363b7a5ad6086f50b03948172d06c0f408dcb0b2"
+          "sha256": "c9374d83c10896a779c1b11b685bf09169e2b38b68e30780e53a8ee5e487252e"
         }
       ]
     }
