@@ -401,11 +401,20 @@ jobs:
           echo "MARKETING_VERSION=$MARKETING_VERSION" >> "$GITHUB_ENV"
           tag="build${BUILD_NUMBER}"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::Release already exists; choose a fresh build number"
-            exit 1
+            existing="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json targetCommitish,isDraft --jq 'if .isDraft then "" else .targetCommitish end')"
+            if [ "$existing" != "$GITHUB_SHA" ]; then
+              echo "::error::Release already exists for another source or is still a draft; refusing overwrite"
+              exit 1
+            fi
+            echo "Release $tag already published for $GITHUB_SHA; skipping duplicate publish."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
           echo "target=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
       - name: Publish same verified IPA
+        if: steps.promote.outputs.skip != 'true'
+        id: publish
         env:
           TARGET_SHA: ${{ steps.promote.outputs.target }}
         run: |
@@ -421,9 +430,22 @@ jobs:
             printf 'HermesNext %s / build%s. Tracked upstream product source unchanged. Unsigned; re-signing required.\n\nUntranslated UI falls back to the development language. System language changes may restart the app. Real-device behavior, signing and extension capabilities remain unverified.\n\n' "$MARKETING_VERSION" "$BUILD_NUMBER" > notes.md
           fi
           cat dist/source.txt >> notes.md
-          gh release create "build${BUILD_NUMBER}" dist/* --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" \
-            --title "HermesNext ${MARKETING_VERSION} build${BUILD_NUMBER}" --notes-file notes.md
+          tag="build${BUILD_NUMBER}"
+          if gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" \
+            --title "HermesNext ${MARKETING_VERSION} build${BUILD_NUMBER}" --notes-file notes.md; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            # A second channel can win between the availability check and create.
+            existing="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json targetCommitish,isDraft --jq 'if .isDraft then "" else .targetCommitish end')"
+            if [ "$existing" != "$TARGET_SHA" ]; then
+              echo "::error::Release publication failed or another source owns the tag"
+              exit 1
+            fi
+            echo "Release $tag was published by the parallel channel for $TARGET_SHA."
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Optional Bark release notification
+        if: steps.publish.outputs.published == 'true'
         env:
           BARK_URL: ${{ secrets.BARK_URL }}
         run: |
