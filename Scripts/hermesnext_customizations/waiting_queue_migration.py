@@ -14,19 +14,26 @@ def report_write_results(source):
     q = _replace(q, '''    static func saveOutbox(_ items: [OutboxItem], key: String) {''', '''    @discardableResult
     static func saveOutbox(_ items: [OutboxItem], key: String) -> Bool {''')
     q = _replace(q, '''    private static func read(key: String, in root: String) -> [OutboxItem] {
-        if let pending = unwritten[path(for: key, in: root)] { return pending.items }
-        let folder = folderToRead(for: key, in: root)''', '''    private static func read(key: String, in root: String) -> [OutboxItem] {
-        if let pending = unwritten[path(for: key, in: root)] { return pending.items }
+        let path = path(for: key, in: root)
+        if let pending = unwritten[path] { return pending.items }
+        let stored = preloaded.take(path) ?? StoredFolder(reading: folderToRead(for: key, in: root))''', '''    private static func read(key: String, in root: String) -> [OutboxItem] {
+        let path = path(for: key, in: root)
+        if let pending = unwritten[path] { return pending.items }
+        if let stored = preloaded.take(path) { return decode(stored) }
         return readFromDisk(key: key, in: root)
     }
 
     private static func readFromDisk(key: String, in root: String) -> [OutboxItem] {
-        let folder = folderToRead(for: key, in: root)''')
+        decode(StoredFolder(reading: folderToRead(for: key, in: root)))
+    }
+
+    private static func decode(_ stored: StoredFolder) -> [OutboxItem] {''')
     q = _replace(q, '''    private static func write(_ items: [OutboxItem], key: String, in root: String) {
         let path = path(for: key, in: root)
         tickets += 1
         let ticket = tickets
         unwritten[path] = (items, ticket)
+        preloaded.wrote(path)
         var blobs: [(name: String, data: Data)] = []''', '''    private static func makeWrite(_ items: [OutboxItem], key: String, in root: String) -> Write {
         var blobs: [(name: String, data: Data)] = []''')
     q = _replace(q, '''        let write = Write(folder: folder(for: key, in: root), entries: entries, blobs: blobs)
@@ -45,6 +52,7 @@ def report_write_results(source):
         tickets += 1
         let ticket = tickets
         unwritten[path] = (items, ticket)
+        preloaded.wrote(path)
         let write = makeWrite(items, key: key, in: root)
         let previous = lastWrite
         lastWrite = Task {
@@ -61,6 +69,7 @@ def report_write_results(source):
         let path = path(for: key, in: root)
         tickets += 1
         unwritten[path] = nil
+        preloaded.wrote(path)
         return true
     }''')
     q = _replace(q, '''    @concurrent
@@ -97,23 +106,26 @@ def report_write_results(source):
     index = _replace(source[b:], '''    static func save(_ chats: [WaitingChat], gateway: UUID) {''', '''    @discardableResult
     static func save(_ chats: [WaitingChat], gateway: UUID) -> Bool {''')
     index = _replace(index, '''        guard !chats.isEmpty else {
-            try? FileManager.default.removeItem(at: file)
+            disk.async { try? FileManager.default.removeItem(at: file) }
             return
         }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(chats) {
+        guard let data = try? JSONEncoder().encode(chats) else { return }
+        disk.async {
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? data.write(to: file, options: .atomic)
-        }''', '''        do {
-            let manager = FileManager.default
-            if chats.isEmpty {
-                if manager.fileExists(atPath: file.path) { try manager.removeItem(at: file) }
-            } else {
-                try manager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try JSONEncoder().encode(chats).write(to: file, options: .atomic)
+        }''', '''        return disk.sync {
+            do {
+                let manager = FileManager.default
+                if chats.isEmpty {
+                    if manager.fileExists(atPath: file.path) { try manager.removeItem(at: file) }
+                } else {
+                    try manager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try JSONEncoder().encode(chats).write(to: file, options: .atomic)
+                }
+                return true
+            } catch {
+                return false
             }
-            return true
-        } catch {
-            return false
         }''')
     return source[:a] + q + index
 

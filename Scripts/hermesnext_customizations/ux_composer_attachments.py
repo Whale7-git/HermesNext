@@ -116,9 +116,9 @@ def apply_composer_attachment_send_race(root):
             "                CameraPicker { data in\n                    conversation.beginAttachmentLoad()\n                    Task {\n                        defer { conversation.endAttachmentLoad() }\n                        await conversation.attachPicture(data)\n                    }\n                }",
         ),
         (
-            "            if !conversation.attachments.isEmpty {\n"
+            "            if !rowsAreChips, !conversation.attachments.isEmpty {\n"
             "                AttachmentStrip(attachments: $conversation.attachments)",
-            "            if !conversation.attachments.isEmpty || conversation.pendingAttachmentLoads > 0 {\n"
+            "            if !rowsAreChips, (!conversation.attachments.isEmpty || conversation.pendingAttachmentLoads > 0) {\n"
             "                AttachmentStrip(attachments: $conversation.attachments, pendingCount: conversation.pendingAttachmentLoads)",
         ),
         (
