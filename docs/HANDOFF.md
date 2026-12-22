@@ -16,12 +16,20 @@ For engineering rules, overlay checklists, localization conventions, and CI arch
 - **Latest Published Release**: [`HermesNext 1.0.71 build71`](https://github.com/Whale7-git/HermesNext/releases/tag/build71) (`93f4bd1c7d038b72e8b72267c1a338e52b98a794`, published `2026-12-20T16:44:13Z`)
 - **Overlay Count**: 59 items (`Customizations/README.md` ↔ `Scripts/hermesnext_customizations/manifest.py`)
 - **Published release upstream baseline**: `33dce887b563e3d8bcf8cd72a6c1a378a2ab0b3e`
-- **Current `main` / `upstream-sync` upstream baseline**: `5be79fe47174c8dc6ca5d74af40e8eb9e087c4f2` (merged PR #189 at `933765b1753afdcaf5902e14e251a492d1fd36df`; zero protected-path diff verified). Build 73 release CI [50849444873](https://github.com/Whale7-git/HermesNext/actions/runs/50849444873) is pending; latest verified published Release remains Build 71. Earlier Build 72 run [50847405685](https://github.com/Whale7-git/HermesNext/actions/runs/50847405685) was still queued when checked.
+- **Integrated upstream baseline on `main`**: `5be79fe47174c8dc6ca5d74af40e8eb9e087c4f2` (merged PR #189 at `933765b1753afdcaf5902e14e251a492d1fd36df`; zero protected-path diff verified).
+- **Current `upstream-sync` mirror**: `c3814b4bfafe9c67b9413b2af1f5127c85a505b3`; [PR #190](https://github.com/Whale7-git/HermesNext/pull/190) is open and excluded from this release retry.
+- Build 72 [50847405685](https://github.com/Whale7-git/HermesNext/actions/runs/50847405685) and Build 73's first hosted attempt failed; neither has a verified published Release. Build 71 remains the latest verified publication.
 - **Build Channels**:
   - Hosted macOS: `Whale7-git/HermesNext/.github/workflows/hermesnext-ios.yml` (Run #95 `success` for `build71`; SideStore Source Run #97 `success`)
   - Self-hosted Linux SweetPad: `Whale7-git/HermesNext-CI/.github/workflows/build-hermesnext.yml` (`[self-hosted, Linux, X64, hermes-sweetpad]`)
 
-## Integrated Build 73 (release build pending)
+## Integrated Build 73 (dual-channel release retry, 2026-12-22)
+
+- **Immutable app source SHA for both channels**: `933765b1753afdcaf5902e14e251a492d1fd36df`. Subsequent main changes through `40bb67ccd7f7699d7a117a017667b5a11f9458a3` are documentation only. Retry the unpublished Build 73 without re-tagging any release or changing version metadata.
+- **Hosted macOS**: [run 50849444873, attempt 2](https://github.com/Whale7-git/HermesNext/actions/runs/50849444873/attempts/2), queued as of 2026-12-22 15:11:44 UTC, verified `head_sha` equals the immutable app source SHA.
+- **Self-hosted Linux SweetPad**: [run 51092134040](https://github.com/Whale7-git/HermesNext-CI/actions/runs/51092134040), in progress on last check. Explicit `workflow_dispatch` with `ref: 933765b1753afdcaf5902e14e251a492d1fd36df`, `build_mode: incremental`, `clean_cache: false`, `debug_symbols: false`, `publish_release: true`. [Dispatch evidence 51092098086](https://github.com/Whale7-git/HermesNext-CI/actions/runs/51092098086) succeeded; Linux workflow repository SHA is distinct from its pinned app source SHA. Confirm the actual checkout SHA in the build logs when available.
+- Dispatch used an isolated CI repository branch `release-dispatch/build73-933765b` (commit `08b67ce7654410057c8a9b5bf1e800c6e2793a37`), without changing either default-branch workflow. No repeat dispatch is needed.
+- **Known release workflow discrepancy**: Linux skips an existing same-source Release; the hosted workflow at this immutable SHA instead fails its existing-tag check. Neither should overwrite the published Release. Fix and test hosted same-SHA idempotency separately; do not alter the running release commit. Verify IPA assets, source provenance, Release, SideStore source and both run outcomes before updating the verified published baseline.
 
 - Branch `integration/upstream-ace3855` integrates all 27 later upstream commits at `5be79fe47174c8dc6ca5d74af40e8eb9e087c4f2` (the last commit is upstream changelog only). Protected paths are byte-identical to that upstream tree.
 - Adapted model settings and Bot model controls to the upstream session mutation / reasoning protocol, retryable-turn error cleanup, composer attachments, Bot reconnect, forwarded-queue reconciliation, and compaction regression test boundaries. Added 116 new Simplified Chinese entries without replacing existing translations.
