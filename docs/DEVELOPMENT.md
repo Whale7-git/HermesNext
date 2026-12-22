@@ -9,7 +9,7 @@ Single source of truth for engineering rules, overlay conventions, localization,
 | File | Purpose | Update When |
 | :--- | :--- | :--- |
 | `docs/DEVELOPMENT.md` | Authoritative rules, architecture, overlay checklist, dual-channel CI contract | Rules or workflow change |
-| `docs/HANDOFF.md` | Live baseline (latest Release, upstream SHA, active/deferred issues) | After each release or triage |
+| `docs/HANDOFF.md` | Live baseline (latest Release, upstream SHA, active/deferred issues) | After each verified release or triage |
 | `Customizations/README.md` | CI-verified 59-item overlay table (bidirectional sync with `manifest.py`) | Any overlay added/removed/renamed |
 | `Customizations/CHANGELOG-hermesnext.md` | HermesNext release history (overlaid onto What's New at build time) | Each release |
 | `Customizations/Localization/README.md` | Simplified Chinese terminology & style guide | Terminology changes |
@@ -79,8 +79,8 @@ When adding or modifying an overlay (`patch_id`), update these together:
    - `Customizations/README.md` (bidirectional ID match with `manifest.py`, version/build, `upstream_sha`).
    - `Customizations/CHANGELOG-hermesnext.md`.
    - `Scripts/hermesnext-release.json` (`version`, `build`, `upstream_sha`; keep `notes` and `release_notes` identical).
-   - `docs/HANDOFF.md` (record both release-channel Actions Run IDs, then update verified baseline and issue list after release).
-7. **Dual-channel trigger**: For every formal app release, trigger both channels as specified in Section 7 and verify the same source SHA. Do not treat the hosted push trigger alone as completion of this step.
+   - `docs/HANDOFF.md`: update **only after** Release publication and `HermesNext SideStore Source` verification pass. Never push interim/queued CI run logs onto `main` before a release finishes.
+7. **Dual-channel trigger**: For every formal app release, trigger both channels in parallel for the same release commit as specified in Section 7.
 
 > **Push order rule:** Commit code, manifest, localization, and unit tests **before** (or in the same commit as) `Scripts/hermesnext-release.json`. Pushing `release.json` alone auto-triggers `hermesnext-ios.yml`, which will fail immediately if test counts are stale.
 > **Non-app changes:** Pure docs or non-release workflow edits must **not** touch `Scripts/hermesnext-release.json`.
@@ -90,14 +90,19 @@ When adding or modifying an overlay (`patch_id`), update these together:
 - `.github/workflows/upstream-sync.yml` runs on `ubuntu-latest` every 6 hours (and via `workflow_dispatch`).
 - When `vburojevic/hermes` has 0 new commits relative to `origin/upstream-sync`, it exits immediately at zero macOS cost.
 - When new commits exist, it fast-forwards `upstream-sync`, opens a `sync/upstream-<short-sha>` PR against `main`, and runs real overlay compatibility validation (`check-hermesnext-overlays.py --allow-degraded`).
+- Pushing to an `integration/upstream-*` branch runs the `validate_candidate` job on `ubuntu-latest` (upstream boundary diff check, all 6 independent Python test suites, and strict overlay validation with zero degraded overlays allowed).
 - Sync PRs are **never auto-merged** and **never modify `Scripts/hermesnext-release.json`**.
 - Keep upstream workflows (`.github/workflows/{ci,pr-check,release}.yml`) disabled in GitHub Actions; sync workflow changes via GitHub Sync fork or `POST /repos/Whale7-git/HermesNext/merge-upstream`.
 
 ## 7. Dual-Channel Parallel Release Pipeline
 
-Every formal app release **must trigger both CI channels in parallel for the same release commit**. The release operator must explicitly dispatch the self-hosted workflow in addition to the hosted macOS trigger, verify that both target the same immutable source SHA, and record both Actions Run IDs in `docs/HANDOFF.md`. A single-channel fallback requires explicit user approval and a documented reason; never silently skip either channel.
+Every formal app release **must trigger both CI channels in parallel for the same release commit**:
 
-- **Hosted macOS**: `Whale7-git/HermesNext/.github/workflows/hermesnext-ios.yml` (`xcode-27`, builds unsigned Release IPA, validates checksums/provenance, publishes Release, triggers `hermesnext-sidestore-source.yml`, optional Bark via `secrets.BARK_URL`).
-- **Self-hosted Linux SweetPad**: `Whale7-git/HermesNext-CI/.github/workflows/build-hermesnext.yml` (`[self-hosted, Linux, X64, hermes-sweetpad]`, inputs: `build_mode: incremental`, `clean_cache: false`, `debug_symbols: false`, `publish_release: true`, `ref: <exact release commit SHA>`).
+- **Hosted macOS**: `Whale7-git/HermesNext/.github/workflows/hermesnext-ios.yml` (`xcode-27`, auto-triggered by pushing `Scripts/hermesnext-release.json` to `main`, builds unsigned Release IPA, validates checksums/provenance, publishes Release, triggers `hermesnext-sidestore-source.yml`, optional Bark via `secrets.BARK_URL`).
+- **Self-hosted Linux SweetPad**: `Whale7-git/HermesNext-CI/.github/workflows/build-hermesnext.yml` (`[self-hosted, Linux, X64, hermes-sweetpad]`), triggered **directly via `workflow_dispatch` on `main`** with inputs: `build_mode: incremental`, `clean_cache: false`, `debug_symbols: false`, `publish_release: true`, `ref: <exact release commit SHA>`.
 
-Whichever channel finishes first publishes the Release and dispatches `hermesnext-sidestore-source.yml`. The slower channel detects the existing same-SHA Release and exits `0` without overwriting. Never force-push `main`, and never delete or re-tag a published Release.
+### Strict Release Hygiene Rules
+- **Never create temporary branches or one-off dispatch workflows** (e.g. `release-dispatch/*`) in `Whale7-git/HermesNext-CI` to work around `workflow_dispatch`. If direct `workflow_dispatch` is unavailable in the current toolset, report that to the user instead of pushing stray branches/workflows.
+- Whichever channel finishes first publishes the Release and dispatches `hermesnext-sidestore-source.yml`. The slower channel detects the existing same-SHA Release and exits `0` without overwriting.
+- Update `docs/HANDOFF.md` **after** Release publication and `HermesNext SideStore Source` verification succeed.
+- Never force-push `main`, and never delete or re-tag a published Release.
