@@ -1066,8 +1066,12 @@ class LiveVoice(Backend):
         self.assertEqual((status, body), (200, {"ok": True, "available": False, "models": [], "default": "gemini-3.8-live"}))
         self.call("PUT", "/api/env", {"key": "GEMINI_API_KEY", "value": "gm-test-not-real"})
         _, body = self.call("GET", "/api/audio/voice-live/gemini/models")
-        self.assertEqual((body["available"], body["models"], body["default"]),
+        self.assertEqual((body["available"], [row["id"] for row in body["models"]], body["default"]),
                          (True, ["gemini-3.8-live", "gemini-2.5-flash-native-audio-latest"], "gemini-3.8-live"))
+        self.assertEqual(set(body["models"][0]), {"id", "label", "description", "conversational"})
+        self.live(gemini_models="empty")
+        _, body = self.call("GET", "/api/audio/voice-live/gemini/models")
+        self.assertEqual((body["available"], body["models"]), (True, []))
         self.live(gemini_models="fail")
         status, body = self.call("GET", "/api/audio/voice-live/gemini/models")
         self.assertEqual(status, 502)
@@ -1121,8 +1125,12 @@ class LiveVoice(Backend):
         types = [m["type"] for m in seen]
         self.assertEqual(types[:3], ["input_audio_buffer.speech_started", "input_audio_buffer.speech_stopped",
                                      "input_audio_buffer.committed"])
-        heard = "".join(m["delta"] for m in seen if m["type"] == "conversation.item.input_audio_transcription.delta")
-        self.assertEqual(heard, "What's on my calendar today?")
+        # Grok's guesses each hold the whole utterance so far.
+        guesses = [m["transcript"] for m in seen if m["type"] == "conversation.item.input_audio_transcription.updated"]
+        self.assertEqual(guesses, ["What's", "What's on", "What's on my", "What's on my calendar",
+                                   "What's on my calendar today?"])
+        heard = next(m["transcript"] for m in seen if m["type"] == "conversation.item.input_audio_transcription.completed")
+        self.assertEqual(heard, guesses[-1])
         call = seen[-1]
         self.assertEqual((call["name"], json.loads(call["arguments"])), ("ask_hermes", {"request": heard}))
         self.assertEqual(ws.recv()["type"], "response.done")
@@ -1132,7 +1140,8 @@ class LiveVoice(Backend):
         seen = self.until(ws, lambda m: m["type"] == "response.done")
         self.assertEqual("".join(m["delta"] for m in seen if m["type"] == "response.output_audio_transcript.delta"), "On it.")
         frames = [base64.b64decode(m["delta"]) for m in seen if m["type"] == "response.output_audio.delta"]
-        self.assertTrue(frames and all(len(frame) == 3200 and not any(frame) for frame in frames))
+        self.assertTrue(frames and all(len(frame) == 3200 for frame in frames))
+        self.assertTrue(any(b"".join(frames)), "the voice speaks without a sound")
         self.assertEqual(seen[-1]["response"]["status"], "completed")
         # Grok says a force_message item at once.
         ws.send({"type": "conversation.item.create", "item": {"type": "force_message", "role": "assistant",
@@ -1145,6 +1154,77 @@ class LiveVoice(Backend):
         kinds = [event["type"] for event in record["events"]]
         for kind in ("session.update", "tool_call", "function_call_output", "response.create", "force_message"):
             self.assertIn(kind, kinds)
+
+    def test_a_preview_hears_the_voice_it_asked_for_on_every_socket_engine(self):
+        """A voice preview (docs/voice.md §6): the voice it asks for, one sentence with sound, and a
+        session the app ends itself, with the profile's own voice left as it was."""
+        self.live(engines={engine: {"available": True} for engine in ENGINES})
+        words = "Hi, this is how I sound."
+        say = f"<system>Say this to the user now, word for word, then stop: {words}</system>"
+        frames = {
+            "grok-live": ("rex", {"type": "session.update", "session": {"voice": "rex"}}, [
+                {"type": "conversation.item.create", "item": {"type": "force_message", "role": "assistant", "content": [
+                    {"type": "output_text", "text": words}]}}]),
+            "elevenlabs-live": ("voice-a", {"type": "session.update",
+                                            "session": {"audio": {"output": {"voice": "voice-a"}}}}, [
+                {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [
+                    {"type": "input_text", "text": say}]}},
+                {"type": "response.create"}]),
+            "gemini-live": ("Puck", {"setup": {"model": "models/gemini-3.8-live", "generationConfig": {
+                "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Puck"}}}}}}, [
+                {"clientContent": {"turns": [{"role": "user", "parts": [
+                    {"text": f"Read this out loud exactly as written, then stop: {words}"}]}], "turnComplete": True}}]),
+        }
+        before = self.status()["engines"]
+        for engine, (voice, opening, sentence) in frames.items():
+            ws = self.vendor(engine, self.session(engine, voice=voice, no_search=True)["token"])
+            if engine != "gemini-live":
+                self.assertEqual(ws.recv()["type"], "session.created")
+            ws.send(opening)
+            confirmed = ws.recv()
+            self.assertTrue(confirmed.get("type") == "session.updated" or "setupComplete" in confirmed, confirmed)
+            for frame in sentence:
+                ws.send(frame)
+            seen = self.until(ws, lambda m: m.get("type") == "response.done"
+                              or m.get("serverContent", {}).get("turnComplete"))
+            sound = b"".join(
+                base64.b64decode(m["delta"]) for m in seen if m.get("type") == "response.output_audio.delta") + b"".join(
+                base64.b64decode(m["serverContent"]["modelTurn"]["parts"][0]["inlineData"]["data"])
+                for m in seen if "modelTurn" in m.get("serverContent", {}))
+            self.assertTrue(any(sound), f"{engine} said the sentence without a sound")
+            ws.close()
+            record = None
+            for _ in range(50):
+                record = self.vendor_records()[-1]
+                if record["closed"]:
+                    break
+                time.sleep(0.05)
+            self.assertEqual((record["engine"], record["closed"]), (engine, "client"))
+            self.assertEqual(record["events"][0]["voice"], voice)
+            self.assertIn({"type": "reply", "text": words}, record["events"])
+        self.assertEqual({engine: row["voice"] for engine, row in self.status()["engines"].items()},
+                         {engine: row["voice"] for engine, row in before.items()})
+
+    def test_a_session_can_take_its_time(self):
+        self.live(engines={"grok-live": {"available": True}}, session_delay=0.4)
+        started = time.monotonic()
+        self.session("grok-live")
+        self.assertGreaterEqual(time.monotonic() - started, 0.4)
+
+    def test_a_list_of_utterances_is_heard_one_after_another(self):
+        self.live(engines={"elevenlabs-live": {"available": True}}, heard=["Good morning.", "How are you?"])
+        answer = self.session("elevenlabs-live")
+        ws = self.vendor("elevenlabs-live", answer["token"])
+        ws.recv()
+        second = base64.b64encode(bytes(48000)).decode()  # 1 s at 24 kHz
+        completed = "conversation.item.input_audio_transcription.completed"
+        for count, words in ((2, "Good morning."), (5, "How are you?")):
+            for _ in range(count):
+                ws.send({"type": "input_audio_buffer.append", "audio": second})
+            seen = self.until(ws, lambda m: m["type"] == completed)
+            self.assertEqual(seen[-1]["transcript"], words)
+            self.assertEqual("".join(m["delta"] for m in seen
+                                     if m["type"] == "conversation.item.input_audio_transcription.delta"), words)
 
     def test_elevenlabs_says_hermes_words_and_stops_when_cut_off(self):
         self.live(engines={"elevenlabs-live": {"available": True}})

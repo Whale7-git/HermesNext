@@ -66,8 +66,10 @@ Live voice calls (hermes_cli/web_routers/audio.py, tools/voice_live*.py in v1.0.
     against the token the session handed out (Grok's xai-client-secret.<token> subprotocol or a
     Bearer header, ElevenLabs's realtime + openai-insecure-api-key.<token>, Gemini's
     ?access_token=). OpenAI-style events for Grok and ElevenLabs, BidiGenerateContent for Gemini
-    (setup first, else close 1007). After 1.5 s of audio the model "hears" the switch's words;
-    a user text item is heard as said. What it hears calls ask_hermes, steer_hermes ("steer",
+    (setup first, else close 1007). After 1.5 s of audio the model "hears" the switch's words
+    (`heard`, or a list of utterances, each 5 s of audio after the last; `heard_pace` seconds
+    between words); a user text item is heard as said. Grok sends its guess at the utterance so
+    far (`input_audio_transcription.updated`), the others each new word. What it hears calls ask_hermes, steer_hermes ("steer",
     "instead") or cancel_hermes ("cancel"); a tool output then response.create says "On it.".
     Grok says a force_message item at once, the others say `<system>Say this…</system>` on
     response.create, a truncate cuts the reply off, and Gemini says "[Task result]" turns.
@@ -81,9 +83,10 @@ Live voice calls (hermes_cli/web_routers/audio.py, tools/voice_live*.py in v1.0.
   - Switches: POST /api/mock/voice-live {legacy, mode, engines: {<engine>: {available, auth,
     reason}}, greeting, protocol, auth_fallback: {reason, from, to}, release_id: true | str,
     release_outcome, session_error: {<engine>: missing | rejected | failed}, status_fail,
-    gemini_models: "fail", heard, vendor_close, close_after}; GET shows them with the releases,
-    the vendor calls and the voice asides. A switch overrides a saved setting. backend.py's
-    --voice-live <mode> and --voice-live-legacy set what a reset goes back to.
+    gemini_models: "fail" | "empty", heard: str | [str], heard_pace, session_delay, vendor_close,
+    close_after}; GET shows them with the releases, the vendor calls and the voice asides. A
+    switch overrides a saved setting. backend.py's --voice-live <mode> and --voice-live-legacy set
+    what a reset goes back to.
 
 Listen to the brief: POST /api/mock/audio/brief delivers Research Buddy's "Morning brief" routine
 into its Bot Chat now, its output a stack (the stack-1 example) as the widgets plugin writes it
@@ -1017,7 +1020,12 @@ FAILED = {
     "gemini-live": "Gemini did not return an ephemeral session token.",
     "elevenlabs-live": "ElevenLabs refused the realtime session (429): too many concurrent sessions",
 }
-GEMINI_MODELS = ["gemini-3.8-live", "gemini-2.5-flash-native-audio-latest"]
+GEMINI_MODELS = [
+    {"id": "gemini-3.8-live", "label": "Gemini 3.8 Live",
+     "description": "Fast spoken conversation", "conversational": True},
+    {"id": "gemini-2.5-flash-native-audio-latest", "label": "Gemini 2.5 Flash Native Audio",
+     "description": "Natural speech with longer thinking", "conversational": True},
+]
 OUTCOMES = ("confirmed", "handed_off", "unconfirmed", "unknown")
 CLOSES = ("closed", "drop", "session_limit", "go_away")
 TOKEN_TTL = {"grok-live": 300, "elevenlabs-live": 300, "gemini-live": 1800}
@@ -1049,7 +1057,7 @@ def reset_call():
         CALL.update({"legacy": LIVE_DEFAULTS["legacy"], "mode": LIVE_DEFAULTS["mode"],
                      "engines": {engine: {} for engine in ENGINES}, "greeting": True, "protocol": None,
                      "auth_fallback": None, "release_id": None, "release_outcome": "confirmed",
-                     "session_error": {}, "status_fail": False, "gemini_models": "ok", "heard": HEARD,
+                     "session_error": {}, "status_fail": False, "gemini_models": "ok", "heard": HEARD, "heard_pace": 0, "session_delay": 0.0,
                      "vendor_close": None, "close_after": 0.0})
         TOKENS.clear()
         MINTED.clear()
@@ -1262,6 +1270,9 @@ def voice_live_session(query, body):
         fallback = auth_fallback() if engine in ("gpt-live", "grok-live") else None
         protocol = CALL["protocol"]
         release = CALL["release_id"]
+        delay = CALL["session_delay"]
+    if delay:
+        time.sleep(delay)
     if injected == "missing" or (injected is None and not ready):
         return 503, {"detail": MISSING[engine]}
     if injected == "rejected":
@@ -1338,12 +1349,12 @@ def gemini_models(query, body):
     default = ENGINE_DEFAULTS["gemini-live"]["model"]
     with LOCK:
         ready = engine_ready("gemini-live", profile_name(query))
-        failing = CALL["gemini_models"] == "fail"
+        listing = CALL["gemini_models"]
     if not ready:
         return 200, {"ok": True, "available": False, "models": [], "default": default}
-    if failing:
+    if listing == "fail":
         return 502, {"detail": "Gemini model list failed (503): the service is unavailable"}
-    return 200, {"ok": True, "available": True, "models": list(GEMINI_MODELS), "default": default}
+    return 200, {"ok": True, "available": True, "models": [] if listing == "empty" else [dict(row) for row in GEMINI_MODELS], "default": default}
 
 
 def call_state():
@@ -1407,9 +1418,14 @@ def call_switch(query, body):
             if key in body:
                 CALL[key] = bool(body[key])
         if "gemini_models" in body:
-            CALL["gemini_models"] = "fail" if body["gemini_models"] == "fail" else "ok"
+            CALL["gemini_models"] = body["gemini_models"] if body["gemini_models"] in ("fail", "empty") else "ok"
         if "heard" in body:
-            CALL["heard"] = str(body["heard"] or HEARD)
+            words = body["heard"] or HEARD
+            CALL["heard"] = [str(line) for line in words] if isinstance(words, list) else str(words)
+        if "heard_pace" in body:
+            CALL["heard_pace"] = float(body["heard_pace"] or 0)
+        if "session_delay" in body:
+            CALL["session_delay"] = max(0.0, float(body["session_delay"] or 0))
         if "vendor_close" in body:
             CALL["vendor_close"] = body["vendor_close"]
         if "oauth_prefill" in body:
@@ -1494,7 +1510,7 @@ def word_chunks(text):
 class VendorCall:
     """One client on a vendor socket: OpenAI Realtime-style events for Grok and ElevenLabs, Gemini's
     BidiGenerateContent frames for Gemini. Hearing is scripted: about 1.5 s of audio (or a user text
-    item) is heard as the switch's `heard` words."""
+    item) is heard as the switch's `heard` words, and a list of them is heard one after another."""
 
     def __init__(self, engine, peer, grant):
         self.engine, self.peer, self.grant = engine, peer, grant
@@ -1502,7 +1518,6 @@ class VendorCall:
         self.rate = 16000 if engine == "grok-live" else 24000
         self.input_rate = 16000 if engine in ("grok-live", "gemini-live") else 24000
         self.audio = 0
-        self.heard = False
         self.reply = None          # threading.Event that stops the reply speaking now
         self.reply_id = None
         self.after_tool = False
@@ -1512,7 +1527,10 @@ class VendorCall:
         with LOCK:
             VENDOR.append(self.record)
             self.close_after, self.scheduled = CALL["close_after"], CALL["vendor_close"]
-            self.heard_text = CALL["heard"]
+            heard, self.pace = CALL["heard"], CALL["heard_pace"]
+        # What it will hear, one utterance at a time, and the seconds of audio it hears each after.
+        self.to_hear = list(heard) if isinstance(heard, list) else [heard]
+        self.hears_at = 1.5
 
     def note(self, **event):
         with LOCK:
@@ -1587,7 +1605,8 @@ class VendorCall:
         kind = frame.get("type")
         if kind == "session.update":
             session = frame.get("session") or {}
-            self.note(type=kind, keys=sorted(session))
+            output = ((session.get("audio") or {}).get("output") or {}) if self.engine == "elevenlabs-live" else session
+            self.note(type=kind, keys=sorted(session), voice=output.get("voice"))
             self.send({"type": "session.updated", "session": dict(session, model=self.grant["model"])})
         elif kind == "input_audio_buffer.append":
             try:
@@ -1597,9 +1616,7 @@ class VendorCall:
             self.audio += size
             with LOCK:
                 self.record["audio_bytes"] += size
-            if not self.heard and self.audio >= self.input_rate * 2 * 1.5:
-                self.heard = True
-                self.hear(self.heard_text)
+            self.hear_audio()
         elif kind == "input_audio_buffer.commit":
             self.note(type=kind)
             self.send({"type": "input_audio_buffer.committed", "item_id": f"item_{uuid.uuid4().hex[:8]}"})
@@ -1651,6 +1668,13 @@ class VendorCall:
             return self.hear(text)
         self.note(type="conversation.item.create", item_type=str(kind))
 
+    def hear_audio(self):
+        """Hears the next of the switch's utterances once enough audio has come: the first after
+        1.5 s, each later one after 5 s more."""
+        if self.to_hear and self.audio >= self.input_rate * 2 * self.hears_at:
+            self.hears_at += 5
+            self.hear(self.to_hear.pop(0))
+
     def hear(self, text):
         """The client spoke: barge-in on the reply, the transcript of what was heard, then the reply."""
         self.stop_reply()
@@ -1658,13 +1682,22 @@ class VendorCall:
         if self.gemini:
             for chunk in word_chunks(text):
                 self.send({"serverContent": {"inputTranscription": {"text": chunk}}})
+                time.sleep(self.pace)
         else:
             self.send({"type": "input_audio_buffer.speech_started", "item_id": item, "audio_start_ms": 0})
             self.send({"type": "input_audio_buffer.speech_stopped", "item_id": item, "audio_end_ms": 1500})
             self.send({"type": "input_audio_buffer.committed", "item_id": item})
+            so_far = ""
             for chunk in word_chunks(text):
-                self.send({"type": "conversation.item.input_audio_transcription.delta", "item_id": item,
-                           "content_index": 0, "delta": chunk})
+                so_far += chunk
+                if self.engine == "grok-live":
+                    # Grok sends its guess at the whole utterance so far; each one replaces the last.
+                    self.send({"type": "conversation.item.input_audio_transcription.updated", "item_id": item,
+                               "content_index": 0, "transcript": so_far.strip()})
+                else:
+                    self.send({"type": "conversation.item.input_audio_transcription.delta", "item_id": item,
+                               "content_index": 0, "delta": chunk})
+                time.sleep(self.pace)
             self.send({"type": "conversation.item.input_audio_transcription.completed", "item_id": item,
                        "content_index": 0, "transcript": text})
         how = close_for(text)
@@ -1691,8 +1724,8 @@ class VendorCall:
             {"type": "function_call", "id": item, "call_id": call, "name": name, "arguments": encoded}]}})
 
     def speak(self, text):
-        """A spoken reply: transcript deltas and silent PCM16 audio, 100 ms a frame, from a thread so
-        the client can cut in."""
+        """A spoken reply: transcript deltas and speech-like PCM16 audio, 100 ms a frame, from a thread
+        so the client can cut in."""
         self.stop_reply()
         stop = threading.Event()
         response, item = f"resp_{uuid.uuid4().hex[:8]}", f"item_{uuid.uuid4().hex[:8]}"
@@ -1702,9 +1735,10 @@ class VendorCall:
         threading.Thread(target=self.speak_out, args=(text, stop, response, item), daemon=True).start()
 
     def speak_out(self, text, stop, response, item):
-        frame = bytes(int(self.rate * 0.1) * 2)
+        size = int(self.rate * 0.1) * 2
         chunks = word_chunks(text)
         count = max(4, len(chunks))
+        speech = speechlike(text, self.rate).ljust(size * count, b"\0")
         if not self.gemini:
             self.send({"type": "response.created", "response": {"id": response, "status": "in_progress"}})
             self.send({"type": "response.output_item.added", "response_id": response,
@@ -1713,7 +1747,7 @@ class VendorCall:
             if stop.is_set() or not self.peer.alive:
                 break
             chunk = chunks[i] if i < len(chunks) else ""
-            audio = base64.b64encode(frame).decode()
+            audio = base64.b64encode(speech[i * size:(i + 1) * size]).decode()
             if self.gemini:
                 content = {"modelTurn": {"parts": [{"inlineData": {"mimeType": f"audio/pcm;rate={self.rate}",
                                                                    "data": audio}}]}}
@@ -1770,7 +1804,10 @@ class VendorCall:
         handle = (resumption or {}).get("handle") if isinstance(resumption, dict) else None
         with LOCK:
             resumed = bool(handle) and handle in HANDLES
-        self.note(type="setup", model=setup.get("model"), resumption=resumption is not None, resumed=resumed)
+        speech = (setup.get("generationConfig") or {}).get("speechConfig") or {}
+        voice = ((speech.get("voiceConfig") or {}).get("prebuiltVoiceConfig") or {}).get("voiceName")
+        self.note(type="setup", model=setup.get("model"), voice=voice, resumption=resumption is not None,
+                  resumed=resumed)
         self.send({"setupComplete": {}})
         if resumption is not None:
             self.send({"sessionResumptionUpdate": {"newHandle": self.new_handle(), "resumable": True}})
@@ -1798,9 +1835,7 @@ class VendorCall:
                 self.audio += size
                 with LOCK:
                     self.record["audio_bytes"] += size
-                if not self.heard and self.audio >= self.input_rate * 2 * 1.5:
-                    self.heard = True
-                    self.hear(self.heard_text)
+                self.hear_audio()
             if realtime.get("text"):
                 self.note(type="realtimeInput.text", text=realtime["text"])
                 self.hear(str(realtime["text"]))
@@ -1815,7 +1850,9 @@ class VendorCall:
                 self.note(type="clientContent", text=text, turn_complete=False)
                 return
             self.note(type="clientContent", text=text)
-            told = re.match(r"\s*\[Task (?:result|status)\]\s*(.*)$", text, re.S)
+            told = (re.match(r"\s*\[Task (?:result|status)\]\s*(.*)$", text, re.S)
+                    # A voice preview asks for its sentence (docs/voice.md §6).
+                    or re.match(r"\s*Read this out loud exactly as written, then stop:\s*(.*)$", text, re.S))
             if told:
                 self.speak(told.group(1).strip() or "Done.")
             elif text:
