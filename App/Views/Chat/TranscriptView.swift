@@ -178,8 +178,12 @@ struct TranscriptView: View {
 
     /// Time for the rest of the first page (`fillWindow`), once the opening animation is done.
     @State private var pageDue = false
-    /// Calls whose turns are open under their card (Transcript).
+    /// Calls whose card is open (Transcript).
     @State private var openCalls: Set<UUID> = []
+    /// Calls whose turns show in the chat around their open card: a step tapped in the card's
+    /// transcript, so the turn it opens is there (`docs/voice.md` §4.3d). A call without its lines
+    /// on this device always shows its turns when open.
+    @State private var revealedCalls: Set<UUID> = []
     /// The room between two rows, and between a call's last row and its card.
     private static let rowSpacing: CGFloat = 30
 
@@ -199,7 +203,10 @@ struct TranscriptView: View {
         let rows = all[first..<end].map { DisplayRow(key: conversation.displayID(for: $0), item: $0) }
         // Calls that ended fold into their card (`callSummary`, `docs/voice.md` §4.3).
         let calls = TalkCenter.shared.records(for: conversation.sessionID)
-        let folds = CallFolding.folds(Array(all[first..<end]), spans: calls.map { .init(id: $0.id, start: $0.startedAt, end: $0.endedAt) })
+        // A call with no message in the chat still has its card, for its words or why it ended.
+        let folds = CallFolding.folds(Array(all[first..<end]), after: first > 0 ? all[first - 1] : nil, spans: calls.map {
+            .init(id: $0.id, start: $0.startedAt, end: $0.endedAt, standsAlone: $0.turns == 0 && ($0.endReason != nil || $0.hasWords))
+        }, reachesStart: first == 0, reachesEnd: reachesEnd)
         let unclaimed = Self.unclaimedTeams(in: all, store: conversation.helpers, facts: &conversation.transcriptFacts, version: version)
         // Replies to a voice message open with the Bot's voice (`docs/voice.md` §2).
         let voiceSetting = VoiceRepliesSetting.shared.setting
@@ -226,6 +233,8 @@ struct TranscriptView: View {
                     // `docs/bots-groups-skills.md` §1.5).
                     StartedFreshDivider(date: date)
                 }
+                // A call made before the first message here.
+                callCards(folds.cardsFirst, calls: calls)
                 ForEach(rows, id: \.key) { shown in
                     RowEdges(spacing: Self.rowSpacing) {
                         callFolded(shown.item, folds: folds, calls: calls) {
@@ -296,17 +305,6 @@ struct TranscriptView: View {
                         .transition(isPrepending || isAppending ? .identity : Self.insertion(for: shown.item, holding: holdsTurn))
                 }
                 if reachesEnd {
-                    // Live calls ended by the service before any delegated turn still show their
-                    // `callSummaryEnded` card with the reason and Call Again (`docs/voice.md` §4.1a).
-                    // Restrict strictly to zero-turn records so paged-out older calls never reappear.
-                    let placedCalls = Set(folds.cardAfter.values)
-                    ForEach(calls.filter { $0.turns == 0 && $0.endReason != nil && !placedCalls.contains($0.id) }) { record in
-                        CallSummaryCard(
-                            record: record,
-                            showsTurns: .constant(false),
-                            onTalkAgain: { TalkCenter.shared.start(conversation: conversation, workspace: workspace) }
-                        )
-                    }
                     ForEach(conversation.asides) { aside in
                         AsideCard(aside: aside) { conversation.dismissAside(aside) }
                             .transition(.growIn.combined(with: .opacity).animation(Theme.spring))
@@ -2254,22 +2252,42 @@ struct TranscriptView: View {
         }
     }
 
+    /// A call's turns show in the chat while its card is open, unless the card holds the call's
+    /// own lines; then only after a step there was tapped (`docs/voice.md` §4.3d).
+    private func showsRows(of call: UUID, calls: [CallRecord]) -> Bool {
+        guard openCalls.contains(call) else { return false }
+        let keepsLines = calls.first { $0.id == call }?.lines?.isEmpty == false
+        return !keepsLines || revealedCalls.contains(call)
+    }
+
     /// A row of a call that ended: hidden behind the call's card unless its Transcript is open,
     /// with the card after the call's last row.
     @ViewBuilder
     private func callFolded(_ item: TranscriptItem, folds: CallFolding.Folds, calls: [CallRecord], @ViewBuilder row: () -> some View) -> some View {
         // A group, not a stack: a hidden row is no view at all, and `RowEdges` takes back its gap.
         Group {
-            if folds.rows[item.id].map(openCalls.contains) ?? true {
+            if folds.rows[item.id].map({ showsRows(of: $0, calls: calls) }) ?? true {
                 row()
             }
-            if let id = folds.cardAfter[item.id], let record = calls.first(where: { $0.id == id }) {
-                CallSummaryCard(
-                    record: record,
-                    showsTurns: Binding(get: { openCalls.contains(id) }, set: { if $0 { openCalls.insert(id) } else { openCalls.remove(id) } }),
-                    onTalkAgain: { TalkCenter.shared.start(conversation: conversation, workspace: workspace) }
-                )
-            }
+            if let ids = folds.cardsAfter[item.id] { callCards(ids, calls: calls) }
+        }
+    }
+
+    private func callCards(_ ids: [UUID], calls: [CallRecord]) -> some View {
+        ForEach(ids.compactMap { id in calls.first { $0.id == id } }) { record in
+            let id = record.id
+            CallSummaryCard(
+                record: record,
+                showsTurns: Binding(get: { openCalls.contains(id) }, set: {
+                    if $0 { openCalls.insert(id) } else { openCalls.remove(id); revealedCalls.remove(id) }
+                }),
+                onTalkAgain: { TalkCenter.shared.start(conversation: conversation, workspace: workspace) },
+                onOpenTurn: { turnID in
+                    revealedCalls.insert(id)
+                    // Flashed on the next pass, once the call's turns are rows again.
+                    Task { @MainActor in conversation.flash(turnID) }
+                }
+            )
         }
     }
 
