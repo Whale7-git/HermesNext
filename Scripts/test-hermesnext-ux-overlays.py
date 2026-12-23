@@ -380,6 +380,8 @@ class UXOverlayTests(unittest.TestCase):
             self.assertEqual(conv.count("try waitingChatLeft()"), 2)
             ws = (root / "App/Model/BotWorkspace.swift").read_text().split("private func restoreWaitingChats", 1)[1]
             self.assertLess(ws.index("guard WaitingChatStore.save(merged"), ws.index("for key in oldKeysAfterCommit"))
+            self.assertIn("waitingChats += SavedChatsMerge.joining(kept, current: waitingChats)", ws)
+            self.assertNotIn("!current.contains", ws)
             self.assertLess(ws.index("for key in oldKeysAfterCommit"), ws.index("conversation.sendWaiting(message)"))
             store = (root / "App/Model/FollowUps.swift").read_text()
             self.assertIn("samePayload($0.0.message, $0.1.message)", store)

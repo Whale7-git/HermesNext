@@ -271,7 +271,7 @@ def transform_workspace(text):
         WaitingChatStore.save(waitingChats, gateway: id)
         ConnectionLog.logger.notice''','''        let merged = waitingChats + restored
         guard WaitingChatStore.save(merged, gateway: id) else {
-            waitingChats += kept.filter { !current.contains($0.key) }
+            waitingChats += SavedChatsMerge.joining(kept, current: waitingChats)
             return
         }
         waitingChats = merged
