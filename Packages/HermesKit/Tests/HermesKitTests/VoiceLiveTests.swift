@@ -1,4 +1,5 @@
 import Foundation
+import HermesMarkdown
 import Testing
 @testable import HermesKit
 
@@ -895,7 +896,7 @@ struct VoiceLiveSetupTests {
 
     @Test func aRejectedKeyIsPartlySetUp() {
         var rejected = facts(grokReady)
-        rejected.liveKeyRejected = APIKeyRejected(status: 502, message: "xAI rejected the key", key: nil)
+        rejected.liveKeysRejected = [.grokLive: APIKeyRejected(status: 502, message: "xAI rejected the key", key: nil)]
         let status = status(rejected)
         #expect(status.state == .limited)
         #expect(status.detail == "xAI rejected XAI_API_KEY")
@@ -907,6 +908,8 @@ struct VoiceLiveSetupTests {
         gemini.geminiModels = GeminiLiveModels(json: try json(#"{"available":true,"models":[]}"#))
         #expect(status(gemini).state == .limited)
         #expect(status(gemini).detail == "The Gemini key reaches no Live model")
+        #expect(status(gemini).fix == SetupFix(title: "Add Key…"))
+        #expect(status(gemini).fallback?.hasPrefix("Talk uses Hermes Voice") == true)
         gemini.geminiModels = GeminiLiveModels(json: try json(#"{"available":true,"models":[{"id":"gemini-3.8-live"}]}"#))
         #expect(status(gemini).state == .ready)
         #expect(status(gemini).detail == "Gemini Live · Kore")
@@ -958,6 +961,75 @@ struct VoiceLiveSetupTests {
         let geminiResult = status(failedGemini)
         #expect(geminiResult.state == .limited)
         #expect(geminiResult.detail?.contains("Gemini model list failed") == true)
+        // The call asks for the configured model itself, so Gemini still answers, as the card says.
+        #expect(geminiResult.fallback == "Talk still uses Gemini Live for calls.")
+        #expect(failedGemini.enginesThatCantStart.isEmpty)
+    }
+
+    /// Talk as Setup and the health strip list it, and what the Call voice card says answers.
+    private func talk(_ facts: VoiceFacts) throws -> SetupStatus {
+        let statuses = VoiceSetupRules.consolidatedStatuses(facts, device: "iPhone")
+        #expect(!statuses.contains { $0.id == "voice.call" })
+        return try #require(statuses.first { $0.id == "voice.talk" })
+    }
+
+    private func answers(_ facts: VoiceFacts, saved: String = "auto") -> VoiceCallPlan.Answers {
+        VoiceCallPlan(state: .ready(listsEngines: true), live: facts.live, savedMode: saved, usesHermesVoiceHere: false,
+                      cantStart: facts.enginesThatCantStart).answers
+    }
+
+    private func autoFacts(ready: [VoiceLiveEngine]) -> VoiceFacts {
+        facts(VoiceLiveStatus(mode: "gpt-live", available: true, selected: "auto", engines: Dictionary(
+            uniqueKeysWithValues: VoiceLiveEngine.allCases.map { ($0, .init(available: ready.contains($0), hasAPIKey: ready.contains($0))) })))
+    }
+
+    private let refused = APIKeyRejected(status: 502, message: "OpenAI rejected the key", key: "OPENAI_API_KEY")
+
+    @Test func autoWalksPastARefusedKeyAndTalkNamesTheEngineThatAnswers() throws {
+        var auto = autoFacts(ready: [.gptLive, .grokLive])
+        #expect(try talk(auto).state == .ready)
+        #expect(try talk(auto).detail == "Auto · GPT-Live, 2 of 4 engines")
+
+        auto.liveKeysRejected = [.gptLive: refused]
+        #expect(answers(auto) == .live(.grokLive))
+        let status = try talk(auto)
+        #expect(status.state == .limited)
+        #expect(status.detail == "OpenAI rejected OPENAI_API_KEY")
+        #expect(status.fallback == "Until that's fixed, Auto uses Grok Voice for calls.")
+        #expect(status.fix == SetupFix(title: "Add Key…"))
+    }
+
+    @Test func autoWithEveryKeyRefusedFallsBackToHermesVoice() throws {
+        var auto = autoFacts(ready: [.gptLive])
+        auto.liveKeysRejected = [.gptLive: refused]
+        #expect(answers(auto) == .hermesVoice(.noneReady))
+        #expect(try talk(auto).state == .limited)
+        #expect(try talk(auto).fallback?.hasPrefix("Talk uses Hermes Voice") == true)
+    }
+
+    @Test func aChosenEngineWithARefusedKeyFallsBackToHermesVoiceAlthoughAnotherIsReady() throws {
+        var chosen = facts(VoiceLiveStatus(mode: "gpt-live", available: true, selected: "gpt-live", engines: [
+            .gptLive: .init(available: true, hasAPIKey: true), .grokLive: .init(available: true, hasAPIKey: true),
+        ]))
+        chosen.liveKeysRejected = [.gptLive: refused]
+        #expect(answers(chosen, saved: "gpt-live") == .hermesVoice(.engineNotReady(.gptLive)))
+        #expect(try talk(chosen).fallback?.hasPrefix("Talk uses Hermes Voice") == true)
+    }
+
+    @Test func theReadyCountLeavesOutEnginesThatCantStart() throws {
+        var auto = autoFacts(ready: [.gptLive, .grokLive, .geminiLive])
+        auto.liveKeysRejected = [.grokLive: refused]
+        auto.geminiModels = GeminiLiveModels(json: try json(#"{"available":true,"models":[]}"#))
+        #expect(auto.enginesThatCantStart == [.grokLive, .geminiLive])
+        #expect(try talk(auto).state == .ready)
+        #expect(try talk(auto).detail == "Auto · GPT-Live, 1 of 4 engines")
+    }
+
+    @Test func aFailedLiveStatusIsTalksOwn() throws {
+        var failed = VoiceFacts()
+        failed.liveStatusError = "Voice live status failed"
+        #expect(try talk(failed).state == .unknown)
+        #expect(try talk(failed).detail?.contains("Voice live status failed") == true)
     }
 }
 
@@ -1229,6 +1301,203 @@ struct LiveApprovalGateTests {
     }
 }
 
+@Suite("Live delegation speech")
+struct LiveDelegationSpeechTests {
+    typealias FakeActions = LiveDelegationBridgeTests.FakeActions
+
+    private static func reply(_ n: Int) -> String {
+        """
+        ## Volume \(n)
+
+        **Volume \(n)** has `\(n) GB` free, see [the report](https://example.com/\(n)).
+
+        | Folder | Size |
+        |---|---|
+        | logs | \(n) MB |
+        | photos | \(n * 2) MB |
+
+        ```swift
+        let free = volume(\(n)).free
+        print(free)
+        ```
+
+        - Clear the logs
+        - Move the photos
+        """
+    }
+
+    /// A long chat: `count` questions, each with a settled reply that has code and a table.
+    private static func longChat(_ count: Int) -> [TranscriptItem] {
+        (0..<count).flatMap { n -> [TranscriptItem] in
+            [.user(UserEntry(id: "u\(n)", text: "Check volume \(n)")),
+             .assistant(AssistantTurn(id: "t\(n)", answer: reply(n)))]
+        }
+    }
+
+    private static func speech(_ answer: String) -> String {
+        MarkdownDocument(parsing: answer).spokenScript().text
+    }
+
+    /// Observes the chat as Talk does on each change of it.
+    private func observe(_ rows: [TranscriptItem], live: String?, bridge: inout LiveDelegationBridge, actions: FakeActions) -> Bool {
+        let (settled, lastUserText) = LiveDelegationBridge.settledTurns(in: rows)
+        actions.snapshot.settledTurns = settled
+        actions.snapshot.liveTurnID = live
+        actions.snapshot.liveUserText = live == nil ? nil : lastUserText
+        return bridge.sync(snapshot: actions.snapshot, actions: actions)
+    }
+
+    private func ask(_ request: String, turnID: String, bridge: inout LiveDelegationBridge, actions: FakeActions) {
+        actions.onSpokenReply = Self.speech
+        actions.onSubmit = { _, _ in .started(turnID: turnID) }
+        bridge.handleToolCall(name: "ask_hermes", callID: "call-\(turnID)",
+                              arguments: .object(["request": .string(request)]), actions: actions)
+    }
+
+    @Test func settledTurnsKeepTheAnswerAndSkipTheRunningReply() {
+        let (turns, lastUserText) = LiveDelegationBridge.settledTurns(in: [
+            .user(UserEntry(id: "u1", text: "One")),
+            .assistant(AssistantTurn(id: "t1", answer: "**Done**")),
+            .notice(Notice(id: "n1", kind: "info", text: "A note")),
+            .assistant(AssistantTurn(id: "t2", answer: "Failed", state: .failed("x"))),
+            .user(UserEntry(id: "u2", text: "Two")),
+            .assistant(AssistantTurn(id: "t3", answer: "Half", state: .stopped)),
+            .user(UserEntry(id: "u3", text: "Three")),
+            .assistant(AssistantTurn(id: "t4", answer: "Asks", state: .waitingForApproval)),
+            .assistant(AssistantTurn(id: "live-1", answer: "So far", state: .streaming)),
+        ])
+        #expect(turns == [
+            .init(id: "t1", userText: "One", answer: "**Done**"),
+            .init(id: "t2", userText: "One", answer: "Failed"),
+            .init(id: "t3", userText: "Two", answer: "Half", wasInterrupted: true),
+        ])
+        #expect(lastUserText == "Three")
+    }
+
+    @Test func idleCallNeverMakesSpeechFromTheChat() {
+        var bridge = LiveDelegationBridge()
+        let actions = FakeActions()
+        var rows = Self.longChat(120)
+        rows.append(.user(UserEntry(id: "typed", text: "Typed in the chat")))
+        // Nobody asked by voice: a typed turn streams and settles while the call is open.
+        for words in 1...50 {
+            let running = AssistantTurn(id: "live-typed", answer: String(repeating: "word ", count: words), state: .streaming)
+            let handled = observe(rows + [.assistant(running)], live: "live-typed", bridge: &bridge, actions: actions)
+            #expect(!handled)
+        }
+        rows.append(.assistant(AssistantTurn(id: "live-typed", answer: Self.reply(500))))
+        let handled = observe(rows, live: nil, bridge: &bridge, actions: actions)
+        #expect(!handled)
+        #expect(actions.speechRequests.isEmpty)
+        #expect(actions.spoken.isEmpty)
+    }
+
+    @Test func streamingMakesNoSpeechAndTheFinishedReplyIsMadeOnce() {
+        var bridge = LiveDelegationBridge()
+        let actions = FakeActions()
+        var rows = Self.longChat(120)
+        _ = observe(rows, live: nil, bridge: &bridge, actions: actions)
+        ask("Check volume 7", turnID: "live-ask", bridge: &bridge, actions: actions)
+
+        // The same words as an older question, so only the turn's id tells them apart.
+        rows.append(.user(UserEntry(id: "asked", text: "Check volume 7")))
+        let answer = Self.reply(900)
+        for end in stride(from: 1, through: answer.count, by: 4) {
+            let running = AssistantTurn(id: "live-ask", answer: String(answer.prefix(end)), state: .streaming)
+            let handled = observe(rows + [.assistant(running)], live: "live-ask", bridge: &bridge, actions: actions)
+            #expect(!handled)
+        }
+        #expect(actions.speechRequests.isEmpty)
+
+        rows.append(.assistant(AssistantTurn(id: "live-ask", answer: answer)))
+        let handled = observe(rows, live: nil, bridge: &bridge, actions: actions)
+        #expect(handled)
+        #expect(actions.speechRequests == [answer])
+        // What is said is what a script made up front would have said: no Markdown left in it.
+        #expect(actions.spoken.map(\.0) == [VoiceLiveDelegation.spokenReply(Self.speech(answer))])
+        #expect(actions.spoken.first?.0.contains("**") == false)
+        #expect(actions.spoken.first?.0.contains("|") == false)
+
+        // Later changes of the chat don't make it again.
+        for _ in 0..<20 { _ = observe(rows, live: nil, bridge: &bridge, actions: actions) }
+        #expect(actions.speechRequests.count == 1)
+        #expect(actions.spoken.count == 1)
+    }
+
+    @Test func replyHeldBackByARedirectIsMadeOnceWhenItIsSaid() {
+        var bridge = LiveDelegationBridge()
+        let actions = FakeActions()
+        ask("Check volume 1", turnID: "live-ask", bridge: &bridge, actions: actions)
+        var rows: [TranscriptItem] = [.user(UserEntry(id: "asked", text: "Check volume 1"))]
+        _ = observe(rows + [.assistant(AssistantTurn(id: "live-ask", state: .streaming))], live: "live-ask",
+                    bridge: &bridge, actions: actions)
+        let token = UUID()
+        actions.onRedirect = { _, _, _ in .redirected(token: token, successorID: nil) }
+        bridge.handleToolCall(name: "steer_hermes", callID: "steer",
+                              arguments: .object(["message": .string("Only the logs")]), actions: actions)
+
+        // The reply settles while Hermes still weighs the steer: it isn't said yet, so not made.
+        rows.append(.assistant(AssistantTurn(id: "live-ask", answer: Self.reply(1))))
+        let early = observe(rows, live: nil, bridge: &bridge, actions: actions)
+        #expect(!early)
+        #expect(actions.speechRequests.isEmpty)
+
+        actions.snapshot.redirectResolutions[token] = .dropped
+        let handled = observe(rows, live: nil, bridge: &bridge, actions: actions)
+        #expect(handled)
+        #expect(actions.speechRequests == [Self.reply(1)])
+        #expect(actions.spoken.map(\.0) == [VoiceLiveDelegation.spokenReply(Self.speech(Self.reply(1)))])
+    }
+
+    @Test func repliesNobodyHearsAreNeverMadeIntoSpeech() {
+        enum Ending: CaseIterable { case stopped, cancelled, voiceGone }
+        for ending in Ending.allCases {
+            var bridge = LiveDelegationBridge()
+            let actions = FakeActions()
+            ask("Check volume 1", turnID: "live-ask", bridge: &bridge, actions: actions)
+            let user = TranscriptItem.user(UserEntry(id: "asked", text: "Check volume 1"))
+            _ = observe([user, .assistant(AssistantTurn(id: "live-ask", state: .streaming))], live: "live-ask",
+                        bridge: &bridge, actions: actions)
+            switch ending {
+            case .stopped: break
+            case .cancelled: bridge.handleToolCall(name: "cancel_hermes", callID: "cancel", arguments: nil, actions: actions)
+            case .voiceGone: actions.isVoiceAlive = false
+            }
+            let state: AssistantTurn.State = ending == .voiceGone ? .complete : .stopped
+            _ = observe([user, .assistant(AssistantTurn(id: "live-ask", answer: Self.reply(1), state: state))], live: nil,
+                        bridge: &bridge, actions: actions)
+            #expect(actions.speechRequests.isEmpty, "\(ending)")
+            #expect(actions.spoken.isEmpty, "\(ending)")
+            #expect(!bridge.isConsultActive, "\(ending)")
+        }
+    }
+
+    /// What one streamed word costs in a long chat, against a script for every reply. The bound is
+    /// a ratio measured in the same run, so a busy machine doesn't fail it.
+    @Test func streamedWordInALongChatCostsAFractionOfReadingEveryReply() {
+        var bridge = LiveDelegationBridge()
+        let actions = FakeActions()
+        var rows = Self.longChat(150)
+        ask("Check it", turnID: "live-ask", bridge: &bridge, actions: actions)
+        rows.append(.user(UserEntry(id: "asked", text: "Check it")))
+        rows.append(.assistant(AssistantTurn(id: "live-ask", answer: "So far", state: .streaming)))
+
+        let clock = ContinuousClock()
+        let syncs = 200
+        let light = clock.measure {
+            for _ in 0..<syncs { _ = observe(rows, live: "live-ask", bridge: &bridge, actions: actions) }
+        } / syncs
+        var scripts = 0
+        let everyReply = clock.measure {
+            for turn in LiveDelegationBridge.settledTurns(in: rows).turns where !Self.speech(turn.answer).isEmpty { scripts += 1 }
+        }
+        print("Live call, 150 replies: one streamed word \(light), a script for every reply \(everyReply)")
+        #expect(scripts == 150)
+        #expect(actions.speechRequests.isEmpty)
+        #expect(light * 10 < everyReply)
+    }
+}
+
 @Suite("Live delegation bridge")
 struct LiveDelegationBridgeTests {
     final class FakeActions: LiveDelegationBridge.Actions {
@@ -1248,12 +1517,15 @@ struct LiveDelegationBridgeTests {
         var toolOutputs: [(String, JSONValue, Bool)] = []
         var spoken: [(String, String?)] = []
         var notes: [(String, String?)] = []
+        /// Every reply the bridge asked to turn into speech, in order.
+        var speechRequests: [String] = []
 
         var onSubmit: ((String, VoiceAside) -> LiveDelegationBridge.SubmitOutcome)?
         var onUpdateQueued: ((UUID, String, VoiceAside) -> Bool)?
         var onRedirect: ((String, String, VoiceAside) -> LiveDelegationBridge.RedirectOutcome)?
         var onMarkHeldTokenCancelled: ((UUID) -> Void)?
         var onConsumeUnconfirmedCancel: ((String) -> Void)?
+        var onSpokenReply: ((String) -> String)?
 
         func submitNewDelegation(_ text: String, aside: VoiceAside) -> LiveDelegationBridge.SubmitOutcome {
             submitted.append((text, aside))
@@ -1289,6 +1561,10 @@ struct LiveDelegationBridgeTests {
         }
         func sendToolOutput(callID: String, output: JSONValue, respond: Bool) { toolOutputs.append((callID, output, respond)) }
         func systemNote(_ text: String, delegationID: String?) { notes.append((text, delegationID)) }
+        func spokenReply(for answer: String) -> String {
+            speechRequests.append(answer)
+            return onSpokenReply?(answer) ?? answer
+        }
         func speakVerbatim(_ text: String, delegationID: String?) -> Bool {
             spoken.append((text, delegationID))
             return isVoiceAlive
@@ -1298,10 +1574,10 @@ struct LiveDelegationBridgeTests {
     @Test func fastStoredReplyAdoptsOnlyNewlySettledOwnedTurn() {
         let actions = FakeActions()
         let olderID = "turn-old"
-        actions.snapshot = .init(settledTurns: [.init(id: olderID, userText: "Check weather", spokenReply: "Old rain")])
+        actions.snapshot = .init(settledTurns: [.init(id: olderID, userText: "Check weather", answer: "Old rain")])
         let freshID = "turn-new"
         actions.onSubmit = { text, _ in
-            actions.snapshot.settledTurns.append(.init(id: freshID, userText: text, spokenReply: "Sunny in Zagreb."))
+            actions.snapshot.settledTurns.append(.init(id: freshID, userText: text, answer: "Sunny in Zagreb."))
             return .submittedWithoutID
         }
 
@@ -1337,7 +1613,7 @@ struct LiveDelegationBridgeTests {
         // Unrelated typed turn finishes — bridge must NOT read its reply.
         actions.snapshot.liveTurnID = nil
         actions.snapshot.liveUserText = nil
-        actions.snapshot.settledTurns.append(.init(id: typedTurnID, userText: "Summarize repo", spokenReply: "Typed summary"))
+        actions.snapshot.settledTurns.append(.init(id: typedTurnID, userText: "Summarize repo", answer: "Typed summary"))
         let unrelatedSettled = bridge.sync(snapshot: actions.snapshot, actions: actions)
         #expect(!unrelatedSettled)
         #expect(actions.spoken.isEmpty)
@@ -1397,7 +1673,7 @@ struct LiveDelegationBridgeTests {
         #expect(bridge.ownedTurnID == secondTurnID)
 
         // Old cancelled turn settles as interrupted — must NOT clobber del-2.
-        actions.snapshot.settledTurns.append(.init(id: firstTurnID, userText: "Build app", spokenReply: "Partial", wasInterrupted: true))
+        actions.snapshot.settledTurns.append(.init(id: firstTurnID, userText: "Build app", answer: "Partial", wasInterrupted: true))
         let cancelledSettled = bridge.sync(snapshot: actions.snapshot, actions: actions)
         #expect(!cancelledSettled)
         #expect(bridge.isConsultActive)
@@ -1405,7 +1681,7 @@ struct LiveDelegationBridgeTests {
 
         // New turn settles cleanly — spoken on del-2.
         actions.snapshot.liveTurnID = nil
-        actions.snapshot.settledTurns.append(.init(id: secondTurnID, userText: "Build app", spokenReply: "Build succeeded."))
+        actions.snapshot.settledTurns.append(.init(id: secondTurnID, userText: "Build app", answer: "Build succeeded."))
         let settled = bridge.sync(snapshot: actions.snapshot, actions: actions)
         #expect(settled)
         #expect(actions.spoken.count == 1)
@@ -1443,7 +1719,7 @@ struct LiveDelegationBridgeTests {
         #expect(actions.redirected[0].3 == .live)
 
         // Old turn settles interrupted, ConversationModel reports the redirect successor id.
-        actions.snapshot.settledTurns.append(.init(id: originalID, userText: "Book Berlin", spokenReply: "Checking Berlin", wasInterrupted: true))
+        actions.snapshot.settledTurns.append(.init(id: originalID, userText: "Book Berlin", answer: "Checking Berlin", wasInterrupted: true))
         actions.snapshot.liveTurnID = successorID
         actions.snapshot.liveUserText = "Make it Rome"
         actions.snapshot.redirectResolutions[redirectToken] = .succeeded(successorTurnID: successorID)
@@ -1454,7 +1730,7 @@ struct LiveDelegationBridgeTests {
 
         // Successor settles — spoken on del-r.
         actions.snapshot.liveTurnID = nil
-        actions.snapshot.settledTurns.append(.init(id: successorID, userText: "Make it Rome", spokenReply: "Booked Rome."))
+        actions.snapshot.settledTurns.append(.init(id: successorID, userText: "Make it Rome", answer: "Booked Rome."))
         let settled = bridge.sync(snapshot: actions.snapshot, actions: actions)
         #expect(settled)
         #expect(actions.spoken.count == 1)
@@ -1635,6 +1911,18 @@ struct LiveDelegationBridgeTests {
         store.prepareForCheck(profile: nil, userInitiated: true)
         #expect(store.rejection(profile: "", engine: .gptLive) == nil)
         #expect(store.rejection(profile: "researcher", engine: .grokLive) == nil)
+    }
+
+    @Test func aConnectedCallClearsOnlyItsOwnEnginesRejection() {
+        var store = LiveKeyRejectionStore()
+        let err = APIKeyRejected(status: 502, message: "Invalid key", key: nil)
+        store.record(err, profile: "", engine: .gptLive)
+        store.record(err, profile: "", engine: .grokLive)
+        store.record(err, profile: "researcher", engine: .gptLive)
+
+        store.clearAfterRepair(profile: "", engine: .gptLive)
+        #expect(store.rejections(profile: "") == [.grokLive: err])
+        #expect(store.rejections(profile: "researcher") == [.gptLive: err])
     }
 
     @Test func enginesStateSuppressesSpuriousCredentialRowsWhenUnavailable() {
@@ -2207,7 +2495,7 @@ struct LiveDelegationBridgeTests {
             actions.snapshot.queuedIDs.remove(queuedID)
             actions.snapshot.liveTurnID = nil
             actions.snapshot.liveUserText = nil
-            actions.snapshot.settledTurns.append(.init(id: "typed-fast-1", userText: "Check the NAS", spokenReply: "Typed reply"))
+            actions.snapshot.settledTurns.append(.init(id: "typed-fast-1", userText: "Check the NAS", answer: "Typed reply"))
             let settledFast = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(!settledFast)
             #expect(actions.spoken.isEmpty)
@@ -2231,7 +2519,7 @@ struct LiveDelegationBridgeTests {
             actions.snapshot.queuedIDs.remove(queuedID)
             actions.snapshot.liveTurnID = nil
             actions.snapshot.promotedQueuedTurns[queuedID] = "turn-promoted-fast"
-            actions.snapshot.settledTurns.append(.init(id: "turn-promoted-fast", userText: "Check the NAS", spokenReply: "NAS is healthy."))
+            actions.snapshot.settledTurns.append(.init(id: "turn-promoted-fast", userText: "Check the NAS", answer: "NAS is healthy."))
             let settledPromoted = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(settledPromoted)
             #expect(actions.spoken.count == 1)
@@ -2847,7 +3135,7 @@ struct LiveDelegationBridgeTests {
             actions.snapshot.liveTurnID = nil
             actions.snapshot.liveUserText = nil
             actions.snapshot.settledTurns.append(.init(id: "live-gap-cancel", userText: "Check disk",
-                                                       spokenReply: "Volume 1 has 2 TB free.", wasInterrupted: false))
+                                                       answer: "Volume 1 has 2 TB free.", wasInterrupted: false))
             let gapCancelFinished = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(!gapCancelFinished)
             #expect(bridge.isConsultActive)
@@ -2901,7 +3189,7 @@ struct LiveDelegationBridgeTests {
             actions.snapshot.liveTurnID = nil
             actions.snapshot.liveUserText = nil
             actions.snapshot.settledTurns.append(.init(id: "live-gap-follow", userText: "Check disk",
-                                                       spokenReply: "Volume 1 has 2 TB free.", wasInterrupted: false))
+                                                       answer: "Volume 1 has 2 TB free.", wasInterrupted: false))
             let gapFollowWait = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(!gapFollowWait)
             #expect(bridge.isConsultActive)
@@ -2935,7 +3223,7 @@ struct LiveDelegationBridgeTests {
             actions.snapshot.liveTurnID = nil
             actions.snapshot.liveUserText = nil
             actions.snapshot.settledTurns.append(.init(id: "live-fallback-2", userText: "Check volume 2 instead",
-                                                       spokenReply: "Volume 2 has 4 TB free.", wasInterrupted: false))
+                                                       answer: "Volume 2 has 4 TB free.", wasInterrupted: false))
             let gapFallbackFinished = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(gapFallbackFinished)
             #expect(!bridge.isConsultActive)
@@ -2967,7 +3255,7 @@ struct LiveDelegationBridgeTests {
             actions.snapshot.liveTurnID = nil
             actions.snapshot.liveUserText = nil
             actions.snapshot.settledTurns.append(.init(id: "live-gap-drop", userText: "Check backup",
-                                                       spokenReply: "Backup is healthy.", wasInterrupted: false))
+                                                       answer: "Backup is healthy.", wasInterrupted: false))
             let gapDropWait = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(!gapDropWait)
             #expect(bridge.isConsultActive)
@@ -3243,6 +3531,111 @@ struct LiveDelegationBridgeTests {
         #expect(uncertainAction == .reconcileSupersededTurn(capturedTurnID: "live-stop-policy", answerLost: true))
     }
 
+    /// Cancelled redirects leave nothing behind once their tasks end, whether the cancel came before
+    /// the frame went out or while Hermes was answering, and none of them acts afterwards.
+    @MainActor
+    @Test func cancelledRedirectsLeaveNoTokensOnceTheirTasksFinish() async {
+        @MainActor final class Chat {
+            var redirects = LiveRedirectTasks()
+            var gates: [UUID: CheckedContinuation<Void, Never>] = [:]
+            var sent: Set<UUID> = []
+            var actions: [UUID: LiveRedirectGuard.Action] = [:]
+
+            func wait(_ token: UUID) async {
+                await withCheckedContinuation { gates[token] = $0 }
+            }
+
+            /// Mirrors `ConversationModel.redirect`, held at the socket or at Hermes's answer.
+            func redirect(_ pending: LiveRedirectGuard.Pending, holdsAnswer: Bool) -> Task<Void, Never> {
+                let task = Task {
+                    defer { redirects.finish(pending.id) }
+                    var result: JSONValue?
+                    var failure: (any Error)?
+                    do {
+                        result = try await LiveRedirectDispatcher.dispatch(
+                            acquireSocket: { if !holdsAnswer { await wait(pending.id) } },
+                            sessionAuthority: { _ in false },
+                            generation: { nil },
+                            validateBeforeSend: { !Task.isCancelled },
+                            buildParams: { _, _ in [:] },
+                            send: { _, _ in
+                                sent.insert(pending.id)
+                                if holdsAnswer { await wait(pending.id) }
+                                return .object(["status": .string("redirected")])
+                            }
+                        )
+                    } catch {
+                        failure = error
+                    }
+                    // The turn, runtime and delegation all still match, so only the cancel can drop it.
+                    actions[pending.id] = LiveRedirectGuard.resolve(
+                        outcome: SteerOutcome.redirect(result: result, error: failure),
+                        wasCancelled: Task.isCancelled,
+                        pending: pending,
+                        currentLiveTurnID: pending.turnID,
+                        currentLiveIsFinished: false,
+                        currentRuntime: pending.runtime,
+                        activeDelegationID: pending.delegationID,
+                        isStopping: false,
+                        hasRunningTool: false
+                    )
+                }
+                redirects.track(task, for: pending)
+                return task
+            }
+        }
+
+        let chat = Chat()
+        var tasks: [Task<Void, Never>] = []
+        var spoken: Set<UUID> = []
+        var answering: Set<UUID> = []
+        for index in 0..<20 {
+            let pending = LiveRedirectGuard.Pending(
+                turnID: "live-long-chat", runtime: "rt-1", delegationID: "del-1", isDelegatedVoice: true
+            )
+            let holdsAnswer = index.isMultiple(of: 2)
+            spoken.insert(pending.id)
+            if holdsAnswer { answering.insert(pending.id) }
+            tasks.append(chat.redirect(pending, holdsAnswer: holdsAnswer))
+        }
+        let typed = LiveRedirectGuard.Pending(turnID: "live-long-chat", runtime: "rt-1")
+        tasks.append(chat.redirect(typed, holdsAnswer: false))
+        while chat.gates.count < tasks.count { await Task.yield() }
+        #expect(chat.redirects.tokens == spoken.union([typed.id]))
+        #expect(chat.sent == answering)
+
+        let cancelled = chat.redirects.cancel(forTurnID: "live-long-chat", delegationID: "del-1", voiceOnly: true)
+        #expect(Set(cancelled.map(\.id)) == spoken)
+        #expect(chat.redirects.tokens == [typed.id])
+
+        for gate in chat.gates.values { gate.resume() }
+        for task in tasks { await task.value }
+
+        #expect(chat.redirects.tokens.isEmpty)
+        #expect(spoken.allSatisfy { chat.actions[$0] == .drop })
+        #expect(chat.actions[typed.id] == .changeCourse)
+        // Those cancelled before their frame went out never sent it.
+        #expect(chat.sent == answering.union([typed.id]))
+    }
+
+    /// A deferred redirect has no task yet, so dropping it must take it out of the turn's control:
+    /// nothing else remembers that it was cancelled.
+    @Test func droppedDeferredRedirectIsNeverHandedBackForDispatch() {
+        var control = VoiceTurnControl()
+        control.beginSubmit(turnID: "live-deferred", requiresGatewayReceipt: true)
+        let dropped = UUID()
+        let kept = UUID()
+        for (token, delegationID) in [(dropped, "del-dropped"), (kept, "del-kept")] {
+            #expect(control.requestRedirect(
+                turnID: "live-deferred", token: token, text: "Check volume 2", aside: .live,
+                delegationID: delegationID, currentLiveTurnID: "live-deferred", isRemoteTurn: false,
+                promotedVoiceTurnIDs: [], isWorking: true, isStopping: false, waitsForChat: false
+            ) == .deferUntilConfirmed)
+        }
+        #expect(control.cancelDeferredRedirects(forTurnID: nil, delegationID: "del-dropped") == [dropped])
+        #expect(control.confirmSubmit(turnID: "live-deferred").deferredRedirects.map(\.token) == [kept])
+    }
+
     @Test func lateTypedRedirectAfterTurnChangesNeverArmsOrReadsOnNewTurn() {
         let typedPending = LiveRedirectGuard.Pending(
             id: UUID(), turnID: "live-turn-A", runtime: "rt-1",
@@ -3351,7 +3744,7 @@ struct LiveDelegationBridgeTests {
             actions.snapshot.liveUserText = nil
             actions.snapshot.persistedTurnAliases["stored-orig"] = "live-held-before"
             actions.snapshot.settledTurns.append(.init(id: "stored-orig", userText: "Check disk",
-                                                       spokenReply: "Obsolete volume 1 reply.", wasInterrupted: false))
+                                                       answer: "Obsolete volume 1 reply.", wasInterrupted: false))
             let onPredecessorSettle = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(!onPredecessorSettle)
             #expect(bridge.isConsultActive)
@@ -3371,7 +3764,7 @@ struct LiveDelegationBridgeTests {
             actions.snapshot.liveUserText = nil
             actions.snapshot.persistedTurnAliases["stored-successor"] = "live-held-successor"
             actions.snapshot.settledTurns.append(.init(id: "stored-successor", userText: "Check disk",
-                                                       spokenReply: "Volume 2 has 4 TB free.", wasInterrupted: false))
+                                                       answer: "Volume 2 has 4 TB free.", wasInterrupted: false))
             let onSuccessorDone = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(onSuccessorDone)
             #expect(!bridge.isConsultActive)
@@ -3404,7 +3797,7 @@ struct LiveDelegationBridgeTests {
             actions.snapshot.liveTurnID = nil
             actions.snapshot.liveUserText = nil
             actions.snapshot.settledTurns.append(.init(id: "live-held-after", userText: "Check backup",
-                                                       spokenReply: "Today's backup is running.", wasInterrupted: false))
+                                                       answer: "Today's backup is running.", wasInterrupted: false))
             let onOriginalSettle = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(!onOriginalSettle)
             #expect(bridge.isConsultActive)
@@ -3428,7 +3821,7 @@ struct LiveDelegationBridgeTests {
             actions.snapshot.liveTurnID = nil
             actions.snapshot.liveUserText = nil
             actions.snapshot.settledTurns.append(.init(id: "live-held-after-2", userText: "Check yesterday instead",
-                                                       spokenReply: "Yesterday's backup succeeded.", wasInterrupted: false))
+                                                       answer: "Yesterday's backup succeeded.", wasInterrupted: false))
             let onSuccessorDone = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(onSuccessorDone)
             #expect(!bridge.isConsultActive)
@@ -3478,7 +3871,7 @@ struct LiveDelegationBridgeTests {
             actions.snapshot.liveTurnID = nil
             actions.snapshot.liveUserText = nil
             actions.snapshot.settledTurns.append(.init(id: "live-env-1", userText: "Check volume 1",
-                                                       spokenReply: "Volume 1 checked.", wasInterrupted: false))
+                                                       answer: "Volume 1 checked.", wasInterrupted: false))
             let onEnv1Settle = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(!onEnv1Settle)
             #expect(bridge.isConsultActive)
@@ -3495,7 +3888,7 @@ struct LiveDelegationBridgeTests {
             actions.snapshot.liveTurnID = nil
             actions.snapshot.liveUserText = nil
             actions.snapshot.settledTurns.append(.init(id: "live-env-2", userText: "Then check volume 2",
-                                                       spokenReply: "Volume 2 has 4 TB free.", wasInterrupted: false))
+                                                       answer: "Volume 2 has 4 TB free.", wasInterrupted: false))
             let onEnv2Done = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(onEnv2Done)
             #expect(!bridge.isConsultActive)
@@ -3535,7 +3928,7 @@ struct LiveDelegationBridgeTests {
             actions.snapshot.liveTurnID = nil
             actions.snapshot.liveUserText = nil
             actions.snapshot.settledTurns.append(.init(id: "live-legacy-stop-1", userText: "Inspect logs",
-                                                       spokenReply: "Partial log scan…", wasInterrupted: true))
+                                                       answer: "Partial log scan…", wasInterrupted: true))
             actions.snapshot.withdrawnHeldTokens.insert(heldToken)
             _ = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(!bridge.isConsultActive)
@@ -3574,7 +3967,7 @@ struct LiveDelegationBridgeTests {
             actions.snapshot.liveTurnID = nil
             actions.snapshot.liveUserText = nil
             actions.snapshot.settledTurns.append(.init(id: "live-auth-orig", userText: "Inspect logs",
-                                                       spokenReply: "Partial log scan…", wasInterrupted: true))
+                                                       answer: "Partial log scan…", wasInterrupted: true))
             let onPredecessorStopped = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(!onPredecessorStopped)
             #expect(bridge.isConsultActive)
@@ -3590,7 +3983,7 @@ struct LiveDelegationBridgeTests {
             actions.snapshot.liveTurnID = nil
             actions.snapshot.liveUserText = nil
             actions.snapshot.settledTurns.append(.init(id: "live-auth-held", userText: "Inspect errors only",
-                                                       spokenReply: "Found two timeout errors.", wasInterrupted: false))
+                                                       answer: "Found two timeout errors.", wasInterrupted: false))
             let onHeldDone = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(onHeldDone)
             #expect(!bridge.isConsultActive)
@@ -3653,7 +4046,7 @@ struct LiveDelegationBridgeTests {
         actions.snapshot.liveTurnID = nil
         actions.snapshot.liveUserText = nil
         actions.snapshot.settledTurns.append(.init(id: "live-chat-stop-1", userText: "Run full backup",
-                                                   spokenReply: "Starting partial backup…", wasInterrupted: true))
+                                                   answer: "Starting partial backup…", wasInterrupted: true))
         let handled = bridge.sync(snapshot: actions.snapshot, actions: actions)
         #expect(handled)
         #expect(!bridge.isConsultActive)
@@ -3837,7 +4230,7 @@ struct LiveDelegationBridgeTests {
             // Remote turn finishes and Hermes drains our cancelled ask via beginRemoteTurn +
             // takeExpectedFromGateway (setting isRemoteTurn = true and promotedHeldTurns[heldToken]).
             var turnControl = VoiceTurnControl()
-            actions.snapshot.settledTurns.append(.init(id: "live-provisional", userText: "Another device's task", spokenReply: "Remote done."))
+            actions.snapshot.settledTurns.append(.init(id: "live-provisional", userText: "Another device's task", answer: "Remote done."))
             let promoted = heldQueue.takePromoted(into: "live-cancelled-ask")
             for (tok, tid) in promoted.promotedTokens { actions.snapshot.promotedHeldTurns[tok] = tid }
             actions.snapshot.liveTurnID = "live-cancelled-ask"
@@ -3860,7 +4253,7 @@ struct LiveDelegationBridgeTests {
 
             // When the stopped successor settles, bridge swallows it and never speaks its reply.
             actions.snapshot.liveTurnID = nil
-            actions.snapshot.settledTurns.append(.init(id: "live-cancelled-ask", userText: "Check backups", spokenReply: "Partial backup output.", wasInterrupted: true))
+            actions.snapshot.settledTurns.append(.init(id: "live-cancelled-ask", userText: "Check backups", answer: "Partial backup output.", wasInterrupted: true))
             let settledCancelled = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(settledCancelled)
             #expect(actions.spoken.isEmpty)
@@ -3901,7 +4294,7 @@ struct LiveDelegationBridgeTests {
 
         // Remote turn settles -> must NOT complete our consult.
         actions.snapshot.liveTurnID = nil
-        actions.snapshot.settledTurns.append(.init(id: "live-provisional", userText: "Another device's task", spokenReply: "Remote done."))
+        actions.snapshot.settledTurns.append(.init(id: "live-provisional", userText: "Another device's task", answer: "Remote done."))
         let remoteSettledCompleted = bridge.sync(snapshot: actions.snapshot, actions: actions)
         #expect(!remoteSettledCompleted)
         #expect(actions.spoken.isEmpty)
@@ -3918,7 +4311,7 @@ struct LiveDelegationBridgeTests {
 
         // Our ask settles while localSteerID is still queued -> stays active until localSteerID runs.
         actions.snapshot.liveTurnID = nil
-        actions.snapshot.settledTurns.append(.init(id: "live-our-ask", userText: "Check backups", spokenReply: "Backups OK."))
+        actions.snapshot.settledTurns.append(.init(id: "live-our-ask", userText: "Check backups", answer: "Backups OK."))
         let askSettledCompleted = bridge.sync(snapshot: actions.snapshot, actions: actions)
         #expect(!askSettledCompleted)
         #expect(actions.spoken.isEmpty)
@@ -3934,7 +4327,7 @@ struct LiveDelegationBridgeTests {
         #expect(!steerPromotedCompleted)
         actions.snapshot.liveTurnID = nil
         actions.snapshot.promotedFromQueuedID = nil
-        actions.snapshot.settledTurns.append(.init(id: "live-our-steer", userText: "Also check logs", spokenReply: "Logs are clean."))
+        actions.snapshot.settledTurns.append(.init(id: "live-our-steer", userText: "Also check logs", answer: "Logs are clean."))
         let steerSettledCompleted = bridge.sync(snapshot: actions.snapshot, actions: actions)
         #expect(steerSettledCompleted)
         #expect(actions.spoken.map(\.0) == ["Logs are clean."])
@@ -3976,7 +4369,7 @@ struct LiveDelegationBridgeTests {
             #expect(!joinHeldSync)
 
             // Predecessor settles; Hermes drains the single joined envelope via takePromoted.
-            actions.snapshot.settledTurns.append(.init(id: "live-pred", userText: "Inspect host", spokenReply: "Old."))
+            actions.snapshot.settledTurns.append(.init(id: "live-pred", userText: "Inspect host", answer: "Old."))
             let drained = heldQueue.takePromoted(into: "live-joined")
             #expect(heldQueue.isEmpty)
             #expect(drained.promotedTokens[t1] == "live-joined")
@@ -3989,7 +4382,7 @@ struct LiveDelegationBridgeTests {
             #expect(bridge.ownedTurnID == "live-joined")
 
             actions.snapshot.liveTurnID = nil
-            actions.snapshot.settledTurns.append(.init(id: "live-joined", userText: "Check disk\n\nCheck memory", spokenReply: "Disk and memory look healthy."))
+            actions.snapshot.settledTurns.append(.init(id: "live-joined", userText: "Check disk\n\nCheck memory", answer: "Disk and memory look healthy."))
             let joinCompletedSync = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(joinCompletedSync)
             #expect(actions.spoken.map(\.0) == ["Disk and memory look healthy."])
@@ -4030,7 +4423,7 @@ struct LiveDelegationBridgeTests {
             #expect(!sepHeldSync)
 
             // Drain envelope #1 only.
-            actions.snapshot.settledTurns.append(.init(id: "live-pred-sep", userText: "Inspect host", spokenReply: "Old."))
+            actions.snapshot.settledTurns.append(.init(id: "live-pred-sep", userText: "Inspect host", answer: "Old."))
             let drained1 = heldQueue.takePromoted(into: "live-sep-1")
             #expect(heldQueue.envelopes.count == 1)
             #expect(drained1.promotedTokens == [t1: "live-sep-1"])
@@ -4043,7 +4436,7 @@ struct LiveDelegationBridgeTests {
 
             // Envelope #1 finishes while envelope #2 is still held -> MUST NOT speak or complete!
             actions.snapshot.liveTurnID = nil
-            actions.snapshot.settledTurns.append(.init(id: "live-sep-1", userText: "Check disk", spokenReply: "Disk 50% full."))
+            actions.snapshot.settledTurns.append(.init(id: "live-sep-1", userText: "Check disk", answer: "Disk 50% full."))
             let sep1SettledSync = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(!sep1SettledSync)
             #expect(actions.spoken.isEmpty)
@@ -4061,7 +4454,7 @@ struct LiveDelegationBridgeTests {
             #expect(bridge.ownedTurnID == "live-sep-2")
 
             actions.snapshot.liveTurnID = nil
-            actions.snapshot.settledTurns.append(.init(id: "live-sep-2", userText: "Check memory", spokenReply: "Memory is 8 GB free."))
+            actions.snapshot.settledTurns.append(.init(id: "live-sep-2", userText: "Check memory", answer: "Memory is 8 GB free."))
             let sep2CompletedSync = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(sep2CompletedSync)
             #expect(actions.spoken.map(\.0) == ["Memory is 8 GB free."])
@@ -4105,7 +4498,7 @@ struct LiveDelegationBridgeTests {
 
             if cancelAfterPromotion {
                 // Predecessor settles and steer #1 promotes to live-steer-1 (NO intervening sync before cancel).
-                actions.snapshot.settledTurns.append(.init(id: "live-pred", userText: "Run audit", spokenReply: "Partial."))
+                actions.snapshot.settledTurns.append(.init(id: "live-pred", userText: "Run audit", answer: "Partial."))
                 let drained = heldQueue.takePromoted(into: "live-steer-1")
                 for (tok, tid) in drained.promotedTokens { actions.snapshot.promotedHeldTurns[tok] = tid }
                 actions.snapshot.liveTurnID = "live-steer-1"
@@ -4167,7 +4560,7 @@ struct LiveDelegationBridgeTests {
             for item in TranscriptBuilder.build(stored) {
                 switch item {
                 case .user(let u): lastUser = u.text
-                case .assistant(let t): settled.append(.init(id: t.id, userText: lastUser, spokenReply: t.answer))
+                case .assistant(let t): settled.append(.init(id: t.id, userText: lastUser, answer: t.answer))
                 default: break
                 }
             }
@@ -4468,7 +4861,7 @@ struct LiveDelegationBridgeTests {
             for item in TranscriptBuilder.build(stored) {
                 switch item {
                 case .user(let u): lastUser = u.text
-                case .assistant(let t): settled.append(.init(id: t.id, userText: lastUser, spokenReply: t.answer))
+                case .assistant(let t): settled.append(.init(id: t.id, userText: lastUser, answer: t.answer))
                 default: break
                 }
             }
@@ -4654,7 +5047,7 @@ struct LiveDelegationBridgeTests {
             actions.snapshot.liveUserText = "Check backups"
             // Simulate a live assistant row appearing in settledTurns while still streaming.
             actions.snapshot.settledTurns = [
-                .init(id: "live-prov-snap", userText: "Check backups", spokenReply: "", wasInterrupted: false),
+                .init(id: "live-prov-snap", userText: "Check backups", answer: "", wasInterrupted: false),
             ]
 
             bridge.handleToolCall(name: "cancel_hermes", callID: "call-snap-cancel", arguments: nil, actions: actions)
@@ -4679,7 +5072,7 @@ struct LiveDelegationBridgeTests {
             actions.snapshot.liveTurnID = nil
             actions.snapshot.repurposedProvisionalTurns["live-prov-snap"] = repurposed
             actions.snapshot.settledTurns = [
-                .init(id: "live-prov-snap", userText: "Other device prompt", spokenReply: "Other reply.", wasInterrupted: false),
+                .init(id: "live-prov-snap", userText: "Other device prompt", answer: "Other reply.", wasInterrupted: false),
             ]
             let syncOnRepurposeAndSettle = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(syncOnRepurposeAndSettle)
@@ -4839,9 +5232,9 @@ struct LiveDelegationBridgeTests {
             actions.snapshot.redirectResolutions[steerToken] = .succeeded(successorTurnID: "live-steered-succ")
             actions.snapshot.liveTurnID = nil
             actions.snapshot.settledTurns = [
-                .init(id: "live-prov-steer", userText: "Other device", spokenReply: "Unrelated.", wasInterrupted: false),
-                .init(id: "live-owned-succ", userText: "Check disk", spokenReply: "Partial.", wasInterrupted: true),
-                .init(id: "live-steered-succ", userText: "Include /var only", spokenReply: "/var has 8 GB free.", wasInterrupted: false),
+                .init(id: "live-prov-steer", userText: "Other device", answer: "Unrelated.", wasInterrupted: false),
+                .init(id: "live-owned-succ", userText: "Check disk", answer: "Partial.", wasInterrupted: true),
+                .init(id: "live-steered-succ", userText: "Include /var only", answer: "/var has 8 GB free.", wasInterrupted: false),
             ]
             let finalSync = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(finalSync)
@@ -4930,8 +5323,8 @@ struct LiveDelegationBridgeTests {
             actions.snapshot.liveTurnID = nil
             actions.snapshot.promotedHeldTurns.merge(reconciled.promotedStoredTurns) { _, new in new }
             actions.snapshot.settledTurns = [
-                .init(id: "tm11", userText: "Inspect host", spokenReply: "Predecessor."),
-                .init(id: "tm13", userText: "Check  disk", spokenReply: "Root disk has 18 GB free."),
+                .init(id: "tm11", userText: "Inspect host", answer: "Predecessor."),
+                .init(id: "tm13", userText: "Check  disk", answer: "Root disk has 18 GB free."),
             ]
             let completed = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(completed)
@@ -4975,8 +5368,8 @@ struct LiveDelegationBridgeTests {
             actions.snapshot.liveTurnID = nil
             actions.snapshot.promotedHeldTurns.merge(reconciled.promotedStoredTurns) { _, new in new }
             actions.snapshot.settledTurns = [
-                .init(id: "tm11", userText: "Inspect host", spokenReply: "Predecessor."),
-                .init(id: "tm13", userText: coalesced, spokenReply: "Disk and /var look healthy."),
+                .init(id: "tm11", userText: "Inspect host", answer: "Predecessor."),
+                .init(id: "tm13", userText: coalesced, answer: "Disk and /var look healthy."),
             ]
             let completed = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(completed)
@@ -4995,7 +5388,7 @@ struct LiveDelegationBridgeTests {
                                   arguments: .object(["request": .string("Check disk")]), actions: actions)
             actions.snapshot.liveTurnID = nil
             actions.snapshot.settledTurns = [
-                .init(id: "live-rewritten", userText: "[gateway rewritten prompt]", spokenReply: "Done."),
+                .init(id: "live-rewritten", userText: "[gateway rewritten prompt]", answer: "Done."),
             ]
             let completed = bridge.sync(snapshot: actions.snapshot, actions: actions)
             #expect(completed)
@@ -6371,8 +6764,8 @@ struct LiveDelegationBridgeTests {
                 actions.snapshot.liveTurnID = nil
                 actions.snapshot.promotedHeldTurns = promotedHeldTurns
                 actions.snapshot.settledTurns = [
-                    .init(id: "live-lost-prov", userText: "Other device billing task", spokenReply: "Billing ok.", wasInterrupted: false),
-                    .init(id: "live-recovered-succ", userText: "Check disk", spokenReply: "Partial.", wasInterrupted: true),
+                    .init(id: "live-lost-prov", userText: "Other device billing task", answer: "Billing ok.", wasInterrupted: false),
+                    .init(id: "live-recovered-succ", userText: "Check disk", answer: "Partial.", wasInterrupted: true),
                 ]
                 let swallowed = bridge.sync(snapshot: actions.snapshot, actions: actions)
                 #expect(swallowed)

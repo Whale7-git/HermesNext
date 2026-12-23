@@ -61,17 +61,24 @@ def apply_composer_attachment_send_race(root):
         ),
         (
             "    func send() {\n"
+            "        // Before anything leaves the field: what's typed, an answer and an edited message too, stays\n"
+            "        // there and moves to the new chat.\n"
+            "        guard !holdsForFreshStart else { return }\n"
             "        if let target = helperSteerTarget, hasDraftText {",
             "    func send() {\n"
+            "        // Before anything leaves the field: what's typed, an answer and an edited message too, stays\n"
+            "        // there and moves to the new chat.\n"
+            "        guard !holdsForFreshStart else { return }\n"
             "        if deferSendWhileAttachmentsLoad({ [weak self] in self?.send() }) { return }\n"
             "        if let target = helperSteerTarget, hasDraftText {",
         ),
         (
             "    func sendFollowUp(_ mode: FollowUpMode? = nil) {\n"
-            "        guard editingQueued != nil || canSendFollowUp else { return }",
+            "        guard editingQueued != nil || canSendFollowUp, !holdsForFreshStart else { return }",
             "    func sendFollowUp(_ mode: FollowUpMode? = nil) {\n"
+            "        guard !holdsForFreshStart else { return }\n"
             "        if deferSendWhileAttachmentsLoad({ [weak self] in self?.sendFollowUp(mode) }) { return }\n"
-            "        guard editingQueued != nil || canSendFollowUp else { return }",
+            "        guard editingQueued != nil || canSendFollowUp, !holdsForFreshStart else { return }",
         ),
         (
             "    func editQueued(_ item: QueuedFollowUp) {\n"

@@ -48,6 +48,10 @@ protocol LiveVoiceTransport: AnyObject, Observable, Sendable {
     var onPersonTurn: ((UInt64?, String, Bool) -> Bool)? { get set }
     /// Incremental user transcript words.
     var onPersonWords: ((String) -> Void)? { get set }
+    /// Every spoken word of the call as the wire carries it, and whether it was said over the
+    /// voice. It feeds the captions and the call's transcript only: spoken approvals and
+    /// questions are answered through `onPersonTurn` alone (`docs/voice.md` §4.1b).
+    var onTranscript: ((LiveVoiceCallTranscript.Event, Bool) -> Void)? { get set }
     /// Observed whether the gateway supports `POST /api/audio/voice-live/release`.
     var onReleaseSupportObserved: ((Bool) -> Void)? { get set }
     /// Service ended the call (not user hang-up), classified as `EndReason`.
@@ -135,6 +139,17 @@ final class TalkSession: Identifiable, TalkDisplay {
     private(set) var engine: Engine = .hermesVoice
     private(set) var phase: Phase = .connecting
     private(set) var startedAt: Date?
+    /// Audio & Voice changed the engine or the voice and the call is coming back on it
+    /// (`docs/voice.md` §4.3c): the state line says "Reconnecting…" until it hears again.
+    private var isSwitchingVoice = false
+    /// The switch's start hasn't finished: the old engine still reads as running while it stops,
+    /// and the call holds at "Reconnecting…" rather than flash its old state.
+    @ObservationIgnored private var switchAwaitsStart = false
+    /// The first live engine the call ran on, so a call that later fell back to Hermes Voice can
+    /// name both on its card ("GPT-Live → Hermes Voice", `docs/voice.md` §4.3d).
+    private var firstLiveEngineTitle: String?
+    /// The latest switch, so an earlier one that wakes late gives up (a quick second change).
+    @ObservationIgnored private var switchGeneration = 0
     /// Why the gateway lost the last turn's words (`voice.transcribeLost`); its audio is kept for
     /// Try Again, and nothing empty is sent.
     private(set) var lostWords: String?
@@ -183,6 +198,14 @@ final class TalkSession: Identifiable, TalkDisplay {
     private(set) var stepsRun = 0
 
     let voice = HermesVoiceEngine()
+    /// Everything said in the call, whichever engine carried it (`docs/voice.md` §4.1b). It only
+    /// writes down: approvals and answers are decided by `LiveApprovalGate`, never from here.
+    @ObservationIgnored private var spoken = LiveVoiceCallTranscript()
+    /// The call's words that the chat doesn't have.
+    private(set) var spokenLines: [CallLine] = []
+    private(set) var spokenCaption = LiveVoiceCallTranscript.Caption()
+    /// Moves the caption while the voice gets through words that are already here.
+    @ObservationIgnored private var captionLoop: Task<Void, Never>?
     /// Live voice transport while an official live engine carries the call.
     private(set) var liveTransport: (any LiveVoiceTransport)?
 
@@ -279,6 +302,15 @@ final class TalkSession: Identifiable, TalkDisplay {
     }
 
     var isLiveMode: Bool { engine.isLive }
+
+    /// Where Audio & Voice reads and saves the call's voice (`docs/voice.md` §4.3c).
+    var voiceSettings: CallVoiceSettings? {
+        let liveEngine: VoiceLiveEngine? = if case .live(let running) = engine { running } else { nil }
+        return CallVoiceSettings(
+            setup: VoiceSetup.of(workspace), profile: conversation.botName,
+            backend: conversation.audioBackend?.client, runningEngine: liveEngine
+        )
+    }
 
     private var liveSupportsSpokenAnswers: Bool {
         liveTransport?.supportsVerifiedSpokenAnswers ?? true
@@ -448,20 +480,87 @@ final class TalkSession: Identifiable, TalkDisplay {
     var heard: String { liveTransport?.heard ?? voice.heard }
     var chat: ConversationModel? { conversation }
 
-    /// The call's lines so far, for the transcript sheet.
-    var transcriptLines: [TalkLine] {
+    /// The call's lines so far, with when each was said and the work before the Bot's words
+    /// (`docs/voice.md` §4.3a, §4.3b): the captions, the live Transcript and the call's card.
+    var transcriptLines: [CallLine] {
         let since = (startedAt ?? .now).addingTimeInterval(-2)
-        return conversation.rows.compactMap { item in
-            switch item {
-            case .user(let entry):
-                guard (entry.timestamp ?? .now) >= since else { return nil }
-                return TalkLine(id: entry.id, isUser: true, text: entry.text)
-            case .assistant(let turn):
-                guard (turn.startedAt ?? .now) >= since, !turn.answer.isEmpty else { return nil }
-                return TalkLine(id: turn.id, isUser: false, text: MarkdownDocument(parsing: turn.answer).spokenScript(descriptions: .app).text)
+        let chat = CallTranscript.lines(of: conversation.rows, since: since, callStart: startedAt) { spokenText(of: $0) }
+        return CallTranscript.merged(chat: chat, spoken: spokenLines)
+    }
+
+    /// Writes down what was said in the call (`docs/voice.md` §4.1b).
+    private func noteSpoken(_ event: LiveVoiceCallTranscript.Event, overVoice: Bool = false) {
+        spoken.apply(event, overVoice: overVoice)
+        // Audio arrives many times a second and only moves the caption, which its loop does.
+        if !event.isAudio { publishSpoken() }
+        guard captionLoop == nil, !ended, spoken.captionIsMoving(at: .now) else { return }
+        captionLoop = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(300))
+                guard let self, !Task.isCancelled else { return }
+                // Asked before publishing, so the last pass shows the caption at rest.
+                let isMoving = self.spoken.captionIsMoving(at: .now)
+                self.publishSpoken()
+                guard isMoving else { break }
+            }
+            self?.captionLoop = nil
+        }
+    }
+
+    private func publishSpoken() {
+        let lines = spoken.callLines(from: startedAt)
+        if lines != spokenLines { spokenLines = lines }
+        let caption = spoken.caption(at: .now, voiceIsTalking: isSpeaking)
+        if caption != spokenCaption { spokenCaption = caption }
+    }
+
+    /// A reply's words as said aloud, parsed once per length of the reply: captions read the
+    /// call's lines on every word, and parsing every turn's Markdown each time would add up.
+    private func spokenText(of turn: AssistantTurn) -> String {
+        guard !turn.answer.isEmpty else { return "" }
+        // A streaming reply's last sentence may be half a sentence: it stays open until the end.
+        let isWhole = turn.state != .streaming && turn.state != .waitingForApproval
+        if let cached = spokenCache[turn.id], cached.length == turn.answer.utf8.count, cached.isWhole == isWhole {
+            return cached.text
+        }
+        let sentences = MarkdownDocument(parsing: turn.answer).spokenScript(descriptions: .app).sentences.map(\.text)
+        let text = CallCaptions.joined(sentences, closesLast: isWhole)
+        spokenCache[turn.id] = (turn.answer.utf8.count, isWhole, text)
+        return text
+    }
+
+    @ObservationIgnored private var spokenCache: [String: (length: Int, isWhole: Bool, text: String)] = [:]
+
+    /// The line being said now, as captions show it (`docs/voice.md` §4.3a): whole words only,
+    /// what's settled, then what may still change. Nil outside listening, working and speaking,
+    /// where the call's single caption says what it needs.
+    var liveCaption: CaptionLine? {
+        // Naming the reply being said by its turn keeps it from showing twice: it is already one
+        // of the call's lines.
+        let turnID = (conversation.liveTurn ?? conversation.latestAssistantTurn)?.id
+        if liveTransport != nil {
+            switch phase {
+            case .listening, .connecting, .working, .speaking:
+                return spokenCaption.liveLine(voiceIsTalking: phase == .speaking, replyID: turnID, locale: TalkPreferences.language)
             default:
                 return nil
             }
+        }
+        switch phase {
+        case .listening, .connecting:
+            let settled = voice.heardFinal.trimmingCharacters(in: .whitespaces)
+            let changing = voice.heardVolatile.trimmingCharacters(in: .whitespaces)
+            guard SpokenAnswers.hasWords(settled + changing) else { return nil }
+            return CaptionLine(id: "live", isUser: true, settled: settled,
+                               unsettled: settled.isEmpty ? changing : " " + changing, isLive: true)
+        case .working:
+            guard SpokenAnswers.hasWords(voice.heard) else { return nil }
+            return CaptionLine(id: "live", isUser: true, settled: voice.heard, isLive: true)
+        case .speaking:
+            guard let reply = voice.player?.heardReply else { return nil }
+            return CallCaptions.hermesVoiceLine(said: Array(reply.said), next: reply.next, turnID: turnID, spoken: spokenLines)
+        default:
+            return nil
         }
     }
 
@@ -478,6 +577,7 @@ final class TalkSession: Identifiable, TalkDisplay {
     var status: String {
         switch phase {
         case .connecting:
+            if isSwitchingVoice { return String(localized: "Reconnecting…") }
             if let progress = voice.downloadProgress {
                 return String(localized: "Downloading speech model · \(Int(progress * 100))%")
             }
@@ -536,14 +636,18 @@ final class TalkSession: Identifiable, TalkDisplay {
     }
 
     /// The big words: settled, then still changing (lighter). While speaking, the sentence being
-    /// said, then the next one (lighter).
+    /// said, then the next one (lighter). On a live voice, its last words, then what the person
+    /// says over them (lighter, in quotes).
     var caption: (settled: String, lighter: String)? {
         switch phase {
         case .listening, .connecting:
             if isMuted, let at = voice.mutedSpeechAt, Date.now.timeIntervalSince(at) < 3 {
                 return (String(localized: "You’re muted"), "")
             }
-            if let liveTransport { return liveTransport.heard.isEmpty ? nil : (liveTransport.heard, "") }
+            if liveTransport != nil {
+                let heard = spokenCaption.short.user
+                return heard.isEmpty ? nil : (heard, "")
+            }
             let settled = voice.heardFinal.trimmingCharacters(in: .whitespaces)
             let changing = voice.heardVolatile.trimmingCharacters(in: .whitespaces)
             guard SpokenAnswers.hasWords(settled + changing) else { return nil }
@@ -551,13 +655,18 @@ final class TalkSession: Identifiable, TalkDisplay {
         case .reconnecting:
             return ("", String(localized: "The call picks up where it left off."))
         case .working:
-            if SpokenAnswers.hasWords(voice.heard) { return (voice.heard, "") }
+            let heard = liveTransport == nil ? voice.heard : spokenCaption.short.user
+            if SpokenAnswers.hasWords(heard) { return (heard, "") }
             return workingLine.map { ("", $0) }
         case .speaking:
-            if let liveTransport { return liveTransport.saying.isEmpty ? nil : (String(liveTransport.saying.suffix(160)), "") }
+            if liveTransport != nil {
+                let words = spokenCaption.short
+                if words.user.isEmpty { return words.voice.isEmpty ? nil : (words.voice, "") }
+                return words.voice.isEmpty ? (words.user, "") : (words.voice, String(localized: " “\(words.user)”"))
+            }
             guard let player = voice.player, let index = player.current, index < player.queued.count else { return nil }
-            let next = index + 1 < player.queued.count ? " " + player.queued[index + 1].text : ""
-            return (player.queued[index].text, next)
+            let next = index + 1 < player.queued.count ? " " + CallCaptions.joined([player.queued[index + 1].text]) : ""
+            return (CallCaptions.joined([player.queued[index].text]), next)
         case .approval:
             return (String(localized: "I need your OK to \(VisibleText.of(approvalSubject))."), "")
         case .question:
@@ -807,6 +916,12 @@ final class TalkSession: Identifiable, TalkDisplay {
         announcement?.cancel()
         follower.end()
         let hadTransport = liveTransport != nil
+        captionLoop?.cancel()
+        captionLoop = nil
+        // Words the person was in the middle of when the call ended were heard too.
+        if !hadTransport, phase == .listening || phase == .working { keepUnsent(voice.heard) }
+        spoken.finish()
+        publishSpoken()
         let endedEngineTitle: String? = if case .live(let liveEngine) = engine { liveEngine.title } else { nil }
         liveTransport?.close()
         liveTransport = nil
@@ -824,11 +939,51 @@ final class TalkSession: Identifiable, TalkDisplay {
             if let backend { await backend.client.ttsLease("app:talk", active: false, profile: backend.profile) }
         }
         guard let startedAt else { return nil }
+        let endedAt = Date.now
+        // A step still running when the call ends is kept as done, so the card stops counting.
+        let lines = CallTranscript.settled(transcriptLines.filter { !$0.text.isEmpty || $0.work != nil }, at: endedAt)
         return CallRecord(
             id: id, session: conversation.sessionID, botName: conversation.botName, title: speakerName,
-            startedAt: startedAt, endedAt: .now, turns: spokenTurns, approvals: approvalsAnswered, steps: stepsRun,
-            engineTitle: endedEngineTitle, endReasonRaw: reason?.rawValue
+            startedAt: startedAt, endedAt: endedAt, turns: spokenTurns, approvals: approvalsAnswered, steps: stepsRun,
+            engineTitle: endedEngineTitle, endReasonRaw: reason?.rawValue, lines: lines,
+            startedEngineTitle: firstLiveEngineTitle
         )
+    }
+
+    /// Audio & Voice saved a new engine or voice (`docs/voice.md` §4.3c): the call reconnects on it
+    /// at once, and the turns so far go along as history, as when it started.
+    func reconnectVoice() {
+        guard !ended, startedAt != nil else { return }
+        switchGeneration += 1
+        let generation = switchGeneration
+        isSwitchingVoice = true
+        switchAwaitsStart = true
+        approvalGate.setCallActive(false)
+        approvalPromptCoordinator.reset()
+        let transport = liveTransport
+        liveTransport = nil
+        transport?.close()
+        // Nothing said so far goes on in the next connection.
+        spoken.finish()
+        publishSpoken()
+        delegationBridge.reset()
+        engine = .hermesVoice
+        if transport == nil {
+            LiveVoiceGrantStore.shared.invalidate(workspaceID: workspace.id, profile: conversation.audioBackend?.profile)
+        }
+        let wasMuted = voice.isMuted
+        Task { [weak self] in
+            guard let self else { return }
+            await self.voice.stopSpeaking()
+            await self.voice.stop()
+            guard !self.ended, generation == self.switchGeneration else { return }
+            // Stopping the audio unmutes it; a muted call comes back muted.
+            if wasMuted { self.voice.setMuted(true) }
+            self.updatePhase()
+            await self.startEngine()
+            if generation == self.switchGeneration { self.switchAwaitsStart = false }
+            self.updatePhase()
+        }
     }
 
     /// Mute is the microphone only: the Bot carries on, and unmuting carries on from there.
@@ -1211,6 +1366,10 @@ final class TalkSession: Identifiable, TalkDisplay {
             guard let self, let transport, self.liveTransport === transport else { return }
             self.delegated(id, prompt: prompt, context: context)
         }
+        transport.onTranscript = { [weak self, weak transport] event, overVoice in
+            guard let self, let transport, self.liveTransport === transport else { return }
+            self.noteSpoken(event, overVoice: overVoice)
+        }
         transport.onToolCall = { [weak self, weak transport] name, callID, arguments in
             guard let self, let transport, self.liveTransport === transport else { return }
             self.handleLiveToolCall(name: name, callID: callID, arguments: arguments)
@@ -1233,6 +1392,7 @@ final class TalkSession: Identifiable, TalkDisplay {
         }
         self.liveTransport = transport
         self.engine = .live(liveEngine)
+        if firstLiveEngineTitle == nil { firstLiveEngineTitle = liveEngine.title }
         // Propagate any mute state toggled before installation or between Auto attempts before
         // capture and audio send loops start.
         transport.setMuted(voice.isMuted)
@@ -1248,6 +1408,7 @@ final class TalkSession: Identifiable, TalkDisplay {
             transport.close()
             throw error
         }
+        voiceSetup.noteLiveCallConnected(engine: liveEngine, profile: botProfile)
         approvalGate.setCallActive(transport.state == .live)
         voice.cue(.start)
         updatePhase()
@@ -1395,20 +1556,27 @@ final class TalkSession: Identifiable, TalkDisplay {
                 let outcome = session.conversation.submitDelegatedTurn(
                     text, voice: VoiceTurn(isVoiceTurn: false, context: context, aside: aside)
                 )
-                if outcome != .rejected { session.spokenTurns += 1 }
+                if outcome != .rejected {
+                    session.spokenTurns += 1
+                    session.noteSpoken(.delegated(prompt: text))
+                }
                 return outcome
             }
         }
 
         func updateOwnedQueued(id queuedID: UUID, text: String, aside: VoiceAside) -> Bool {
             MainActor.assumeIsolated {
-                session.conversation.updateQueued(id: queuedID, text: text, aside: aside)
+                guard session.conversation.updateQueued(id: queuedID, text: text, aside: aside) else { return false }
+                session.noteSpoken(.delegated(prompt: text))
+                return true
             }
         }
 
         func redirectOwnedTurn(id turnID: String, delegationID: String?, text: String, aside: VoiceAside) -> LiveDelegationBridge.RedirectOutcome {
             MainActor.assumeIsolated {
-                session.conversation.redirectOwnedTurn(id: turnID, delegationID: delegationID, text: text, aside: aside)
+                let outcome = session.conversation.redirectOwnedTurn(id: turnID, delegationID: delegationID, text: text, aside: aside)
+                if outcome != .rejected { session.noteSpoken(.delegated(prompt: text)) }
+                return outcome
             }
         }
 
@@ -1454,40 +1622,25 @@ final class TalkSession: Identifiable, TalkDisplay {
             }
         }
 
+        func spokenReply(for answer: String) -> String {
+            MainActor.assumeIsolated {
+                MarkdownDocument(parsing: answer)
+                    .spokenScript(detail: TalkPreferences.codeAndTables, descriptions: .app).text
+            }
+        }
+
         func speakVerbatim(_ text: String, delegationID: String?) -> Bool {
             MainActor.assumeIsolated {
-                transport.speakVerbatim(text, delegationID: delegationID)
+                guard transport.speakVerbatim(text, delegationID: delegationID) else { return false }
+                // The chat has this reply: the voice reading it out isn't another line.
+                session.noteSpoken(.relayed(text))
+                return true
             }
         }
     }
 
     private func delegationSnapshot() -> LiveDelegationBridge.ConversationSnapshot {
-        var settled: [LiveDelegationBridge.SettledTurn] = []
-        var lastUserText = ""
-        for item in conversation.rows {
-            switch item {
-            case .user(let entry):
-                lastUserText = entry.text
-            case .assistant(let turn):
-                // `conversation.rows` includes the currently streaming `liveTurn`; only settled
-                // turns belong in `settledTurns` so an active provisional row never prematurely
-                // cleans up pending cancellation tracking before its receipt arrives.
-                let interrupted: Bool
-                switch turn.state {
-                case .complete, .failed:
-                    interrupted = false
-                case .stopped:
-                    interrupted = true
-                case .streaming, .waitingForApproval:
-                    continue
-                }
-                let spoken = MarkdownDocument(parsing: turn.answer)
-                    .spokenScript(detail: TalkPreferences.codeAndTables, descriptions: .app).text
-                settled.append(.init(id: turn.id, userText: lastUserText, spokenReply: spoken, wasInterrupted: interrupted))
-            default:
-                break
-            }
-        }
+        let (settled, lastUserText) = LiveDelegationBridge.settledTurns(in: conversation.rows)
         let liveTurn = conversation.liveTurn
         let liveUserText: String? = liveTurn != nil ? lastUserText : nil
         let promotedQueuedID: UUID? = (liveTurn?.id != nil && conversation.lastPromotedTurnID == liveTurn?.id)
@@ -1620,6 +1773,9 @@ final class TalkSession: Identifiable, TalkDisplay {
     private func deliver(_ words: String, endedAt: TimeInterval) {
         // Noise the transcriber wrote down as "." is nobody's turn.
         guard SpokenAnswers.hasWords(words) else { return }
+        // An answer, "stop" or a goodbye never reaches the chat, so the call keeps it, written
+        // down before anything the call says back.
+        func keep() { noteSpoken(.userFinal(words, itemID: nil)) }
         // Said while the call is ending: another goodbye is dropped, anything else carries on.
         if closing.isEnding {
             if closing.another(words) { return }
@@ -1632,24 +1788,31 @@ final class TalkSession: Identifiable, TalkDisplay {
         }
         // A closing ends the call, and isn't sent. Never while the Bot speaks: what's heard
         // then may be its own words.
-        if endsByVoice(words, overBot: isSpeaking) { return }
+        if endsByVoice(words, overBot: isSpeaking) {
+            keep()
+            return
+        }
         noteShownApproval()
         if let approval = conversation.pendingApproval {
+            keep()
             answer(approval, with: words)
             return
         }
         if clarifying != nil {
+            keep()
             answerClarify(with: words)
             return
         }
         if conversation.requests.contains(where: { !canAnswerRequestByVoice($0) }) {
+            keep()
             // Secrets, sudo and sign-ins are typed, never spoken.
-            say(String(localized: "I need you to type that. It's on the card."))
+            ask(String(localized: "I need you to type that. It's on the card."))
             return
         }
         if TalkEars.isStopPhrase(words), words.split(separator: " ").count <= 3 {
             // "Stop" is said to the call, not to Hermes: it stopped the voice already, and it
             // stops a turn still working. It isn't sent as a message.
+            keep()
             if conversation.isWorking, conversation.pendingApproval == nil { conversation.stop() }
             return
         }
@@ -1660,6 +1823,7 @@ final class TalkSession: Identifiable, TalkDisplay {
             speechEndedAt = endedAt
             voice.cue(.sent)
         } else {
+            keep()
             phase = .offline
         }
     }
@@ -1864,8 +2028,26 @@ final class TalkSession: Identifiable, TalkDisplay {
         #if os(macOS)
         guard prefersSpeaker else { return }
         #endif
-        voice.speak([SpokenSentence(text: line, block: 0, range: 0..<0)])
+        // A note between a reply's sentences belongs to it; one before them stands alone.
+        voice.speak([SpokenSentence(text: line, block: 0, range: 0..<0, startsReply: !replyStarted)])
         voice.finishSpeaking()
+    }
+
+    /// What the call itself asks out loud, in its transcript as on a live voice.
+    private func ask(_ line: String) {
+        #if os(macOS)
+        guard prefersSpeaker else { return }
+        #endif
+        noteSpoken(.voiceFinal(line, itemID: nil))
+        say(line)
+    }
+
+    /// Hermes Voice's words that were still being heard as the call ended.
+    private func keepUnsent(_ words: String) {
+        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard SpokenAnswers.hasWords(words),
+              transcriptLines.last(where: \.isUser)?.text.trimmingCharacters(in: .whitespacesAndNewlines) != words else { return }
+        noteSpoken(.userFinal(words, itemID: nil))
     }
 
     // MARK: Approvals and questions
@@ -1941,7 +2123,7 @@ final class TalkSession: Identifiable, TalkDisplay {
         if let transport = liveTransport {
             _ = transport.speakVerbatim(line, delegationID: delegationBridge.activeDelegationID)
         } else {
-            say(line)
+            ask(line)
         }
     }
 
@@ -1987,7 +2169,7 @@ final class TalkSession: Identifiable, TalkDisplay {
                 } else {
                     announced.insert(approval.id)
                     noteShownApproval()
-                    say(String(localized: "I need your OK to \(VisibleText.of(approvalSubject))."))
+                    ask(String(localized: "I need your OK to \(VisibleText.of(approvalSubject))."))
                 }
             }
         } else {
@@ -2121,9 +2303,11 @@ final class TalkSession: Identifiable, TalkDisplay {
 
     private func updatePhase() {
         defer { followWorking() }
+        // The voice falls silent with no event of its own, and its last words leave the caption then.
+        if liveTransport != nil, !ended { publishSpoken() }
         if !engine.isLive { noteShownApproval() }
         approvalGate.setCallActive(!ended && liveTransport?.state == .live)
-        let next: Phase
+        var next: Phase
         switch voice.state {
         case .denied: next = .noMicrophone
         case .failed(let message): next = .failed(message)
@@ -2151,6 +2335,13 @@ final class TalkSession: Identifiable, TalkDisplay {
             } else {
                 next = .listening
             }
+        }
+        if isSwitchingVoice {
+            switch next {
+            case .noMicrophone, .failed: break
+            default: if switchAwaitsStart { next = .connecting }
+            }
+            if next != .connecting { isSwitchingVoice = false }
         }
         guard next != phase else { return }
         phase = next
@@ -2228,9 +2419,26 @@ struct CallRecord: Codable, Identifiable, Hashable {
     /// Why the service ended the call (`connection_lost`, `closed`, `session_limit`), nil when
     /// the person ended it.
     var endReasonRaw: String? = nil
+    /// What each side said and when, kept on the device that made the call (`docs/voice.md`
+    /// §4.3d); nil for calls from before lines were kept, and on other devices.
+    var lines: [CallLine]? = nil
+    /// The first live engine the call ran on, when it differs from where it ended (a fallback or
+    /// a switch in Audio & Voice); nil otherwise and for older calls.
+    var startedEngineTitle: String? = nil
 
+    /// The call was a conversation, even when none of it was passed on to Hermes.
+    var hasWords: Bool { lines?.contains { !$0.text.isEmpty } ?? false }
     var endReason: VoiceLiveCall.EndReason? { endReasonRaw.flatMap(VoiceLiveCall.EndReason.init(rawValue:)) }
     var duration: TimeInterval { endedAt.timeIntervalSince(startedAt) }
+}
+
+/// The call's voice settings for Audio & Voice (`docs/voice.md` §4.3c): the gateway's voice setup,
+/// the Bot's profile, the backend its voice is read from, and the live engine the call runs on.
+struct CallVoiceSettings {
+    let setup: VoiceSetup
+    let profile: String?
+    let backend: BackendClient?
+    let runningEngine: VoiceLiveEngine?
 }
 
 /// What the Talk views read (`TalkScreen`, `TalkPanel`, `CallPill`): a call, or a staged one in the
@@ -2242,6 +2450,8 @@ protocol TalkDisplay: AnyObject, Observable {
     var figureAppearance: BotAppearance { get }
     var engineName: String { get }
     var isLiveMode: Bool { get }
+    /// Where Audio & Voice reads and saves the call's voice; `nil` where there's no gateway.
+    var voiceSettings: CallVoiceSettings? { get }
     var startedAt: Date? { get }
     var status: String { get }
     var caption: (settled: String, lighter: String)? { get }
@@ -2268,10 +2478,14 @@ protocol TalkDisplay: AnyObject, Observable {
     var chat: ConversationModel? { get }
     var route: AudioRoute { get }
     var heard: String { get }
-    var transcriptLines: [TalkLine] { get }
+    var transcriptLines: [CallLine] { get }
+    /// The line being said now, for the captions (`docs/voice.md` §4.3a).
+    var liveCaption: CaptionLine? { get }
     func toggleMute()
     func interrupt()
     func retry()
+    /// Reconnects on the engine and voice just saved (`docs/voice.md` §4.3c).
+    func reconnectVoice()
     func respond(_ choice: ApprovalChoice, to approval: ApprovalRequest)
     func dismissLiveNotice()
     func performLiveNoticeAction()
@@ -2287,12 +2501,6 @@ protocol TalkDisplay: AnyObject, Observable {
         isMeasurementPending: Bool
     )
     func clearApprovalPresentation(id: String, presentationToken: UUID)
-}
-
-struct TalkLine: Identifiable, Hashable {
-    var id: String
-    var isUser: Bool
-    var text: String
 }
 
 /// Memory-only pre-warm token grant store for socket live voice engines (`docs/voice.md` §4.1a).

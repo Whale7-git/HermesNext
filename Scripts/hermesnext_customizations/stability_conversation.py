@@ -61,6 +61,7 @@ def apply_resting_and_local_items_fix(root):
     /// Try Again on a command that didn't run (`docs/errors.md` §8.6): its card goes and the
     /// command runs again.
     func retryCommand(_ entry: CommandEntry) {
+        guard !holdsForFreshStart else { return }
         removeLocal(entry.id)
         runCommand(entry.name, argument: entry.argument)
     }
@@ -163,6 +164,7 @@ def apply_resting_and_local_items_fix(root):
     /// Try Again on a command that didn't run (`docs/errors.md` §8.6): its card goes and the
     /// command runs again.
     func retryCommand(_ entry: CommandEntry) {
+        guard !holdsForFreshStart else { return }
         removeLocal(entry.id)
         runCommand(entry.name, argument: entry.argument)
     }

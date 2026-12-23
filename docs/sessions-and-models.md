@@ -39,7 +39,7 @@ swipe back; on iPad and the Mac it is the sidebar beside the chat (`docs/design-
 |---|---|---|
 | Chat list | `GET /api/sessions?limit&offset` | Refreshes ask for at least 50 rows (more once the list has grown, at most 200); scrolling to the end loads 50 more while `has_more`. Pinned rows are back-filled outside the page. Rows with `is_internal_child` are left out, and Hermes leaves out archived ones. Refreshed on connect, when the app comes to the front, on pull to refresh, after `sessions.changed` (at most every 3 s), and every 15 s while the list is on screen without Bot Mode |
 | Order | local | Pinned first, then by activity, newest first; no date sections (`BotWorkspace.inboxSessions`). Chats that belong to a project are left out of the list unless pinned, an Only filter is on or Show is Other Platforms or Scheduled Tasks (`docs/projects.md` §2) |
-| Which chats | local | By the row's `source` (`SessionOrigin`): the list starts with this app's chats (no source, `api_server`, `desktop`, `hermes_app`, `gui`) and the ones the person pinned. The filter's Show section picks All Chats, Other Platforms (`cli`, `tui`, `telegram`, `discord`, `acp`, `kanban`…) or Scheduled Tasks (`cron`) instead (`docs/inbox.md` §5). All Chats leaves scheduled runs out: Hermes makes one per run, so a frequent task would bury the chats; runs with something in them show only under Scheduled Tasks, and empty ones nowhere. Search finds every chat, and scheduled runs only under its Tasks filter |
+| Which chats | local | By the row's `source` (`SessionOrigin`): by default the list holds this app's chats (no source, `api_server`, `desktop`, `hermes_app`, `gui`) and the ones the person pinned. A row Hermes Agent 1.0 stores as `source` `local` is read by its `created_source` (a Desktop/app chat is `desktop` or `gui`; `cli`/`tui`/`acp` are Other Platforms). The filter's Show section picks All Chats, Other Platforms (`cli`, `tui`, `telegram`, `discord`, `acp`, `kanban`…) or Scheduled Tasks (`cron`) instead, and the device keeps the choice, and the Only filters of Chats and Bots, for each gateway across launches (`docs/inbox.md` §5); a new gateway starts with This App and no Only. All Chats leaves scheduled runs out: Hermes makes one per run, so a frequent task would bury the chats; runs with something in them show only under Scheduled Tasks, and empty ones nowhere. Search finds every chat, and scheduled runs only under its Tasks filter |
 | Row | local | Two lines: title and time, then the last message or what's happening, then what's new (count, dot, needs-you hand). Read state, counts, the activity line, filters and swipes: `docs/inbox.md` |
 | Read state | The dashboard's `GET /api/sessions?order=recent` | `unread`, `last_read_at` and `last_active` are only on the dashboard's rows (Bot Mode); without it the device keeps its own watermarks (`docs/inbox.md` §1) |
 | Mark as Read / Unread | `PATCH /api/sessions/{id} {unread}` | One mark per chat, shared by every device; menu, leading swipe, ⇧⌘U (`docs/inbox.md` §1) |
@@ -105,9 +105,29 @@ Not built yet: truncating retries (`prompt.submit {truncate_before_row_id, confi
 | Usage | the turn's `usage` | Over the gateway, `message.complete` carries `input`, `output`, `total`, `cost_usd`, `context_used`, `context_max` and `context_percent`. API server runs report token counts only. Show Usage in the reply menu opens the usage footer (a setting shows it under every reply) |
 | "This chat is 86% full" (`contextNotice`) | `context_percent` of the newest reply | Shown under the newest finished reply at 80% or more, so only for gateway turns. Its Compact button runs `/compress` |
 | Compact (normal chat) | `slash.exec {session_id, command: "compress"}` | Like any gateway command, it shows a command card with Hermes's answer. `/compact` is an alias |
-| Compact Chat (Bot Chat) | `session.compress {session_id}`; with the session authority (Hermes 1.0, which answers `session.compress` -32601) `session.mutate {operation: "compress", payload: {}}` with the chat's `expected_revision` and `expected_generation`, which compress must carry, read first and retried once after a lost race (`SessionMutation`, [chat.md](chat.md) §4) | From the Bot's … menu, `/compact`, `/compress`, `/new` or `/reset`. Waits up to 300 s, reloads the transcript when something was removed and shows `summary.headline`, then `summary.note` when Hermes adds one, as a quiet line. The chat keeps its id: Hermes compacts in place. A refusal (`session_busy`: "Hermes is still writing a reply in this chat. Compact it when the reply is done.") shows "Couldn't compact this chat" with Details, whose card has Try Again |
+| Compact Chat (Bot Chat) | `session.compress {session_id}`; with the session authority, `session.mutate {operation: "compress", payload: {}}` | From the Bot's … menu, `/compact`, `/compress`, `/new` or `/reset`. Shows Hermes's summary as a quiet line. The chat stays the same chat in the app, wherever Hermes keeps the compacted messages (Compact Chat, below) |
 | `/status` and other gateway commands | `slash.exec`, else `command.dispatch` | See `docs/commands-and-references.md`. Without the gateway, a command card says it runs over Bot Mode |
 | Goal bar | `/goal <text>` runs on the gateway; ✕ sends `slash.exec {command: "goal clear"}` | The bar shows what was set on this device, stored per chat in `UserDefaults`. `/goal clear`, `stop`, `off` or `done` clears it |
+
+**Compact Chat (Bot Chat).**
+
+- **The call.** The session authority (Hermes 1.0) answers `session.compress` with -32601, so the app
+  sends `session.mutate` instead. Compress must carry the chat's `expected_revision` and
+  `expected_generation`: they're read first, and the call is retried once after a lost race
+  (`SessionMutation`, [chat.md](chat.md) §4).
+- **The answer.** The app waits up to 300 s. When something was removed it reloads the transcript, then
+  it shows `summary.headline`, and `summary.note` when Hermes adds one.
+- **`compression.in_place: true`** (Hermes's default): the compacted messages stay in the same stored
+  session. `target_session_id` doesn't change.
+- **`compression.in_place: false`**: Hermes ends the stored session and goes on in a new child session,
+  which `target_session_id` names.
+- **The reload is the same for both.** The app asks for `/api/sessions/{id}/messages` with the id it
+  holds and `include_compacted=true`, and doesn't need `target_session_id`: Hermes follows the id to the
+  child and answers with the messages from before the compaction and the child's own. With the session
+  authority the answer keeps the chat's id. Without it the answer carries the child's id, which the app
+  takes over.
+- **A refusal** (`session_busy`: "Hermes is still writing a reply in this chat. Compact it when the reply
+  is done.") shows "Couldn't compact this chat" with Details, whose card has Try Again.
 
 Not built yet:
 

@@ -4,7 +4,10 @@ Everything the app hears and says: dictation, voice messages, Listen (replies re
 Talk (calls with a Bot), and the one audio coordinator under them. The design is in the design
 project (`docs/voice.md`, `blocks/audio.elyx`, `screens/iphone/talk.elyx`,
 `voice-messages.elyx`, `voice-settings.elyx`, `screens/ipad/talk.elyx`, `screens/mac/talk.elyx`,
-`flows/voice.elyx`). Section numbers here match it, so code can cite `docs/voice.md §n`.
+`flows/voice.elyx`). Section numbers here match it, so code can cite `docs/voice.md §n`. Live
+captions, the live Transcript, Audio & Voice in a call, the call's transcript in the chat, the
+scrubbing waveform, the Listen bar and the voice-reactive rings (§2, §3, §4.3a to §4.3e) have no
+design file: their spec is the text here, with its component names, sizes and tokens.
 
 Code: `App/Audio/` (the engine paths: `SpeechInput`, `SpokenPlayer`, `DeviceVoice`,
 `HermesVoiceEngine`, `RealtimeTalk`, `RealtimeSocketTalk`, `GeminiLiveTalk`),
@@ -24,6 +27,14 @@ gate, turn-taking, spoken answers, which reply is read),
 - Polite by default: nothing records unless you hold or tap; replies speak by themselves only
   when you spoke first and the audio is private.
 - On the device first: transcription runs on the device.
+- One look for sound: a waveform is rounded 3 pt bars with a 2 pt gap, `ink` for what was played
+  or is live and `text-tertiary` for the rest, in a voice message, the recorder, the Listen bar and
+  a call alike. Content sits on solid fills (`surface`, `sheet-cell`); only what floats over it
+  (the Listen bar, the call pill, the iPad panel) is glass.
+- Motion follows sound and stops when it means nothing: decorative motion (rings, the aura,
+  sliding captions) stops with `pausesDecorativeMotion` (which includes Low Power Mode) and with
+  Reduce Motion; what the person needs to see (a level while they record, the playhead) keeps
+  drawing, without animating between values under Reduce Motion.
 
 ## 2. Voice messages
 
@@ -100,6 +111,23 @@ messages from other devices are fetched as they come into view (`GET /api/files/
 in the same cache).
 VoiceOver reads it as one element with Play/Pause, adjust (±5 s) and Speed.
 
+**The recording waveform** (`recorder`, `recorderLocked`): one bar per 50 ms level, newest on the
+right, `ink` while it records and `text-tertiary` while paused; it scrolls left as it grows and
+keeps 28 pt of height (bars 4 to 28 pt, the quietest at 4). It's the person's own level, so it
+keeps drawing in Low Power Mode; under Reduce Motion new bars appear without the scroll easing.
+In Review it becomes the scrubbing waveform below, the whole recording fitted to its width.
+
+**Scrubbing** (`voiceMessageScrubbing`, the bubble and Review alike): dragging along the waveform
+shows a playhead under the finger, a 2 pt `ink` line 34 pt tall with rounded ends. The three bars
+nearest it rise to 24, 22 and 18 pt (or their own height when taller; in proportion on the Bot's
+20 pt strip), dropping back as it moves on, and the length reads the scrub position ("0:06") in
+`text-primary` with tabular figures. A light haptic marks each whole second and a firmer one each
+end; nothing plays while the finger is down, and letting go plays from there when it was playing. On
+the Mac the pointer drags it the same way and the arrow keys move it 5 s while the bubble has focus.
+In Review the knob gives way to the playhead while the finger is down. Reduce Motion keeps the bars
+at their height and moves only the playhead; Increase Contrast draws the unplayed bars in
+`text-secondary`.
+
 **A Bot's audio** (`listenStrip`, `ListenStrip`): a reply's `MEDIA:<path>` line with an audio
 extension (Hermes's list: ogg, opus, mp3, m2a, wav, m4a, flac) becomes a strip before the reply's
 words, played from `/api/files/stream`. `[[audio_as_voice]]` (the `text_to_speech` tool) makes
@@ -163,6 +191,30 @@ reply's language reads on (`DeviceVoice`).
   changes the reply being read at once, from the word it's at, and saves the new speed as the
   default; paused, it stays paused and plays on at the new speed. A speed changed in Settings
   reaches the button and the reading the same way, without a relaunch.
+- **The Listen bar** is the mini player's layout, the same on every device (`listenBar`): a glass
+  capsule 62 pt tall, up to 382 pt wide on iPhone. On the left the Bot's 30 pt face; then two
+  lines, who and what ("Hermes · Listening", "Hermes · Paused", caption1 semibold,
+  `text-secondary`) and the sentence (subheadline, `text-primary`, one line, truncated at the
+  end), with a 3 pt progress line under them (`control-fill` track, `ink` for what was read,
+  counted in sentences of the reply, as the gateway gives no timings). Then the controls in one
+  order everywhere: Back 15 s (`gobackward.15`), Play/Pause (34 pt `ink` circle, `on-ink` glyph),
+  Ahead 15 s (`goforward.15`, 34 pt `control-fill` circle), the speed ("1.5×", footnote semibold,
+  tabular) and Close (`xmark`). Every control is at least 44 pt to touch. On iPhone the one row
+  leaves Ahead out: five controls would leave the sentence about ten letters. Ahead stays in Now
+  Playing, on the Lock Screen and in the two-row bar at accessibility sizes.
+- **Wide** (`listenBarWide`, iPad and Mac, 560 pt wide): the same, with "4 of 12" (sentences,
+  caption1 semibold, `text-secondary`, tabular) beside the progress line. A click or drag on the
+  line goes to that sentence. On the Mac, while the chat (not its field) has focus, Space plays
+  and pauses and ⌘← and ⌘→ go back and ahead; in a field, a web page (an artifact, a preview,
+  the browser) or a shared screen they keep their usual meaning, and other windows (Talk's
+  included) keep theirs. Every control has a tooltip.
+- **At accessibility sizes** the bar becomes two rows: the face, who and the sentence (two lines)
+  on top, the five controls spread under it at their largest size; the progress line stays.
+  VoiceOver reads the bar as "Listening to <Bot>" with the sentence as its value and Play/Pause,
+  Back, Ahead, Speed and Close as its own elements. Increase Contrast adds a 1 pt `separator` edge
+  (the theme has no glass stroke of its own) and draws the unread track in `text-tertiary`. Nothing
+  in the bar animates while it reads; the progress line steps from sentence to sentence (without
+  easing under Reduce Motion).
 - Back 15 s goes to the sentence that was playing then; Ahead skips sentences worth about 15 s.
 - Now Playing (`NowPlayingPublisher`): the chat's title, the Bot, its face as artwork, Play/Pause,
   Back/Ahead 15 s, Stop and the speed (the same five steps; a speed between them goes to the
@@ -294,6 +346,50 @@ remains the brain for delegated work:
   in `screens/ipad/talk-live-ax5.elyx`). On the Mac's largest size the words wrap inside the panel,
   which keeps its width (`macTalkLiveFallbackLargest`, `macTalkLiveApprovalLargest`,
   `macTalkReconnectingLargest` in `screens/mac/talk-live-largest.elyx`).
+
+### 4.1b What a call writes down
+
+A live voice answers small talk and quick questions itself. Only what it hands to Hermes reaches
+the chat, so the call keeps its own record of every spoken word (`LiveVoiceCallTranscript`, in
+HermesKit). `TalkSession` owns one for the whole call, across reconnects and engine changes. The
+captions (§4.3a), the live Transcript (§4.3b) and the call's card (§4.3d) all read it.
+
+It authorizes nothing. Spoken approvals and answers go through `LiveApprovalGate` and the turn
+coordinators alone, which drop words that come late or can't be tied to the start of an answer.
+Dropping them is right there and wrong in a transcript, so the two hear the same events separately
+and neither reads the other.
+
+| Engine | Your words | The voice's words | Cut off |
+|---|---|---|---|
+| GPT-Live | Deltas with their place in the audio; a repeated stretch counts once | Deltas | Kept whole: WebRTC plays the audio, so the app doesn't know how much was heard |
+| Grok Voice | Guesses at the whole utterance (`input_audio_transcription.updated`), each replacing the last, then the final words | Deltas, then the whole reply | Ends at the last whole word heard |
+| ElevenLabs | Deltas, then the final words | Deltas, then the whole reply | Ends at the last whole word heard |
+| Gemini Live | Deltas | Deltas | Ends at the last whole word heard |
+| Hermes Voice | Already messages in the chat. Answers to a card, "stop" and a goodbye, which never get there, are kept here, and so are words still being heard as the call ends | Replies are already in the chat; what the call itself asks is kept here | As the chat has it |
+
+- **Late words are kept.** Words that arrive after the voice has started to answer still join the
+  utterance they belong to, by its item. Words without an item join it for 3 s.
+- **Nothing shows twice.** An utterance Hermes takes as a request is a message in the chat, so its
+  spoken line goes. A reply the voice reads out for Hermes is in the chat too, and is recognized
+  by its words.
+- **A request can come before its words.** Hermes may have it before the engine has written it down.
+  The small talk before it stays a line, and the request's own words, when they arrive in the next
+  5 s, don't become one. When the app can't tell whether words belong to a request, it keeps them:
+  a line shown twice is better than one lost.
+- **In the order it was said.** With Hermes Voice an answer to a card is written down before the
+  next question the call asks. When something was said while a turn worked (the questions it asked,
+  small talk), the turn's steps stay where the work began and its words come after what was said.
+- **"Mm-hm" isn't a line.** Up to three words of nodding along, said over the voice, are left out,
+  unless the voice had just asked something.
+- **A reply you talk over** ends in "…" after the last whole word you heard. One the service itself
+  stops early keeps the words it had said, as they came.
+- **Only the call's own lines.** A routine, another Bot or automation can write into the chat while
+  you talk. That message isn't yours and its reply isn't read out, so neither is in the call's
+  transcript or its summary. Both stay in the chat, outside the call's card (§4.3d).
+- **Hanging up loses nothing.** The end of a call, a reconnect and a change of engine all keep the
+  lines still being said.
+
+Grok's guesses are for reading only. An approval waits for the final words, as before.
 
 ### 4.2 The audio graph (Hermes Voice)
 
@@ -479,13 +575,253 @@ remains the brain for delegated work:
   Hermes's last reply when it's short enough to be one; otherwise the device writes it with the
   Foundation Models framework from the last 12,000 characters of the transcript, labelled
   "Summary by Apple Intelligence". No audio is kept, only the text (`CallRecord`, on this
-  device).
+  device). A call where nothing was handed to Hermes gets its card too, as long as anyone spoke.
 - **Waiting, minimised** (`talkWaitingMinimised`): the pill reads "Calling <Bot>" and the state
   ("Waiting for Bot Mode"), with Cancel instead of Mute and End. Tap it to open the call screen.
-- The transcript sheet (the captions button at the top) shows the call's words so far.
+- The live Transcript (§4.3b) shows the call's words so far: the Transcript pill under the
+  captions, or a tap on the captions, opens it.
 - VoiceOver announces each state once it has held for 0.8 s ("Listening", "Hermes is
   speaking"): a reply with pauses doesn't make it repeat itself.
 - The notification permission prompt waits while a call runs.
+
+### 4.3a Live captions
+
+Both sides of the call as words, in place of the single caption (`talkCaptions`, `TalkCaptions`;
+`TalkScreen` and `TalkPanel`). The captions sit under the face, bottom-aligned, newest at the
+bottom, older lines sliding up under a fade.
+
+**iPhone** (full screen, 354 pt wide in a 402 pt window, up to 236 pt tall, 16 pt between lines):
+
+| Line | Where | Label | Words |
+|---|---|---|---|
+| An earlier line | Either side, as spoken | caption1 semibold, `text-tertiary` | callout, `text-secondary` |
+| You | Right-aligned, 48 pt inset on the left | "You", caption1 semibold, `text-secondary`, with the level (below) while you speak | callout, `text-secondary`; words still being heard `text-tertiary` |
+| The Bot | Left-aligned | The Bot's name ("Hermes"), caption1 semibold, `text-secondary` | title3, `text-primary`; what isn't said yet `text-tertiary` |
+
+- **Whose turn is larger.** While listening, your live words are title3 in `text-primary` (the
+  unsettled tail `text-tertiary`) and the Bot's last reply settles above them as an earlier line.
+  While the Bot speaks, its line is the large one and yours settles. Working shows the plan step
+  or status line as now (§4.3), under the last lines.
+- **The level** (`talkCaptionsLevel`): five 3 pt `ink` bars, 2 pt apart, at rest 5, 9, 14, 8 and
+  11 pt, scaled by the microphone's level, beside "You" only while a near voice is heard. Muted,
+  it's hidden and the label reads "You · Muted".
+- **Words, never letters.** Lines break between words only. Words join a line whole: a live
+  engine's transcript delta (`input_transcript.added`, `output_transcript.added`) is split at the
+  call language's word boundaries (`TalkPreferences.language`, through `NLTokenizer(unit: .word)`),
+  and its last piece waits for the next delta, a pause of 0.7 s or the turn's end, so no line
+  reflows mid-word. Finished words show whole, with or without a full stop. In
+  Latin scripts that's the next space; Japanese, Chinese and Thai, written without spaces, still
+  show word by word as the tokenizer finds them. With Hermes Voice the
+  sentence being said is `text-primary` and the next one `text-tertiary`, as the app knows which
+  sentence it fed, not each word's time (§4.2). The line holds the reply being said from its first
+  sentence, never an earlier reply. A question the call asks is a line of its own, never part of
+  the reply around it. Heard words lighten to settled once the
+  transcriber settles them.
+- **Every word, in every phase** (live voice, §4.1b). Your words show while the voice speaks and
+  while Hermes works, not only while it listens, and late ones still join their line. They stay
+  for 4 s after the last one, or until the reply to them ends. A line with a reply below it stays
+  in its place: only the newest line is the live one. Grok's words show as it hears them and may
+  change until they settle.
+- **The short caption** (`TalkSession.caption`, the single caption of the Live Activity and of the
+  phases without live captions) keeps the last 160 characters, or 90 of each side when both speak,
+  and always starts at a whole word.
+- **Auto-scroll.** The newest line is always in view: a new or growing line pushes the others up
+  (0.25 s ease-out), and lines that leave the top pass under a 64 pt fade from `canvas` through
+  `canvas-veil` (55%) to `canvas-clear`. Nothing scrolls by hand here; the full record is the live
+  Transcript (§4.3b).
+- **Sharing the screen.** The captions are as tall as their lines, up to 236 pt, and give way when
+  the screen is short: a card (§4.3), Voice Isolation, a running step and the controls take their
+  height first, and the captions keep what's left, never under 96 pt (about three lines). The
+  oldest lines leave first, and the fade is at most a third of what shows. Beside the face (compact
+  height) they keep at least 50 pt, and while a card shows there the hint and the Transcript pill
+  make room for it; the top bar's Transcript button opens the same sheet.
+- **One tap to the Transcript.** A tap anywhere on the captions, or the Transcript pill under
+  them (`captionsJump`: a 30 pt `control-fill` capsule, `text.bubble` 14 pt, "Transcript"
+  footnote semibold, `chevron.right` 9 pt `text-tertiary`), opens the live Transcript at the
+  latest line. The pill shows whenever the call has words, except beside a card in compact
+  height. The top bar's Transcript button
+  (`TalkTopBar`, top right on full-screen Talk) stays, for when the captions are off or covered
+  by a card, and takes the same `text.bubble` glyph; `captions.bubble` is only ever the Captions
+  control, so one symbol never means both.
+- **Captions off** (the Captions control, remembered on this device, `TalkPreferences`): the
+  lines go and only the state line and hint stay ("Pause when you're done"), with the Transcript
+  pill, so the words are one tap away. Captions on is the default.
+- **The state line keeps its rules** (§4.3, [chat.md](chat.md) §4a): Working shimmers its line;
+  while the reply streams or is spoken, nothing in the captions animates but the lines moving up.
+
+**iPad and Mac panel** (`talkCaptionsPanel`, in `TalkPanel` and the Mac window): the panel's full
+content width (304 pt in the 340 pt panel, 384 pt in the 420 pt one at AX sizes), up to 176 pt
+tall, 12 pt between lines. No earlier line, only the latest of each side. You in subheadline,
+the Bot in headline, labels as above, and a 40 pt fade from `glass-fill-strong` at the top. The
+Transcript pill sits under them, left-aligned.
+
+**Compact height** (iPhone landscape, §4.5): the captions take the right column above the
+controls, the latest two lines, with the pill at their end.
+
+**Accessibility:**
+
+- Dynamic Type: every line grows with the text. At accessibility sizes full-screen Talk keeps two
+  whole lines of the latest speaker (§4.5) with its label, the level and earlier lines are
+  dropped, and the pill keeps its words and grows taller; at AX5 the panel shows the latest line
+  alone and the pill becomes the 44 pt `text.bubble` button with "Transcript" in the Large
+  Content Viewer.
+- VoiceOver: the captions are one element, "Captions", its value the latest line with its speaker
+  ("Hermes: It's at 61%."), with the action "Open Transcript". New lines aren't announced, so
+  VoiceOver never talks over the Bot; the state announcements stay as in §4.3.
+- Increase Contrast: `text-tertiary` words become `text-secondary`, the fade shortens to 32 pt and
+  the pill gets a 1 pt `separator` stroke.
+- Reduce Motion: lines appear and move without easing; the level shows as a static glyph
+  (`waveform`) while you speak.
+- Light and dark use the same tokens; the fade follows `canvas` in each.
+
+### 4.3b The live Transcript
+
+The whole call so far, as a sheet over the call (`liveTranscript`, `TalkTranscript`), opened from
+the captions or the pill (§4.3a); on the Mac a sheet on the call's window. The call keeps running
+under it, and the microphone stays on.
+
+- **Header:** "Transcript" (headline); under it "Live · 2:14 · GPT-Live" (caption1 semibold,
+  `text-secondary`, tabular figures: the call's length and engine, as in the call's header); a
+  round Copy button (`doc.on.doc`, glass) and a round Done (`checkmark`, the prominent style in
+  `ink`). Copy puts the
+  whole call on the clipboard as text, one line each ("You (0:12): How full is the NAS?") with its
+  steps; a short confirmation ("Copied") replaces the button's glyph for 1.5 s.
+- **Lines** (`transcriptLine`): a meta row with who (caption1 semibold, `text-secondary`) and when
+  in the call (caption1, `text-tertiary`, tabular: "1:02"), then the words in body. The Bot's lines
+  are left-aligned in `text-primary`; yours (`transcriptLineYou`) are right-aligned in
+  `text-secondary` with 48 pt on the left. The live line comes last: its time reads "Now" and its
+  unsettled words are `text-tertiary`. 16 pt between lines, 20 pt margins.
+- **Steps in place** (`transcriptStepRow`): Hermes's work for a turn sits between the lines it
+  came between, as a `surface` card (14 pt corners, at least 44 pt tall): a 28 pt `control-fill`
+  circle with the turn's tool glyph (`hammer` when it has several), its title (subheadline semibold,
+  "Checked the build settings"), the detail (footnote, `text-secondary`, tabular: "2 steps · 14 s")
+  and `chevron.right`. A tap closes the sheet, minimises the call and
+  shows that turn in the chat. A running step's detail counts up and its title shimmers
+  (`ShimmerText`), the one moving thing in the sheet.
+- **Following:** the sheet stays on the latest line as words come, unless the person scrolls up
+  (`LatestFollower`): words arriving, or the sheet changing size, never count as scrolling.
+  Then a "Latest" pill (`arrow.down`, footnote semibold, a glass capsule) shows at the bottom and goes back
+  down; it leaves once the last line is in view. Detents medium and large on iPhone; a form sheet on iPad; 480 by 560 pt on the Mac,
+  resizable.
+- **Empty:** before anyone has spoken, "Words show here as you talk." (subheadline,
+  `text-secondary`), centred.
+- **Accessibility:** each line is one element ("You, 1:02, How full is the NAS?"); a step row
+  reads its title and detail with the hint "Shows it in the chat". At AX sizes the meta row
+  stacks over the words and right-aligned lines become left-aligned with their "You" label, so
+  long words never break. Increase Contrast draws your lines in `text-primary` and the live tail
+  in `text-secondary`. On the Mac, ⌘C with no selection copies the whole call, Esc closes, and the
+  lines are selectable.
+- **Which lines:** the chat's messages from this call and everything only spoken (§4.1b), in the
+  order they were said. A turn's words show after its steps, or further down when something was said
+  in between (§4.1b).
+
+### 4.3c Audio & Voice in a call
+
+Change how the call sounds without leaving it (`callAudioSheet`, `CallAudioSheet`). On iPhone and
+iPad the call's Audio control (the route button, §4.4) opens it as a sheet (detent medium; large
+at AX sizes); on the iPad panel it's a popover from Audio. The call keeps running underneath: the
+microphone stays on and the Bot keeps speaking.
+
+- **Header:** "Audio & Voice" (headline) and Done.
+- **Voice** section:
+  - "Live voice" (`waveform` tile) with the running engine as its value ("GPT-Live") and a menu
+    (`chevron.up.chevron.down`) of Auto, the four engines and Hermes Voice, each with its status
+    word; an engine that isn't Ready is shown but not chosen, and choosing it opens its engine page
+    (§6.2). The choice is `voice.voice_chat_mode` on the Bot's gateway profile (§6), the same
+    setting as Settings → Voice & Audio → Mode.
+  - "Use Hermes Voice on this device", a switch (device only, §6).
+  - "Voice" (`person.wave.2` tile) with the Bot's voice as its value ("Sol") and the voice
+    picker's menu, saved to the Bot's profile like Hermes's voice in §6.
+  - Footer: "Changing either reconnects the call. What was said stays in the chat." The call
+    reconnects at once on the new engine or voice, with its state line saying so
+    ("Reconnecting…") until it hears again, and the turns so far go along as `history` (§4.1).
+    A change the gateway doesn't take leaves the call as it was and says why in an alert over the
+    sheet (what failed, its cause and the fix), with OK to dismiss it.
+- **Sound** section (no footer):
+  - "Captions", a switch (the same as the Captions control, §4.3a).
+  - "Output" with the current route's glyph and name as its value (AirPods, iPhone, Speaker,
+    a Bluetooth or AirPlay device; iPad never offers an earpiece, §4.5) and the system route picker
+    (`AVRoutePickerView`) as its button. Apps can't choose a Bluetooth route themselves, so the
+    system's list does the choosing and the row follows the change.
+- **Microphone** section (every device):
+  - "Mic Mode" (`mic.fill` tile) with the current mode as its value
+    (`AVCaptureDevice.activeMicrophoneMode`: Standard, Voice Isolation, Wide Spectrum) and
+    `chevron.right`; a tap opens the system's Mic Mode
+    (`AVCaptureDevice.showSystemUserInterface(.microphoneModes)`), as apps can't set it.
+  - Footer: "Voice Isolation keeps the room out of what Hermes hears. Opens the system's Mic
+    Mode."
+- **Look:** rows are `sheet-cell` on `sheet-background`, in cards with 24 pt corners; tiles are
+  28 pt rounded squares, their glyphs in `text-primary` on `control-fill` (`ink` with `on-ink` for
+  the current output). Values are `text-secondary`, footers footnote `text-secondary`.
+- **Mac:** the call's window gains an Audio control between Mute and Captions (`speaker.wave.2`,
+  "Audio") that opens it as a popover, with all three sections. "Audio & Voice…" in the menu bar
+  item (`TalkMenuBar`) first brings the call's window back, as Show Call does (§4.5), then opens
+  the popover from that control. Output uses `AVRoutePickerView` here too (macOS lists the Mac's
+  outputs and AirPlay), and Mic Mode opens the system's Mic Mode as the loud room's Use Voice
+  Isolation already does on the Mac (`TalkActions.showMicrophoneModes`). With GPT-Live on the
+  Mac, WebRTC owns the microphone, so the app's own near-voice gate doesn't run (§4.2); the Mic
+  Mode row still shows the mode macOS reports and opens the system's choice the same way.
+- **Accessibility:** rows read as "Live voice, GPT-Live, button" and "Mic Mode, Voice Isolation,
+  opens the system's Mic Mode". At AX sizes the value goes under the title, as in §6. Increase
+  Contrast adds `separator` lines between rows. The sheet's own changes don't animate under
+  Reduce Motion.
+
+### 4.3d The call in the chat
+
+An ended call is one card in the chat (`callSummary`, `CallSummaryCard`, §4.3 Ended), with its
+words a tap away and its delegated work beside them (`callTranscriptCard` when open).
+
+- **Head:** a 36 pt `ink` circle with `waveform` in `on-ink`; "Talk with Hermes" (or the Bot's
+  name, headline); the meta "6 min 12 s · 09:41–09:47" (footnote, `text-secondary`, tabular); and
+  the engine tag (`callEngineTag`: `waveform` and the engine's name, caption2 semibold, on
+  `canvas`, as the card itself is `surface`, 6 pt corners), so a live call and a Hermes Voice one
+  read apart at a glance. A call that fell back names both ("GPT-Live → Hermes Voice"): the record
+  keeps the live engine it started on (`CallRecord.startedEngineTitle`) beside the one it ended
+  on. The head's `chevron.down` turns to `chevron.up` while the transcript is open.
+- **Ended by the call** (`callSummaryEnded`, §4.1a): when a live call was ended by its service
+  (`VoiceLiveCall.EndReason`), the meta reads its length ("3 min 08 s") without the times, beside
+  the engine tag that names the engine, and a reason line follows the head ("The live voice session
+  lost its connection.", footnote, `text-secondary`).
+- **Body:** the summary (§4.3) and the facts as chips ("9 turns", "1 approval", "2 steps").
+- **Transcript, open in place:** under a `hairline`, the call's lines as in the live Transcript
+  (§4.3b) at subheadline, each with its time, and each delegated turn as a `transcriptStepRow` on
+  `canvas` between the lines it came between; a tap opens that turn in the chat (the call's
+  turns show in the chat above the card, and the turn flashes). The first 6 lines show, then
+  "Show all 18 lines" (`chevron.down`) opens the rest in place.
+- **Actions:** "Transcript" (closed) or "Hide Transcript" (open), and "Talk Again", which reads
+  "Call Again" when the call was ended by its service.
+- **Where the lines come from:** the call's `CallRecord` on this device (text only, no audio): the
+  chat's messages from the call and everything only spoken (§4.1b). The spoken lines aren't
+  messages, so Hermes doesn't get them as part of the chat. This device keeps the last 200 calls,
+  for 30 days. On another device, or after it's gone, the card shows the turns that are in the chat,
+  which carry their Spoken mark, with "The full transcript is on the device that made the call."
+- **What the card folds away:** the call's own messages and replies. What a routine, another Bot or
+  automation wrote meanwhile stays in the chat with its reply (§4.1b).
+- **Where the card goes:** after the call's last message. A call with no message in the chat has
+  its card where it happened, between the messages before and after it (`CallFolding`). One made
+  in a new chat shows there at once, and is kept with the chat when its first message creates it.
+- **Accessibility:** the head reads "Call with Hermes, 6 minutes 12 seconds, GPT-Live"; the lines
+  read as in §4.3b. At AX sizes the engine tag goes under the meta and the chips wrap. Increase
+  Contrast strokes the tag and the step rows with `separator`. Open and close don't animate under
+  Reduce Motion. Light and dark use the same tokens; on the Mac the card has the same context
+  menu as other cards, with Copy Transcript.
+
+### 4.3e The face, rings and aura
+
+The call's one decorative motion (`talkRings`; `BotFace(dots: true)`): three rings around the face
+in the Bot's colour (`aura`, `aura-soft`), 300, 236 and 176 pt across around a 160 by 176 pt face
+on iPhone, and 228, 180 and 136 pt around the 120 by 132 pt face on the iPad panel and the Mac
+window.
+
+- **They follow the voice:** your microphone level while listening, the Bot's output level while it
+  speaks, none while Hermes works (the face's mood shows that). Each ring scales from 1.0 to 1.08
+  (the outer most) and its opacity from 0.10 to 0.28, smoothed (120 ms rising, 300 ms falling), at
+  most 30 frames a second.
+- **Still when it means nothing:** with `pausesDecorativeMotion` (backgrounded, occluded, a locked
+  Mac, Low Power Mode) or Reduce Motion the rings hold at rest (scale 1.0, opacity 0.16) and the
+  face's dots still show the state. Nothing draws while the call is minimised.
+- Increase Contrast gives each ring a 1 pt `aura` stroke. In dark the rings use the same tokens,
+  which are brighter there.
 
 ### 4.4 Beyond the app
 
@@ -502,8 +838,9 @@ remains the brain for delegated work:
   (a Live Activity and background audio). So there's no system call screen or CarPlay.
 - **Interruptions and routes:** handled by the coordinator (§7). After a real phone call the call
   resumes with a tone. When AirPods connect or disconnect the engine restarts on the new route and
-  what was playing is read on. The route button shows the current output (AirPods, Speaker,
-  iPhone) and opens the system picker (`AVRoutePickerView`).
+  what was playing is read on. The route button (Audio) shows the current output (AirPods,
+  Speaker, iPhone) and opens Audio & Voice (§4.3c), whose Output row has the system picker
+  (`AVRoutePickerView`).
 - **Entry points:**
   - the composer's waveform and ⌥⌘V (Chat → Talk; End Call while one runs, and on the Mac Show
     Call first while its window is down, §4.5);
@@ -540,6 +877,9 @@ remains the brain for delegated work:
   or the iPhone Duo's inner display, in landscape); the face beside the words in a compact-height
   window (an iPhone, or the Duo's outer display, in landscape: the 84 pt face in a column on the
   left, the words and the controls on the right); full screen otherwise.
+- **The compact face** (84 pt) also shows whenever something shares the screen with the words: a
+  card, an ask, a problem or Voice Isolation in a loud room, so the captions and the controls
+  still fit.
 - **Accessibility sizes** (`WindowLayout.TalkScreenStyle`): full-screen Talk shows the compact
   face, two whole lines of the latest words and no hint; the controls keep their size and drop
   their labels, which the Large Content Viewer shows on a long press.
@@ -577,6 +917,11 @@ remains the brain for delegated work:
   the iPhone layout (§4.3).
 - **Live voice** on both: the notice under the name, the approval card docked beside the panel,
   and reconnecting (§4.1a).
+- **Captions** on both: the panel's two lines and the Transcript pill (§4.3a), the live Transcript
+  as a form sheet on iPad and a sheet on the call's window on the Mac (§4.3b).
+- **Controls:** the iPad panel has Mute, Audio, Captions and End, and Audio opens Audio & Voice as
+  a popover (§4.3c). The Mac window has Mute, Audio, Captions and End, Audio opening the same
+  popover, with "Audio & Voice…" in the menu bar item (§4.3c).
 
 ### 4.6 "Hey Hermes"
 
@@ -652,46 +997,88 @@ Group chats have it too.
 
 ## 6. Voices and settings
 
-**Settings → Voice & Audio** (`voiceSettings`, `VoiceSettingsView`; a pane on the Mac), pushed
-from Settings with a back button. What the gateway has comes first (§6.1): Talk, Listen, Voice
-messages, Transcribe on the gateway (only while it's chosen) and Hey Hermes, each a status word
-with its symbol and a detail line, and a row that isn't Ready carries its fix, its steps, Check
-Again and Learn More. The design draws them as one Setup section; the app keeps one section per
-feature, each headed with its name. Then the settings. Talk voice, During a call, Hey Hermes,
-Transcription and Sounds and haptics have a footer that says what the choice does; Voice
-Messages and Listen have none.
-Pickers are menus.
+**Settings → Voice & Audio** (`VoiceSettingsView`; a pane on the Mac), pushed from Settings with
+a back button. The page leads with the voice a call speaks in, folds setup to one line, and
+groups the rest into three pillars, so each choice sits beside the ones it affects:
 
-| Section | Row | Stored | Values |
+1. **Call voice card** (`callVoiceCard`; Mac `macCallVoiceCard`). "Call voice", the voice's name,
+   the engine and what it runs on ("GPT-Live · OpenAI API key"), Talk's status pill (Ready,
+   Partly set up) and Play Preview. Under it the engine chips (`engineChip`) switch the mode in
+   one tap: Auto (with the engine it picks, "Auto · GPT-Live"), GPT-Live, Grok Voice, Gemini Live,
+   ElevenLabs and Hermes Voice. A chip for an engine that needs setup has a dashed ring and opens
+   that engine's page with its fix instead of switching. That includes an engine whose key was
+   refused and a Gemini key that reaches no live model: the gateway calls both available, but their
+   calls fail, so they don't count as ready here or in Settings → Setup. The row scrolls sideways
+   and keeps the chosen chip in view. On the Mac, Mode and Voice are pop-up menus in the card. The
+   card works out what answers with `VoiceCallPlan` (HermesKit), and says why when Hermes Voice
+   answers although a live voice was chosen. Talk's status uses the same rules, so when Auto walks
+   past a refused key the strip and Settings → Setup name the engine that answers instead.
+2. **Setup health** (`voiceHealthStrip`; Mac `macVoiceHealthRow`), the §6.1 statuses folded into
+   one line. While Talk, Listen and voice messages are all Ready it reads "Talk, Listen and voice
+   messages are ready" with a green check, and a tap opens the three statuses with their detail
+   lines (`voiceHealthStripOpen`). When one falls back it opens on its own
+   (`voiceHealthStripNeedsSetup`): what falls back first, then its one-tap fixes, Check Again and
+   Learn More, and what is ready as one line at the end. Transcribe on the gateway joins it while
+   it's chosen.
+3. **Voice Calls** (`voicePillarHeader`): who answers a call, in which voice, and how it behaves.
+4. **Read Aloud & Voice Messages**: the voice replies are read in, and how they play.
+5. **Transcription & Audio**: what hears you, and the sounds and haptics.
+
+Every card carries a scope tag (`voiceScopeTag`; Mac `macVoiceScopeLabel`) that says where its
+choices are kept: "On the gateway · Hermes" (the profile, shared by every device) or "On this
+iPhone only". The call voice card says "Saved on the gateway for Hermes". Pickers are menus.
+
+| Pillar | Row | Stored | Values |
 |---|---|---|---|
-| Live Voice | Mode | gateway profile | Auto / GPT-Live / Grok Voice / Gemini Live / ElevenLabs / Hermes Voice (`voice.voice_chat_mode`, §6.2) |
-| Live Voice | Use Hermes Voice on this device | device | off; on overrides the gateway's live voice mode on this device only |
-| Engines | GPT-Live, Grok Voice, Gemini Live, ElevenLabs | read | Ready / Partly set up / Not set up; each opens its engine page (§6.2) |
-| Talk voice | Hermes’s voice | gateway profile | the Bot voice picker for the gateway's own profile |
-| Talk voice | Answer after a pause of | device | Short / Normal / Long |
-| During a call | Working sound | device | on (`talk.workingSound`; off with Sounds and haptics, §4.2) |
-| During a call | End call by voice | device | on (`talk.endByVoice`, §4.7) |
-| Hey Hermes | Hey Hermes | device | Mac; iPhone and iPad while charging with Hermes open (§4.6) |
-| Voice Messages | Voice replies | device | When I Speak / Always / Never |
-| Voice Messages | Raise to Listen | device | on (iPhone) |
-| Voice Messages | AirPods studio-quality mic | device | on (voice messages only) |
-| Listen | Speed | device | 1× / 1.25× / 1.5× / 1.75× / 2×, the speed button's (§2, §3) |
-| Listen | Code and tables | device | Describe them / Skip |
-| Transcription | Transcribe on | device | This iPhone / The Gateway (calls, §4.2) |
-| Transcription | Language | device | Device Language, or an installed on-device model |
-| Sounds and haptics | Sounds and haptics | device | on |
+| Call voice card | Mode (engine chips) | gateway profile | Auto / GPT-Live / Grok Voice / Gemini Live / ElevenLabs / Hermes Voice (`voice.voice_chat_mode`, §6.2) |
+| Voice Calls | Engines | read | "2 of 4 ready"; opens the engine list, each engine's page (§6.2) |
+| Voice Calls | The engine's voices | gateway profile | the answering engine's voice and the first of its others, with their previews, then All Voices (`voicePickRow`, §6.2); the Mac has only All Voices, because the card's Voice menu lists them. Not shown when Hermes Voice answers, in the replies voice |
+| Voice Calls | Use Hermes Voice on this device | device | off; on overrides the gateway's live voice mode on this device only |
+| Voice Calls | Answer after a pause of | device | Short / Normal / Long; shown only when calls use Hermes Voice (the live engines hear the pause themselves) |
+| Voice Calls | Working sound | device | on (`talk.workingSound`; off with Sounds and haptics, §4.2) |
+| Voice Calls | End call by voice | device | on (`talk.endByVoice`, §4.7) |
+| Voice Calls | Hey Hermes | device | Mac; iPhone and iPad while charging with Hermes open (§4.6) |
+| Read Aloud & Voice Messages | Replies voice | gateway profile | the provider and voice (`voicePickRow`, opens `botVoicePicker`) with a preview button |
+| Read Aloud & Voice Messages | Speed | device | 1× / 1.25× / 1.5× / 1.75× / 2×, the speed button's (§2, §3) |
+| Read Aloud & Voice Messages | Code and tables | device | Describe them / Skip |
+| Read Aloud & Voice Messages | Voice replies | device | When I Speak / Always / Never |
+| Read Aloud & Voice Messages | Raise to Listen | device | on (iPhone) |
+| Read Aloud & Voice Messages | AirPods studio-quality mic | device | on (voice messages only) |
+| Transcription & Audio | Transcribe calls on | device | This iPhone / The Gateway (calls, §4.2), with what each costs |
+| Transcription & Audio | Language | device | Device Language, or an installed on-device model |
+| Transcription & Audio | Sounds and haptics | device | on |
 
-The settings section is "Talk voice" so it doesn't repeat the "Talk" status above it. The states
-are drawn in `screens/iphone/voice-settings-states.elyx`:
+Transcribe calls on is a segmented choice with a note under it on privacy and cost. On this
+device it reads "Private and free: nothing you say leaves this iPhone until you send it. Speech
+models download once per language and work offline." The Mac pane has the same pillars without the
+two rows it has no use for: Raise to Listen and AirPods studio-quality mic.
 
-- **No live voice** (`voiceRealtimeUnavailable`): Talk is Partly set up on Hermes Voice, Mode reads
-  "Auto · none ready", and the Engines section shows each engine's fix (§6.2).
-- **Gateway transcription** (`voiceGatewayTranscription`): Transcribe on is The Gateway and
-  "Transcribe on the gateway" joins the statuses ("OpenAI, as you speak"). With live
-  transcription off on the gateway (`voiceGatewayTranscriptionOff`) it is Partly set up, "On this
-  iPhone instead", with Turn On and `hermes config set stt.streaming true`.
-- **Largest text** (`voiceSettingsAX5`): status words go under their titles, pickers put their
-  value under the title, footers wrap.
+The frames are in `screens/iphone/voice-audio.elyx`:
+
+- **Ready** (`voiceAudio`, scrolled `voiceAudioScrolled` and `voiceAudioScrolledEnd`): the card,
+  the folded strip and the three pillars.
+- **No live voice** (`voiceAudioNeedsSetup`): the card reads "Auto · none ready" and "Call voice ·
+  Hermes Voice" in the replies voice, which still previews, and says why; the strip opens on Talk,
+  Partly set up, with Sign In with ChatGPT… and Add OpenAI Key… (§6.1).
+- **Hermes Voice** (`voiceAudioHermesVoice`): the card reads "Hermes Voice is on for this iPhone
+  only", and Answer after a pause appears under Use Hermes Voice.
+- **A voice with no preview** (`callVoiceCardCallOnly`) no longer happens: a ChatGPT sign-in voice
+  such as Sol plays a sample too (Previews, below), so the card always has Play Preview.
+- **Dark, Increase Contrast and largest text** (`screens/iphone/voice-audio-states.elyx`):
+  `voiceAudioDark`, `voiceAudioNeedsSetupDark`, `botVoiceDark`, `voiceAudioContrast` and
+  `voiceAudioAX5`, where the card stacks its icon, words and state, the engine chips grow and
+  keep scrolling sideways, scope tags wrap, and pickers put their choice under their title.
+- **iPad** (`screens/ipad/voice-audio.elyx`): the same page in the Settings detail column
+  (`ipadVoiceAudio`, `ipadVoiceAudioNeedsSetup`, `ipadVoiceAudioPortrait` and their dark frames)
+  and Edit Bot → Voice in a form sheet (`ipadBotVoice`).
+- **Mac** (`screens/mac/voice-audio.elyx`): the Voice pane (`macVoiceAudio`,
+  `macVoiceAudioNeedsSetup` with the Talk setup section, `macVoiceAudioHermesVoice`) and the Bot's
+  voice sheet (`macBotVoice`), each with a dark frame.
+
+The older layout, with the setup statuses stacked at the top, is still drawn in
+`screens/iphone/voice-settings.elyx` and `voice-settings-states.elyx` (`voiceSettings`,
+`voiceRealtimeUnavailable`, `voiceGatewayTranscription`, `voiceSettingsAX5`). The app no longer
+uses it; its engine pages, full voice lists and setup rows carry over unchanged.
 
 A voice row (`botVoicePicker`, `VoiceChoiceRow`) is a radio, the voice's name and its description
 with its kind, and a preview button. The radio, the play and stop glyphs and the button grow with
@@ -699,11 +1086,19 @@ the text (`.title2`, `.caption2` bold, 34 pt at the default size) up to the firs
 size, then stop, so at the largest sizes the name keeps its room and never breaks inside a word.
 VoiceOver reads the row as
 "Marin, Warm and unhurried, realtime", selected or not, and the button as "Preview Marin", or
-"Stop preview" while it plays.
+"Stop preview" while it loads or plays.
 
-**A Bot's voice** (`botVoicePicker`, `BotVoiceView`, `BotVoiceModel`; Edit Bot → Voice): read with
-`GET /api/config?profile=` and saved with `PUT /api/config?profile=` (Hermes deep-merges the
-partial config sent):
+**A Bot's voice** (`botVoicePicker`, `BotVoiceView`, `BotVoiceModel`; Edit Bot → Voice): the
+same call voice card and setup health for the Bot (`botVoice`; iPad `ipadBotVoice`, Mac
+`macBotVoice`), then Voice Calls, the voice the Bot answers a call in, and Replies & Voice
+Messages, its provider, voice and speed. Voice Calls starts with Engines ("2 of 4 ready"): the
+engine list with the Bot's own voice on GPT-Live, Grok Voice, Gemini Live and ElevenLabs, each
+engine's state and its page, so the voice Auto falls back to is set without changing the Bot's
+mode. Everything on the page is saved to the Bot's profile on the gateway, and the page says so
+("On the gateway · Research Buddy"). This device's playback speed, transcription and sounds are
+in Settings → Voice & Audio, which the iPhone and iPad link to and the Mac names in its footer.
+Read with `GET /api/config?profile=` and saved with `PUT /api/config?profile=` (Hermes
+deep-merges the partial config sent):
 
 - Realtime: `voice.gpt_live.voice`, from Hermes's own list (marin, cedar, quartz, … bundled).
   `GET /api/audio/voice-live/status` names the saved voice, and Talk reads it fresh each call.
@@ -720,25 +1115,69 @@ partial config sent):
   so previews never use the settings of a provider the Bot left. Talk, Listen and voice messages
   read the profile's config on each use, so a new voice takes effect on the next sentence.
 
-Previews (`VoicePreview` in HermesKit) say one sentence. Each tap plays out loud or says why it
-can't, under the picker, in the provider's own words when it refused:
+**Previews** (`VoicePreview` and `LiveVoicePreviewEngine` in HermesKit, `BotVoiceModel`,
+`LiveVoicePreviewPlayer`): every voice row in the Live Voice and Replies lists has a Play button. It
+says one sentence, or says under the row why it can't.
 
-- **Direct**: when `GET /api/audio/voice-config` hands out client-direct settings for the saved
-  provider (`openai-speech` for OpenAI and DeepInfra, `elevenlabs-tts`, at the `base_url` it
-  names), any voice in the list previews straight from the provider, with the saved model and
-  speed. The key is used for that request only, through a session that never follows a redirect
-  to another server.
-- **Gateway**: otherwise the saved voice previews through `POST /api/audio/speak`, which takes
-  no voice and speaks with the profile's own. Other voices show no preview button, and the
-  footer says "Previews come from the gateway, so only the saved voice plays."
-- **Realtime**: Marin and Cedar preview with OpenAI's speech model (`gpt-4o-mini-tts`) when
-  OpenAI is the direct provider for replies. The other Realtime voices exist only in a live
-  session, so they show no preview button. The section's footer says which voices preview.
+| Voices | What plays |
+|---|---|
+| GPT-Live's Marin and Cedar, when voice-config hands out an OpenAI key | OpenAI's speech model (`gpt-4o-mini-tts`), whichever provider speaks the replies |
+| ElevenLabs voices saved by id, when voice-config hands out an ElevenLabs key | ElevenLabs' speech endpoint |
+| Any other live voice | A sample from the engine itself |
+| Replies, when voice-config is `direct` for the saved provider (`openai-speech` for OpenAI and DeepInfra, `elevenlabs-tts`, at the `base_url` it names) | The provider's speech endpoint, any voice, with the saved model and speed |
+| Replies otherwise | `POST /api/audio/speak`, which takes no voice and speaks with the profile's saved one |
 
-A voice without a preview never shows a button that does nothing: its row has none, and the
-section's footer says which voices play and from where. A new preview stops the one playing, and
-leaving the page or picking another voice stops it too. A preview reads the provider's key once
-when it starts, so a key saved meanwhile is used from the next preview on.
+"Hands out a key" is voice-config's `tts` or `stt` side being `direct` for that provider: a key only
+in the gateway's environment, with other providers saved for both, reaches the app through neither,
+so the engine says the sentence itself. Marin and Cedar also need that side to be at OpenAI's own
+address: a speech or transcription server of the person's own, on this machine too, may have other
+voices under those names or none, so it is never asked and the sample is used. A key is used for its
+one request, through a session that never follows a redirect to another server.
+
+A **sample** is a live session opened for one sentence and closed as soon as it has been said, with
+Google Search off (`no_search`):
+
+- **Gemini Live**: `POST /api/audio/voice-live/session` with `voice` set to the row's. The profile's
+  own voice stays as it is.
+- **Grok Voice and ElevenLabs**: Hermes ignores a request's voice for these, so the app names it in
+  its `session.update` (`session.voice`, and `session.audio.output.voice` for ElevenLabs).
+- **GPT-Live**: Hermes ignores a request's voice here too, and OpenAI fixes the voice when the
+  session starts, so only the chosen voice can be heard. It is asked with
+  `session.instructions.append` on the Live API and `session.commentary.append` on a ChatGPT
+  sign-in, then sent `session.close`. However the sample ends (said, stopped, refused or timed out)
+  the app closes its side first, so nothing is heard after a stop, and then sends the session's
+  `release_id`, when there is one, to `POST /api/audio/voice-live/release`. The clip doesn't wait
+  for that answer, which gets 25 seconds, as after a call.
+- One sample runs at a time: the next waits until the last session is over and given back, for 5
+  seconds at most.
+- A sample gives up after 20 seconds and keeps at most 8 seconds of sound. It ends with the vendor's
+  own end of turn, or for GPT-Live, which sends none, when the voice goes quiet (`SentenceMeter`).
+- It runs on what Talk runs on, a plan, a key or Nous credits, and the list's footer says so.
+- iPhone and iPad send GPT-Live silence from an audio device of their own, so no microphone
+  permission is asked for. On the Mac the microphone track is off and WebRTC plays the sentence
+  itself, so macOS may ask for the microphone the first time, and the sentence isn't kept.
+
+What was spoken is kept in memory (`ClipCache`) by engine, voice and what paid for it, so playing it
+again is instant and costs nothing. Replies' clips also go by their provider and speed. The gateway
+and GPT-Live speak whatever voice is saved, so their previews wait while a new voice, provider or
+speed is being saved, and a clip made while one changed plays but isn't kept (`VoiceChanges`). The
+Mac's GPT-Live samples aren't kept either: each one is a new session.
+
+The button is Play, then a stop button with a `Spinner` while the voice is on its way (after 0.5 s,
+like every other), then with moving sound bars while it speaks (still with Reduce Motion or Low
+Power Mode). A second tap, another row's Play, picking a voice, provider or speed, leaving the page,
+sending the app to the background or starting a call stops it, and closes its session. During a call
+Play says "Previews wait until your call ends."
+
+When a row can't play, it says so under its name:
+
+- **Only the chosen voice plays** (GPT-Live samples, and Replies through the gateway): "GPT-Live
+  plays only the voice you chose." with "Choose Quartz and Play", which saves the voice, then plays
+  it. Play alone never changes the saved voice.
+- **The engine isn't set up**: "Set up Grok Voice to hear this voice." with its sign-in and Add Key
+  buttons, the ones the list shows on top while the engine needs them.
+- **It failed**: the provider's own words when it refused, or the short cause. A rejected key also
+  marks the engine's access, as a refused call does.
 
 A typed voice belongs to the provider it was typed for: switching the provider saves a pending
 name for the old one first and never carries it over. A cleared name saves the provider's default
@@ -752,20 +1191,21 @@ appears at once; a key saved from a setup row reloads the direct previews.
 
 Voice never hides because the gateway lacks something: it falls back, and says why
 (`VoiceSetup`, the shared setup pattern in `docs/setup.md` §4.16). Settings → Voice & Audio and
-Edit Bot → Voice show, per gateway and per Bot (Settings → Setup lists the gateway's three under
-Voice & Audio, and counts them):
+Edit Bot → Voice show them in the setup health strip (§6), per gateway and per Bot (Settings →
+Setup lists the gateway's three under Voice & Audio, and counts them):
 
 | Status | Ready | Partly set up (falls back) | How to fix |
 |---|---|---|---|
-| Talk (`voice.talk`) | A live voice engine is ready ("Auto · GPT-Live, 2 of 4 engines"), or mode is Hermes Voice | Hermes Voice answers in the gateway's or device's voice when no live engine is ready, a key was rejected, Gemini models failed, or calls run on Nous credits | Sign In with ChatGPT… / Sign In with xAI…, Add or Replace Key… (`PUT /api/env` or `PUT /api/config`), Mode picker, or `hermes config set <KEY> <your key>` |
+| Talk (`voice.talk`) | A live voice engine is ready ("Auto · GPT-Live, 2 of 4 engines"), or mode is Hermes Voice. The count leaves out an engine whose key was refused and a Gemini key with no live model | Hermes Voice answers in the gateway's or device's voice when no live engine is ready, a key was rejected or a Gemini key has no live model; on Auto the next ready engine answers instead, by name. Also when Gemini's models can't be read (calls still use Gemini Live) or calls run on Nous credits | Sign In with ChatGPT… / Sign In with xAI…, Add or Replace Key… (`PUT /api/env` or `PUT /api/config`), Mode picker, or `hermes config set <KEY> <your key>` |
 | Listen (`voice.listen`) | The provider and voice (`tts.provider`, `tts.<provider>.<voice key>`) | This device's voice: the provider has no key or sign-in, or it failed last time | Choose a provider and voice; add the provider's key; `hermes config set tts.provider edge` |
 | Voice messages (`voice.messages`) | Transcribed on this device | When the device hears nothing the gateway transcribes (`stt.provider`); its key (or sign-in) may be missing | Add the key, or `hermes config set stt.provider local` |
 | Transcribe on the gateway (`voice.transcription`, only while it's chosen) | The provider, "OpenAI, as you speak" (voice-config `stt.streaming`) | This device hears the call: the provider can't stream (only OpenAI, xAI and ElevenLabs can), its key is missing (a sign-in never streams), `stt.streaming` is off, or a call just failed | Add the key; Turn On (`PUT /api/config {stt: {streaming: true}}`); `hermes config set stt.provider openai`, `… stt.streaming true` |
 
 Code: `VoiceSetup` (one per gateway, `VoiceSetup.of(workspace)`), `VoiceSetupRules` and
-`VoiceFacts` in HermesKit, `VoiceSetupSections` and `VoiceKeySheet` (its sheet hangs off the
-page's Form through `voiceSetup(_:profile:keyEntry:showsSignIn:)`: on the sections it would repeat
-per row); the notes are `VoiceSetupNote` on the Talk screen (when the gateway can't speak) and over
+`VoiceFacts` in HermesKit, `VoiceHealthStrip` (its line and what opens it: `VoiceSetupHealth` in
+HermesKit) and `VoiceKeySheet` (its sheet hangs off the page's Form through
+`voiceSetup(_:profile:keyEntry:showsSignIn:)`: on the sections it would repeat per row, and only
+the page in front shows the sign-in's); the notes are `VoiceSetupNote` on the Talk screen (when the gateway can't speak) and over
 Listen's mini player.
 
 What's read: `GET /api/config?profile=` (providers, voices and `voice.*`), `GET /api/env?profile=`
@@ -777,7 +1217,7 @@ credentials, whatever their source; its keys aren't read), `GET /api/providers/o
 `resolve_xai_http_credentials` falls back to it, but never live transcription, which is API key
 only in `transcription_streaming`), and failures seen while speaking or starting a live call
 (`LiveKeyRejectionStore` records 502 `api_key_rejected` per `(profile, engine)` across automatic
-refreshes and clears on explicit Check Again or key/sign-in repair). A provider with a key, a
+refreshes and clears on explicit Check Again, key/sign-in repair or a call that connects). A provider with a key, a
 direct verdict or a sign-in that covers it is never asked for a key: an xAI gateway signed in to
 xAI Grok speaks through `speak-stream`/`POST /api/audio/speak` and transcribes voice messages
 through `POST /api/audio/transcribe`. Keys typed in the app go straight to `PUT /api/env` (or
@@ -793,7 +1233,10 @@ every ten minutes), on Check Again, and again whenever Talk or Listen falls back
 
 ### 6.2 Live Voice settings (official engines)
 
-Built in `LiveVoiceSettingsSection` (`App/Views/Settings/VoiceSettingsView.swift`), designed in
+Built in `CallVoiceCard`, `VoiceCallRows` and `LiveEnginesView`
+(`App/Views/Settings/VoiceSettingsView.swift`). The page's
+layout is designed in `screens/iphone/voice-audio.elyx`, `screens/ipad/voice-audio.elyx` and
+`screens/mac/voice-audio.elyx` (§6); the engine pages and voice lists in
 `screens/iphone/voice-settings.elyx`, `screens/iphone/voice-settings-states.elyx`,
 `screens/ipad/voice-live.elyx`, `screens/mac/settings-panes.elyx` (`macSettingsVoice`) and
 `screens/mac/voice-live.elyx`, with the rows in `blocks/live-voice.elyx`. It replaces the old
@@ -801,8 +1244,8 @@ device-only Talk engine row. What a call does with the choice is §4.1a.
 
 | Section | Row | Stored | Values |
 |---|---|---|---|
-| Live Voice | Mode (`liveModeRow`) | gateway profile | Auto / GPT-Live / Grok Voice / Gemini Live / ElevenLabs / Hermes Voice (`voice.voice_chat_mode`: `auto`, the engine, `chained`); Auto shows the engine it picks ("Auto · GPT-Live") |
-| Live Voice | Use Hermes Voice on this device | device | off; on overrides `voice.voice_chat_mode` on this device only |
+| Call voice card | Mode (`engineChip`; on the Mac a pop-up in `macCallVoiceCard`) | gateway profile | Auto / GPT-Live / Grok Voice / Gemini Live / ElevenLabs / Hermes Voice (`voice.voice_chat_mode`: `auto`, the engine, `chained`); Auto shows the engine it picks ("Auto · GPT-Live") |
+| Voice Calls | Use Hermes Voice on this device | device | off; on overrides `voice.voice_chat_mode` on this device only |
 | Engines | GPT-Live, Grok Voice, Gemini Live, ElevenLabs (`liveEngineRow`) | read | Ready with "Runs on …", or Not set up and Partly set up with "Needs: …" / "Replace …"; each opens its page |
 
 - **Prerequisite states (`VoiceLiveEnginesState`):** when Bot Mode is disconnected, the route
@@ -817,14 +1260,17 @@ device-only Talk engine row. What a call does with the choice is §4.1a.
   ChatGPT / SuperGrok sign-in, vendor API key (billed per minute), or Nous credits (billed per
   second, GPT-Live). Voice & Model (`liveVoiceRow`) saves `voice.<engine>.voice` and `.model`.
   GPT-Live's voice list (`voiceLiveVoices`) defaults to Cedar; with ChatGPT sign-in it speaks in
-  the sign-in's own voices (Sol, Arbor, Breeze and others), and the footer says so.
+  the sign-in's own voices (Sol, Arbor, Breeze and others), and the footer says so. Every voice in
+  an engine's list has a preview (§6), and an engine that isn't set up shows its state, sign-in and
+  Add Key above its voices.
 - **Gemini Live** (`voiceLiveGemini`): Voice (Kore), Model from `GET
   /api/audio/voice-live/gemini/models`, Turn Detection (Patient, Balanced, Snappy) and Google
   Search (off).
 - **ElevenLabs** (`voiceLiveElevenLabs`): Voice (Brian), Model Mini or Max; the footer says Auto
   never picks it, and calls end after 10 minutes, billed per minute.
 - **Key rejected** (`voiceLiveKeyRejected`): Partly set up, naming the vendor and key (such as
-  "OpenAI rejected OPENAI_API_KEY"), with Replace `<KEY>`….
+  "OpenAI rejected OPENAI_API_KEY"), with Replace `<KEY>`…. It lasts until the key is saved, Check
+  Again is used or a call with that engine connects.
 - **Nothing ready** (`voiceRealtimeUnavailable`): Mode reads "Auto · none ready", Talk is Partly
   set up on Hermes Voice, and each engine row shows what it needs.
 - **Dark and largest text**: the `…Dark` frames, `voiceSettingsAX5` and `voiceLiveEngineAX5`; iPad
@@ -893,7 +1339,11 @@ when the role changes. On 27 the analyzer's input is converted by `AnalyzerInput
     ElevenLabs) using the gateway's credential; the first call on each engine and credential shows
     a disclosure notice before marking it seen (`LiveVoiceStartNotice`).
 - Replies spoken in the Bot's voice send the reply text to the gateway's speech provider.
-- Calls keep text only (`CallRecord` holds counts, engine title, end reason and a summary).
+- Calls keep text only, on the device that made them: `CallRecord` holds every line said on both
+  sides with its time, the steps Hermes ran, the counts, the engine titles, the end reason and a
+  summary. No audio is kept. The lines stay on that device; the gateway has only the turns.
+- A voice preview (§6) sends the sample sentence, and nothing of yours, to the provider that speaks
+  it. Its sound is kept only in memory.
 - The client-direct keys from `voice-config` and short-lived vendor tokens (`VoiceLiveToken`) live
   only in memory for the request or call that needs them: both print, dump and reflect as
   `<redacted>`, and are never logged or stored. Socket URLs are checked against `VoiceLiveHosts`.
@@ -911,6 +1361,7 @@ one-time `?ticket=`; a Bot is `?profile=`.
 | The Bot's voice | `WS /api/audio/speak-stream?profile=` (one sentence a socket: `{text, done}`, `{stop}`), `POST /api/audio/speak`, `POST /api/audio/tts-lease` |
 | Live voice | `POST /api/audio/voice-live/session {engine?, sdp?, history, model?, voice?, resume_handle?, no_search?}` (WebRTC to GPT-Live, or vendor WebSocket to Grok Voice, Gemini Live or ElevenLabs), `POST /api/audio/voice-live/release {engine, release_id}` on hang-up; delegations as `prompt.submit` / `session.redirect` / `session.steer` (`surface: "voice-live"`, `voice_context`, `voice_aside?`) |
 | Steer while working, interrupt | `session.steer`, `session.redirect`, `session.interrupt` |
+| Voice previews (§6) | `GET /api/audio/voice-config` for a direct key, else `POST /api/audio/voice-live/session {engine, voice?, no_search: true}` and, for GPT-Live, `POST /api/audio/voice-live/release`; Replies without a direct key: `POST /api/audio/speak` |
 | Voices and live config | `PUT /api/config?profile=` (`tts.*`, `stt.*`, `voice.*`), `GET /api/audio/elevenlabs/voices` |
 | Hey Hermes | `wake.status`, `wake.start {surface: "gui", client_capture: true, persist?}`, `wake.feed {pcm, sample_rate: 16000}`, `wake.resume`, `wake.stop`; event `wake.detected {phrase, profile, start_new_session}` |
 | Talk's words from the gateway | `WS /api/audio/transcribe-stream?profile=` (one utterance a socket: `{sample_rate}`, int16 PCM, `{eos}` → `partial {text}`, `final {transcript}`, `error {message}`); `POST /api/audio/transcribe` for a turn it lost |
@@ -934,6 +1385,8 @@ one-time `?ticket=`; a Bot is `?profile=`.
   once the turn is done, never the one there when the turn was sent); the Bot's echo of an
   earlier sentence stopped it once the reply was written; and a Realtime result the data channel
   dropped was taken as said.
+- When an empty live reply finishes before its saved text arrives, Talk can still read the
+  saved reply once. Sentences already queued stay queued, and a new send can move on.
 - Mute stops only the microphone, and unmuting doesn't restart anything.
 - Clarify questions are answered by voice; secrets, sudo and sign-ins ask to be typed.
 - Dictation shows its failures (with Try Again) and the model download's progress.
@@ -978,6 +1431,27 @@ one-time `?ticket=`; a Bot is `?profile=`.
 - Dictation works offline and shows a failure instead of doing nothing.
 - A voice message recorded on the iPhone plays on the Mac (and the other way round), with its
   transcript; a Bot's `text_to_speech` reply plays as a strip.
+- Live captions show both sides on iPhone, iPad and Mac: your words right-aligned and the Bot's
+  left, no line ever reflows mid-word, the newest line always in view, and a tap opens the live
+  Transcript at the latest line. Captions off leaves the state line and the Transcript pill.
+- The live Transcript follows the call until scrolled up, puts each turn's steps between its
+  lines, and Copy gives the whole call as text.
+- Audio & Voice opens from the call without ending or pausing it: a new engine or voice
+  reconnects the call with its turns kept, Output opens the system's route picker, and Mic Mode
+  opens the system's Mic Mode, on iPhone, iPad and Mac (from the menu bar too).
+- Everything said on a live call is in its Transcript and, after it, in its card: words said over
+  the voice, words that came as it began to answer, and a call where Hermes was never asked.
+- An ended call's card names its engine, opens its lines and steps in place, and says where the
+  full transcript is when this device doesn't have it.
+- Scrubbing a voice message shows the playhead and the time under the finger, with a haptic each
+  second; the Listen bar keeps one control order on every device and fits AX5 in two rows.
+- Every voice of every live engine and of Replies has a Play button: it says one sentence, or says
+  why it can't with the fix beside it. A second tap, another row, leaving the page or a call stops
+  it, no live session stays open after it, and playing the same voice again opens none.
+- The rings follow the voice, and hold still with Reduce Motion, Low Power Mode, a backgrounded
+  app or an occluded Mac window.
+- Each of these in light and dark, with Increase Contrast, at AX5 and with VoiceOver, on iPhone,
+  iPad in both orientations and Mac.
 
 **The Talk noise bench** (`Tools/talk-bench`, Mac only): a call in a noisy room, heard by the
 Mac's own on-device transcriber in real time and decided by the old rule (voice activity) and by
