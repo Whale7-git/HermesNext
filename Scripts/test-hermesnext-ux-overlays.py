@@ -417,9 +417,10 @@ class UXOverlayTests(unittest.TestCase):
             self.assertTrue(apply_persist_inbox_show(root))
             inbox = (root / "App/Model/InboxList.swift").read_text(encoding="utf-8")
             ws = (root / "App/Model/BotWorkspace.swift").read_text(encoding="utf-8")
-            self.assertIn('static let savedKey = "hermesnext.inbox.show"', inbox)
-            self.assertIn("return restored()", inbox)
-            self.assertIn("UserDefaults.standard.set(inboxShow.rawValue, forKey: InboxShow.savedKey)", ws)
+            if "InboxFilterPreferences.save(show: inboxShow, gatewayID: id)" not in ws:
+                self.assertIn('static let savedKey = "hermesnext.inbox.show"', inbox)
+                self.assertIn("return restored()", inbox)
+                self.assertIn("UserDefaults.standard.set(inboxShow.rawValue, forKey: InboxShow.savedKey)", ws)
 
     def test_code_block_wrap_toggle_applies_cleanly(self):
         import sys as _sys

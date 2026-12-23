@@ -1,7 +1,7 @@
 {
-  "version": "1.0.76",
-  "build": 76,
-  "upstream_sha": "ca83208",
-  "notes": "HermesNext 1.0.76 (Build 76) — Fixes #193-#200: single-return PushCenter away-presence Task + hard check-awaited-result.py CI gates, preserve Keychain accessHeaders on duplicate gateway URL add, safe uniquingKeysWith + stableID dedup in card-style Chats pagination, Bot default model ok check + live Composer anchor refresh, race-free AttachmentLoader + compact cargo loading count, 44 new Simplified Chinese UI translations, Python 3.14 SyntaxWarning cleanup, and updated Build 75 handoff baseline.",
-  "release_notes": "HermesNext 1.0.76 (Build 76) — Fixes #193-#200: single-return PushCenter away-presence Task + hard check-awaited-result.py CI gates, preserve Keychain accessHeaders on duplicate gateway URL add, safe uniquingKeysWith + stableID dedup in card-style Chats pagination, Bot default model ok check + live Composer anchor refresh, race-free AttachmentLoader + compact cargo loading count, 44 new Simplified Chinese UI translations, Python 3.14 SyntaxWarning cleanup, and updated Build 75 handoff baseline."
+  "version": "1.0.77",
+  "build": 77,
+  "upstream_sha": "4a35fff",
+  "notes": "HermesNext 1.0.77 (Build 77) — Syncs upstream vburojevic/hermes to 4a35fff (15 commits: native created_source local session classification resolving #180, per-gateway persisted Inbox filters, redesigned Voice & Audio settings with inline voice previews, full live call captions/transcripts, single-turn spoken reply script performance fix, Bot Mode fresh-start archive isolation & Up Next pause preservation, MEMORY_APP lock-screen notification category), adapts stability/UX overlays to holdsForFreshStart/hasLetGo/InboxFilterPreferences, and adds 43 new Simplified Chinese UI translations.",
+  "release_notes": "HermesNext 1.0.77 (Build 77) — Syncs upstream vburojevic/hermes to 4a35fff (15 commits: native created_source local session classification resolving #180, per-gateway persisted Inbox filters, redesigned Voice & Audio settings with inline voice previews, full live call captions/transcripts, single-turn spoken reply script performance fix, Bot Mode fresh-start archive isolation & Up Next pause preservation, MEMORY_APP lock-screen notification category), adapts stability/UX overlays to holdsForFreshStart/hasLetGo/InboxFilterPreferences, and adds 43 new Simplified Chinese UI translations."
 }
