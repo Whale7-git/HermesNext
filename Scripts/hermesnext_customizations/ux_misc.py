@@ -173,6 +173,12 @@ def apply_bot_chat_title_uitest_fix(root):
 
 def apply_persist_inbox_show(root):
     """#183: persist the selected Chats origin filter (InboxShow) across app launches in Release."""
+    workspace_path = root / "App/Model/BotWorkspace.swift"
+    if workspace_path.is_file():
+        workspace_text = workspace_path.read_text(encoding="utf-8")
+        if "InboxFilterPreferences.save(show: inboxShow, gatewayID: id)" in workspace_text:
+            # Upstream bf8e850 natively persists InboxShow/InboxFilter per gateway.
+            return True
     inbox_old = """    /// Each launch starts with this app's chats. `-HERMES_INBOX_SHOW all|otherPlatforms|scheduled`
     /// starts with another choice, for screenshots.
     static var atLaunch: InboxShow {

@@ -206,9 +206,9 @@ def apply_persist_queue_paused(root):
 
     conv_patches = [
         (
-            "            guard queue != oldValue, let queueKey else { return }\n"
+            "            guard queue != oldValue, !hasLetGo, let queueKey else { return }\n"
             "            FollowUpQueueStore.save(queue, key: queueKey)",
-            "            guard queue != oldValue, let queueKey else { return }\n"
+            "            guard queue != oldValue, !hasLetGo, let queueKey else { return }\n"
             "            FollowUpQueueStore.save(queue, key: queueKey)\n"
             "            if queue.isEmpty {\n"
             "                if queuePaused { queuePaused = false }\n"
@@ -229,7 +229,7 @@ def apply_persist_queue_paused(root):
             "    /// Stop was pressed: the queue waits for a Send instead of draining.\n"
             "    private(set) var queuePaused = false {\n"
             "        didSet {\n"
-            "            guard queuePaused != oldValue, let queueKey else { return }\n"
+            "            guard queuePaused != oldValue, !hasLetGo, let queueKey else { return }\n"
             "            Self.saveQueuePaused(queuePaused && !queue.isEmpty, key: queueKey)\n"
             "        }\n"
             "    }",
