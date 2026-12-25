@@ -44,11 +44,15 @@ extension Problem {
                     actions: [.tryAgain], detail: Detail(domain: "AudioCoordinatorError", code: 1))
             }
         case let error as AudioGraphError:
+            let cause: String? = switch error {
+            case .inputChanging: String(localized: "It's switching to another device.")
+            case .inputUnavailable(let diagnostics): diagnostics.sentence
+            case .noInput, .playerGone: nil
+            }
             return Problem(
                 "voice.audioGraph", .voice, "§9.1", headline: String(localized: "The microphone isn't available"),
-                cause: error == .inputChanging ? String(localized: "It's switching to another device.") : nil,
-                fix: [String(localized: "Try again in a moment.")], actions: [.tryAgain],
-                detail: Detail(domain: "AudioGraphError", code: error == .noInput ? 0 : 1))
+                cause: cause, fix: [String(localized: "Try again in a moment.")], actions: [.tryAgain],
+                detail: self.detail(of: error))
         default:
             return nil
         }
@@ -73,10 +77,12 @@ extension Problem {
             detail: cause.detail, fallback: draft, status: cause.status)
     }
 
-    /// `voice.failed`: speech input or the voice engine stopped, with the cause in its own words.
-    public static func talkStopped(cause: String) -> Problem {
+    /// `voice.failed`: speech input or the voice engine stopped, with the cause in its own words
+    /// and what Copy Details adds (`detail(of:)`).
+    public static func talkStopped(cause: String, detail: Detail? = nil) -> Problem {
         Problem(
-            "voice.failed", .voice, "§9.1", headline: String(localized: "Talk stopped"), cause: cause, actions: [.tryAgain])
+            "voice.failed", .voice, "§9.1", headline: String(localized: "Talk stopped"), cause: cause, actions: [.tryAgain],
+            detail: detail)
     }
 
     /// A live voice call Hermes wouldn't open, in Hermes's own words: a refused key names the key
@@ -116,10 +122,50 @@ extension Problem {
         }
     }
 
+    /// What Talk says when a live voice didn't start and the call goes on with Hermes Voice, and
+    /// what its button does.
+    public struct LiveFallback: Equatable, Sendable {
+        public enum Action: Equatable, Sendable {
+            case setUpLiveVoice
+            /// `key` names the refused key, when it's known.
+            case replaceKey(String?)
+        }
+
+        public let message: String
+        /// Nil when nothing in the live voice's setup would help.
+        public let action: Action?
+    }
+
+    /// `voice.realtimeFallback`: why `engine` didn't start. A missing microphone comes first, as it
+    /// says nothing about the service, which did connect, so there's nothing to set up.
+    public static func liveFallback(
+        _ error: any Error, engine: VoiceLiveEngine, device: ClientApp.Device = Context.thisDevice
+    ) -> LiveFallback {
+        if error is AudioGraphError {
+            let cause = voiceCause(error, device: device)
+            return LiveFallback(message: String(localized: "\(cause) Using Hermes Voice instead."), action: nil)
+        }
+        switch VoiceLiveError.classify(error) {
+        case .apiKeyRejected(let message, let key)?:
+            return LiveFallback(
+                message: String(localized: "\(message) Using Hermes Voice for this call."),
+                action: .replaceKey(key ?? VoiceProviders.live(engine).keys.first))
+        case .missingCredential(let message)?:
+            return LiveFallback(
+                message: String(localized: "Live voice isn’t available: \(message). Using Hermes Voice instead."),
+                action: .setUpLiveVoice)
+        case .refused(let message)?, .badRequest(let message)?:
+            return LiveFallback(message: String(localized: "\(message) Using Hermes Voice instead."), action: .setUpLiveVoice)
+        case .noAnswer?, .hostNotAllowed?, nil:
+            let cause = liveCall(error, engine: engine)?.cause ?? String(localized: "\(engine.title) couldn’t connect.")
+            return LiveFallback(message: String(localized: "\(cause) Using Hermes Voice instead."), action: .setUpLiveVoice)
+        }
+    }
+
     /// `voice.liveEnded`: the vendor ended a live call the person didn't hang up.
     public static func liveCallEnded(_ reason: VoiceLiveCall.EndReason) -> Problem {
         Problem(
-            "voice.liveEnded", .voice, "§9.1", tone: reason == .connectionLost ? .error : .warning,
+            "voice.liveEnded", .voice, "§9.1", tone: [.connectionLost, .microphoneLost].contains(reason) ? .error : .warning,
             headline: String(localized: "The call ended"), cause: reason.message, actions: [.tryAgain])
     }
 
@@ -313,8 +359,14 @@ extension Problem {
         problem.cause ?? problem.message
     }
 
-    /// The domain and code of any error, for the details row.
-    static func detail(of error: any Error) -> Detail {
+    /// The domain and code of any error, for the details row. A microphone that didn't come adds
+    /// the formats it reported, never its name.
+    public static func detail(of error: any Error) -> Detail {
+        if let error = error as? AudioGraphError {
+            var reported: String?
+            if case .inputUnavailable(let diagnostics) = error { reported = diagnostics.technical }
+            return Detail(domain: "AudioGraphError", code: error.errorCode, token: reported)
+        }
         let failure = error as NSError
         return Detail(domain: failure.domain, code: failure.code)
     }
