@@ -327,9 +327,10 @@ remains the brain for delegated work:
 | Auto moved on | "GPT-Live didn't start with your OpenAI account, so Auto is using Grok Voice for this call.", with Open Keys (first-use vendor disclosure included when unseen) | `talkAutoMovedOn`, `liveNoticeMovedOn` |
 | Live unavailable | The call runs on Hermes Voice and says why, with Hermes's reason: "Live voice isn't available: no realtime voice credential (OpenAI, xAI or Gemini). Using Hermes Voice instead.", with Set Up Live Voice (Voice & Audio) | `talkLiveUnavailable`, `liveNoticeUnavailable` |
 | Key rejected | A 502 `api_key_rejected` at start: Hermes's sentence plus "Using Hermes Voice for this call.", with Replace Key (the key named in `detail.key`) | `talkLiveKeyRejected`, `liveNoticeKeyRejected` |
+| Microphone missing | The service connected but the microphone didn't come (§7), so the notice names the microphone, not the service: "The microphone isn't available. “AirPods” reports 0 Hz, 0 channels (hardware: 48000 Hz, 1 channel). Using Hermes Voice instead.", with no button but ✕. If the microphone stays away for Hermes Voice too, Talk stops and says so | `liveNotice` |
 | Needs your OK, spoken | A plain approval whose whole command shows (`VisibleText`, unobstructed, non-overflowing) is read out and takes a spoken yes or no, or a tap: "Say yes or no" under the question | `talkLiveApproval`, `liveAnswerHint` |
 | Needs your OK, flagged | A `smart_denied` command is never answered by voice: the flagged card and "Flagged: answer on the card" | `talkLiveApprovalFlagged`, `liveAnswerHintFlagged` |
-| Ended by the call | Lost connection, closed by the service, or ElevenLabs' 10-minute limit (`VoiceLiveCall.EndReason`): the summary card says why ("The live voice session lost its connection."), with the length and engine ("3 min 08 s · GPT-Live"), and Call Again. Talk Again stays for calls the person ended | `talkEndedReason`, `callSummaryEnded` |
+| Ended by the call | Lost connection, closed by the service, ElevenLabs' 10-minute limit, or a microphone that went away and didn't come back (`VoiceLiveCall.EndReason`): the summary card says why ("The live voice session lost its connection."), with the length and engine ("3 min 08 s · GPT-Live"), and Call Again. Talk Again stays for calls the person ended | `talkEndedReason`, `callSummaryEnded` |
 | Reconnecting | Gemini Live resuming its session (up to 4 attempts): the face without rings, the spinner (after 0.5 s) and "Reconnecting to Gemini Live · 4:31", "The call picks up where it left off." | `talkReconnecting` |
 
 - Notices are solid `surface` cards, never glass, under the header on iPhone and under the name in
@@ -508,7 +509,9 @@ Grok's guesses are for reading only. An approval waits for the final words, as b
   `AudioGraphError.playerGone`) is skipped, so the queue never waits on it, and reading goes on
   with the next. When the engine restarts (a route or
   configuration change) it restarts with any player, source or tap still attached and logs what
-  failed; the sentence being read starts again, ahead of anything queued meanwhile. Sentences
+  failed; the sentence being read starts again, ahead of anything queued meanwhile. A microphone
+  that isn't ready then is waited for (§7); if it doesn't come back, Talk stops and says which
+  microphone it was, and Try Again starts the engine from nothing. Sentences
   that arrive from the moment a barge-in stops the Bot until its fade is done wait and are read
   after it (`SpokenHold`).
 - **Sounds** (`HermesVoiceEngine.cue`): a soft rise on start and after a phone call, a tick when
@@ -779,9 +782,9 @@ words a tap away and its delegated work beside them (`callTranscriptCard` when o
   keeps the live engine it started on (`CallRecord.startedEngineTitle`) beside the one it ended
   on. The head's `chevron.down` turns to `chevron.up` while the transcript is open.
 - **Ended by the call** (`callSummaryEnded`, §4.1a): when a live call was ended by its service
-  (`VoiceLiveCall.EndReason`), the meta reads its length ("3 min 08 s") without the times, beside
-  the engine tag that names the engine, and a reason line follows the head ("The live voice session
-  lost its connection.", footnote, `text-secondary`).
+  or by a lost microphone (`VoiceLiveCall.EndReason`), the meta reads its length ("3 min 08 s")
+  without the times, beside the engine tag that names the engine, and a reason line follows the head
+  ("The live voice session lost its connection.", footnote, `text-secondary`).
 - **Body:** the summary (§4.3) and the facts as chips ("9 turns", "1 approval", "2 steps").
 - **Transcript, open in place:** under a `hairline`, the call's lines as in the live Transcript
   (§4.3b) at subheadline, each with its time, and each delegated turn as a `transcriptStepRow` on
@@ -792,9 +795,20 @@ words a tap away and its delegated work beside them (`callTranscriptCard` when o
   "Call Again" when the call was ended by its service.
 - **Where the lines come from:** the call's `CallRecord` on this device (text only, no audio): the
   chat's messages from the call and everything only spoken (§4.1b). The spoken lines aren't
-  messages, so Hermes doesn't get them as part of the chat. This device keeps the last 200 calls,
-  for 30 days. On another device, or after it's gone, the card shows the turns that are in the chat,
-  which carry their Spoken mark, with "The full transcript is on the device that made the call."
+  messages, so Hermes doesn't get them as part of the chat. On another device, or after it's gone,
+  the card shows the turns that are in the chat, which carry their Spoken mark, with "The full
+  transcript is on the device that made the call."
+- **How long they're kept:** this device keeps the last 200 calls, for 30 days, checked when the
+  calls are first read after launch and each time one is saved (`CallRecordStore`). The lines are in
+  a file per call, `CallTranscripts/<call id>.json` in the app's support folder (`CallLinesStore`),
+  which is left out of backups and read only when the call's chat is shown. A call that's dropped
+  takes its file with it, and a file no call goes with is deleted. Lines that older versions kept in
+  the app's settings move to files on the first read.
+- **Deleting the chat** in the app deletes its calls and their lines from this device, also when it
+  was still waiting to be sent, before or after a relaunch (its calls are kept under
+  `WaitingChat.key` until Hermes makes it). A call still running in it leaves nothing when it ends.
+  Archiving keeps them. A chat deleted on another device leaves its calls here until their 30 days
+  are up.
 - **What the card folds away:** the call's own messages and replies. What a routine, another Bot or
   automation wrote meanwhile stays in the chat with its reply (§4.1b).
 - **Where the card goes:** after the call's last message. A call with no message in the chat has
@@ -1173,7 +1187,8 @@ When a row can't play, it says so under its name:
 
 - **Only the chosen voice plays** (GPT-Live samples, and Replies through the gateway): "GPT-Live
   plays only the voice you chose." with "Choose Quartz and Play", which saves the voice, then plays
-  it. Play alone never changes the saved voice.
+  it. Another Play tapped, or the page left, while it saves keeps the choice and drops only the
+  playing. Play alone never changes the saved voice.
 - **The engine isn't set up**: "Set up Grok Voice to hear this voice." with its sign-in and Add Key
   buttons, the ones the list shows on top while the engine needs them.
 - **It failed**: the provider's own words when it refused, or the short cause. A rejected key also
@@ -1318,6 +1333,20 @@ stop.
   the new input format and the holder reschedules what was playing. The node can still report the
   old tap's rate, so the tap goes on at the hardware's rate (`TapFormat`); everyone listening
   converts each buffer by its own format, so a voice message carries on across the change.
+- A microphone that isn't ready (it reports 0 Hz or no channels, or is between two devices): Talk
+  and dictation wait for it, when they start and after a configuration change (`InputRetry` in
+  HermesKit). An engine that doesn't start again after the change counts as one too. They try again
+  after 0.1, 0.25, 0.5, 1 and 1.5 s. The second and fourth of these tries set the input up afresh
+  first, as an input node that once read 0 Hz can keep saying so: a new engine when nothing plays,
+  otherwise voice processing off and on. Stopping, or releasing the audio, ends the wait. When the
+  tries are used up, the error names the microphone and what it reported
+  (`AudioGraphError.inputUnavailable`). The log carries the formats and whether voice processing was
+  on, with the device's name private, and Copy Details carries the same without the name. A live
+  call that captures through the engine (every live voice but GPT-Live) waits the same way; when the
+  microphone doesn't come back during the call, the call ends and its card says so
+  (`VoiceLiveCall.EndReason.microphoneLost`, §4.1a). A voice message, the wake word and GPT-Live on
+  iPhone and iPad fail at once when they start, and get the microphone back after a configuration
+  change as the others do.
 - `mediaServicesWereReset`: a new engine, the session set up again, and the holder makes its
   players again (`AudioGraph.contains`); whoever listens to the microphone carries on, as the tap
   goes back on the new engine.
@@ -1328,7 +1357,9 @@ stop.
 **The engine** (`AudioGraph`): one microphone tap shared by everyone listening (a voice message
 feeds its encoder, waveform and transcriber from the same buffers), player nodes through a
 time-pitch unit (speed with the pitch kept) into the mixer, and voice processing switched only
-when the role changes. On 27 the analyzer's input is converted by `AnalyzerInputConverter`.
+when the role changes or a missing microphone is set up afresh. Listeners that can wait hold the
+microphone through `MicrophoneHold`, which can be stopped before, during or after the wait. On 27
+the analyzer's input is converted by `AnalyzerInputConverter`.
 
 ## 8. Privacy and permissions
 
@@ -1341,7 +1372,8 @@ when the role changes. On 27 the analyzer's input is converted by `AnalyzerInput
 - Replies spoken in the Bot's voice send the reply text to the gateway's speech provider.
 - Calls keep text only, on the device that made them: `CallRecord` holds every line said on both
   sides with its time, the steps Hermes ran, the counts, the engine titles, the end reason and a
-  summary. No audio is kept. The lines stay on that device; the gateway has only the turns.
+  summary. No audio is kept. The lines stay on that device, out of its backups; the gateway has only
+  the turns. They're deleted with their chat, or after 30 days (§4.3d).
 - A voice preview (§6) sends the sample sentence, and nothing of yours, to the provider that speaks
   it. Its sound is kept only in memory.
 - The client-direct keys from `voice-config` and short-lived vendor tokens (`VoiceLiveToken`) live
