@@ -1,5 +1,5 @@
 {
-  "tag": "build76",
-  "source_sha256": "e2921b51a50ec17d1a7a4747e10f4334f66ec7436fc6ca4b6cf5dbe8624daa8d",
-  "zh": "HermesNext 1.0.76 / build76. HermesNext 1.0.76 (建造76) — 修复 #193-#200:单返回 PushCenter 远地点任务 + 硬检查-期待结果.py CI门,在重复的网关URL添加上保存键链访问页头,在卡片风格的Chats pagining中安全 UnquingKeysWith + 稳定ID解锁,瓶子默认模式 ok检查 + 直播编曲主播更新,无种族附件Loader + 紧凑货物装载计数,44新简化中文 UI 翻译,Python 3.14 语法Warning,以及更新的Build 75 手动基准."
+  "tag": "build77",
+  "source_sha256": "6b7f208e8161b3d07503fd204864545bc030102749f554716586b245005568c9",
+  "zh": "HermesNext1.0.77/build77. HermesNext1.0.77(建造77)——将上游vburojevic/hermes同步到c8272da(自Ca83208以来有30项承诺:本地创建_源本地会话分类解决#180,每条门道坚持Inbox过滤器,重新设计语音和音频设置并附带内含语音预览,全直播调用标题/短写和每条客机删除,麦克风准备诊断和准确的后空回调通知,后空插图固定,本地Composerser排队保存,Widget.json迁移修正,Bot聊天启动加载固定,MEMORY_AP锁屏幕通知类别),将稳定性/UX/queue-迁移覆盖到上游c8272da,并增加了54个新的简化中文UI翻译."
 }
