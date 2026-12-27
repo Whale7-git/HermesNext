@@ -203,19 +203,26 @@ def transform_workspace(text):
             waitingChats[index] = chat
         } else {
             waitingChats.append(chat)
+            TalkCenter.shared.keepCalls(of: conversation, under: chat.key)
         }
         WaitingChatStore.save(waitingChats, gateway: id)'''
     new='''    @discardableResult
     func keepWaiting(_ chat: WaitingChat, in conversation: ConversationModel) -> Bool {
         var updated = waitingChats
+        let isNew: Bool
         if let index = updated.firstIndex(where: { $0.key == chat.key }) {
             guard updated[index] != chat else { return true }
             updated[index] = chat
+            isNew = false
         } else {
             updated.append(chat)
+            isNew = true
         }
         guard WaitingChatStore.save(updated, gateway: id) else { return false }
-        waitingChats = updated'''
+        waitingChats = updated
+        if isNew {
+            TalkCenter.shared.keepCalls(of: conversation, under: chat.key)
+        }'''
     text=replace(text,old,new)
     pivot="    /// Hermes has the message, or it went back to the person."
     a=text.index(pivot)
