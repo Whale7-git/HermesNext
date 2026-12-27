@@ -6,10 +6,10 @@
 - **本地灵动岛与后台通知**：无需 APNs 即可使用本地灵动岛（含步数/计划进度、单行计时器与 3 km 粗略定位按需保活）及独立后台完成/审批本地通知。
 - **聊天增强与多网关体验**：支持上下文用量详情与安全压缩、我的提问大纲跳转、多选消息导出 Markdown/TXT、Magpie 控制台、Bot 模型切换、多网关队列隔离与桌面快捷方式置顶。
 
-### Build 77 (December 23, 2026)
+### Build 77 (December 27, 2026)
 
-- **Upstream sync (`vburojevic/hermes@4a35fff`)**: Integrates 15 upstream commits since `ca83208`, including native `created_source` classification for `local` sessions (resolving #180), per-gateway persisted Chats/Bots filters (`InboxFilterPreferences`), redesigned Voice & Audio settings with inline voice previews, full live call captions/transcripts, single-turn spoken reply script performance optimization, Bot Mode fresh-start archive isolation & Up Next pause preservation, and `MEMORY_APP` lock-screen notification category.
-- **Overlay adaptations & localization**: Adapted `resting_and_local_items_fix`, `composer_attachment_send_race`, and `persist_queue_paused` to upstream's `holdsForFreshStart` / `hasLetGo` guards; recognized upstream's native `InboxFilterPreferences` in `persist_inbox_show`; added 43 Simplified Chinese UI translations covering the new Voice & Audio, Talk Captions, Call Audio Sheet, and Bot Mode sign-in screens.
+- **Upstream sync (`vburojevic/hermes@c8272da`)**: Integrates 30 upstream commits since `ca83208`, including native `created_source` classification for `local` sessions (resolving #180), per-gateway persisted Chats/Bots filters (`InboxFilterPreferences`), redesigned Voice & Audio settings with inline voice previews and provider error messages, full live call captions/transcripts with per-chat call deletion (`CallLinesStore`), microphone readiness diagnostics and accurate live-fallback notices, post-compaction paging fix, native `ComposerDraft` queued-edit preservation, Bot chat launch loading fix, Widget `views.json` sealed migration fixes, and `MEMORY_APP` lock-screen notification category.
+- **Overlay adaptations & localization**: Adapted `resting_and_local_items_fix`, `composer_attachment_send_race`, `persist_queue_paused`, `helper_store_session_reset_fix` (`fetchLatest`), and `waiting_queue_migration` (`SavedChatsMerge.joining` + `TalkCenter.shared.keepCalls`) to upstream `c8272da`; recognized upstream's native `InboxFilterPreferences` and `ComposerDraft` implementations; added 54 Simplified Chinese UI translations covering the new Voice & Audio, Talk Captions, microphone diagnostics, and Bot Mode sign-in screens.
 
 ### Build 76 (December 22, 2026)
 
