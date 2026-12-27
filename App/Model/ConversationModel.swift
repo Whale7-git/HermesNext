@@ -618,8 +618,9 @@ final class ConversationModel: Identifiable {
     /// it queued), so that turn shows the message as it starts.
     @ObservationIgnored private var expectedFromGateway: [ExpectedGatewayTurn] = []
     @ObservationIgnored private var carryOverTimeout: Task<Void, Never>?
-    /// The draft set aside while a queued message is edited in the field.
-    @ObservationIgnored private var stashedDraft: (text: String, references: [MessageReference], quotes: QuotedReply.Draft)?
+    /// The draft set aside while a queued message is edited in the field, attachments and skills
+    /// included.
+    @ObservationIgnored private var stashedDraft: ComposerDraft<ImageAttachment, FileAttachment>?
 
     /// Side answers (Ask Aside), shown apart from the turn and not part of the history.
     private(set) var asides: [Aside] = []
@@ -1821,8 +1822,10 @@ final class ConversationModel: Identifiable {
         quietRetry?.cancel()
         quietRetry = Task { [weak self] in
             try? await Task.sleep(for: .seconds(wait))
+            guard let self, !Task.isCancelled else { return }
+            self.quietRetry = nil
             // While a turn runs, only for the history nothing shows yet (`showHistoryUnderTurn`).
-            guard let self, !Task.isCancelled, !self.isWorking || self.items.isEmpty, !self.isFinishing, !self.isFetching else { return }
+            guard !self.isWorking || self.items.isEmpty, !self.isFinishing, !self.isFetching else { return }
             self.reload()
         }
         return true
@@ -1849,15 +1852,10 @@ final class ConversationModel: Identifiable {
         if transcript.sessionID != sessionID {
             sessionID = transcript.sessionID
         }
-        var merged = transcript.messages
-        var earlier = transcript.hasEarlier
-        if transcript.hasEarlier, let first = transcript.messages.first?.id, let newest = rawMessages.last?.id, first <= newest {
-            merged = transcript.appending(toEarlier: rawMessages)
-            earlier = hasEarlierMessages
-        }
-        if earlier != hasEarlierMessages { hasEarlierMessages = earlier }
-        if merged == rawMessages, !items.isEmpty, turnReceipts.isEmpty { return nil }
-        return merged
+        let merged = transcript.caughtUp(with: rawMessages, hasEarlier: hasEarlierMessages)
+        if merged.hasEarlier != hasEarlierMessages { hasEarlierMessages = merged.hasEarlier }
+        if merged.messages == rawMessages, !items.isEmpty, turnReceipts.isEmpty { return nil }
+        return merged.messages
     }
 
     /// `apply` for a transcript being opened: the rows are folded into turns and the newest
@@ -2289,7 +2287,7 @@ final class ConversationModel: Identifiable {
         let size = held.isEmpty ? SessionTranscript.firstPage : SessionTranscript.catchUpPage
         var page = try await fetchPage(id, limit: size, offset: 0)
         var rounds = 0
-        while page.hasEarlier, let newest = (rawMessages.last ?? held.last)?.id, let first = page.messages.first?.id, first > newest, rounds < 10 {
+        while !page.reaches(rawMessages.isEmpty ? held : rawMessages), rounds < 10 {
             let more = try await fetchPage(id, limit: 200, offset: page.messages.count)
             page = SessionTranscript(
                 sessionID: page.sessionID,
@@ -2335,15 +2333,17 @@ final class ConversationModel: Identifiable {
         guard hasEarlierMessages, !isLoadingEarlier, let sessionID else { return }
         isLoadingEarlier = true
         defer { isLoadingEarlier = false }
-        guard let page = try? await fetchPage(sessionID, limit: 200, offset: rawMessages.count),
-              self.sessionID == sessionID, !isFinishing else { return }
+        let held = rawMessages
+        guard let page = try? await SessionTranscript.above(held, fetch: { offset in
+            try await fetchPage(sessionID, limit: 200, offset: offset)
+        }), self.sessionID == sessionID, !isFinishing, startsWhere(held) else { return }
         // Folded off the main thread, with the replies that go in just above what's on screen
         // parsed ahead (scrolling up shows them next).
         let base = rawMessages
         let merged = SessionTranscript.merge(earlier: page.messages, before: base)
         let built = await Self.prepare(merged, hasEarlier: page.hasEarlier, hidesSilence: botName != nil, warming: items.count)
         await preloadImages(for: built)
-        guard self.sessionID == sessionID else { return }
+        guard self.sessionID == sessionID, startsWhere(held) else { return }
         // Said with the rows, in the same update: said as the page arrived, the chat showed its
         // start (no loading row) while the page was still being folded.
         hasEarlierMessages = page.hasEarlier
@@ -2354,6 +2354,13 @@ final class ConversationModel: Identifiable {
             rebuild(from: SessionTranscript.merge(earlier: page.messages, before: rawMessages))
         }
         saveCache()
+    }
+
+    /// Whether the transcript still starts at the message `rows` start at, so a page read to go
+    /// above them still fits. A turn that ended meanwhile can bring a page that replaced them all.
+    private func startsWhere(_ rows: [SessionMessage]) -> Bool {
+        guard let first = rows.first, let current = rawMessages.first else { return rows.isEmpty && rawMessages.isEmpty }
+        return current.isSameMessage(as: first)
     }
 
     /// Everything from the start (branching counts the rows before its point).
@@ -4769,42 +4776,51 @@ final class ConversationModel: Identifiable {
         guard rowActions(for: item).edit else { return }
         if editingQueued != nil { cancelEditingQueued() }
         guard let current = queue.first(where: { $0.id == item.id }) else { return }
-        if hasDraftText || !replyingTo.isEmpty { stashedDraft = (draft, draftReferences, replyingTo) }
+        stashedDraft = composerDraft.setAside
         editingQueued = EditingQueued(original: current)
-        draftCommand = nil
         // Its quotes go back in the bar and its own words in the field; Send puts them together
         // again.
         let opened = openQuoted(current.text)
         let shift = current.text.utf16.count - opened.message.utf16.count
-        replyingTo = opened.draft
-        draft = opened.message
-        draftReferences = MessageParts.valid((current.parts?.references ?? []).map { var moved = $0; moved.location -= shift; return moved }, in: opened.message)
-        attachments = current.images
-        files = current.files
-        skills = current.skills
+        composerDraft = ComposerDraft(
+            text: opened.message,
+            references: MessageParts.valid((current.parts?.references ?? []).map { var moved = $0; moved.location -= shift; return moved }, in: opened.message),
+            quotes: opened.draft, images: current.images, files: current.files, skills: current.skills
+        )
     }
 
     /// The strip's ✕, or Escape: the message stays as it was, and the draft from before comes back.
     func cancelEditingQueued() {
         guard editingQueued != nil else { return }
         editingQueued = nil
-        draft = ""
-        draftReferences = []
-        replyingTo.removeAll()
-        attachments = []
-        files = []
-        skills = []
+        composerDraft = ComposerDraft()
         restoreStashedDraft()
     }
 
-    /// The draft set aside by `editQueued` comes back. Quotes still in the bar stay first: an
-    /// edited message sent without words of its own leaves its quotes there.
+    /// The draft set aside by `editQueued` comes back, beside any quotes the edited message left
+    /// in the bar (`ComposerDraft.restored`).
     private func restoreStashedDraft() {
         guard let stashed = stashedDraft else { return }
         stashedDraft = nil
-        draft = stashed.text
-        draftReferences = MessageParts.valid(stashed.references, in: stashed.text)
-        replyingTo = replyingTo.merging(stashed.quotes)
+        composerDraft = stashed.restored(beside: replyingTo)
+    }
+
+    /// All the composer holds for the next message, read and replaced as one.
+    private var composerDraft: ComposerDraft<ImageAttachment, FileAttachment> {
+        get {
+            ComposerDraft(text: draft, references: draftReferences, command: draftCommand, quotes: replyingTo,
+                          images: attachments, files: files, skills: skills)
+        }
+        set {
+            // The text first: setting it drops references that don't fit it.
+            draft = newValue.text
+            draftReferences = newValue.references
+            draftCommand = newValue.command
+            replyingTo = newValue.quotes
+            attachments = newValue.images
+            files = newValue.files
+            skills = newValue.skills
+        }
     }
 
     /// Sends the last user message again after a failed turn, images included.
@@ -5867,7 +5883,7 @@ final class ConversationModel: Identifiable {
         deliveryWatch?.cancel()
         delivery = .sending
         outgoingIsKept = false
-        outgoing = OutboxItem(message: message, sentAt: .now, knownNewestID: rawMessages.last?.id)
+        outgoing = OutboxItem(message: message, sentAt: .now, knownNewestID: SessionTranscript.newestID(rawMessages))
         if sessionID == nil, !isBotChat, waitingChat == nil {
             waitingChat = WaitingChat(title: message.line, model: model, effort: reasoningEffort,
                                       projectID: placement?.projectID, requestedID: newSessionID)
@@ -6399,10 +6415,12 @@ extension ConversationModel {
         guard let roster, let botName else { return }
         LoadTrace.begin(stableKey ?? "?", "bot reload (connected: \(roster.isConnected))")
         loadTask?.cancel()
+        fetchToken = nil // A cancelled load brings nothing: the roster's call back mustn't wait for it
         fetchAgain = false
         let opening = items.isEmpty
         if opening { loadState = .loading }
         let connected = roster.isConnected
+        let reconnects = reconnectGeneration
         if !connected {
             roster.retryNow() // Reload means now, not after the backoff; the roster calls back once online
             // The stored chat is read all the same: it's plain HTTP, which a busy Mac answers long
@@ -6427,6 +6445,12 @@ extension ConversationModel {
                     stored = sessionID ?? kept?.sessionID
                     guard stored != nil else {
                         await shown
+                        // Once online already, its call back came while this load was out and left
+                        // the chat to it (`botChatReconnected`): ask again, or nothing would.
+                        if !Task.isCancelled, roster.isConnected || roster.bot(named: botName)?.canonicalSession != nil {
+                            LoadTrace.mark(stableKey, "the roster came meanwhile")
+                            reload()
+                        }
                         return
                     }
                 } else {
@@ -6472,6 +6496,13 @@ extension ConversationModel {
                 await shown
                 guard !Task.isCancelled, connected || roster.isConnected else { return }
                 if retriesQuietly(after: error) { return }
+                // The roster came back or moved while this load was out, and left the chat to it:
+                // it's asked again before anything reads as failed.
+                let cameBack = !connected || reconnectGeneration != reconnects
+                if fetchAgain || (cameBack && items.isEmpty) {
+                    reload()
+                    return
+                }
                 if items.isEmpty {
                     loadState = .failed(.loadFailed(problem(error, .backend)))
                 } else {
@@ -6923,7 +6954,7 @@ extension ConversationModel {
                 await prepareInAppBrowser(.socket(sessionID: runtime))
                 submittedPrompt = prompt
                 turnGate.send()
-                submitted = SentPrompt(at: .now, knownNewestID: rawMessages.last?.id, prompt: prompt)
+                submitted = SentPrompt(at: .now, knownNewestID: SessionTranscript.newestID(rawMessages), prompt: prompt)
                 waitingChatLeft()
                 // A new message never becomes a steer or a redirect of a turn this device hasn't
                 // seen yet (a process's notice, a held message Hermes sends as a turn ends, another
@@ -6935,7 +6966,7 @@ extension ConversationModel {
                 // dies fails it at once. One that goes quiet never answers, so the stored chat is read
                 // meanwhile (`submitWatched`), counted from here.
                 heardAt = .now
-                heldAtSend = rawMessages.compactMap(\.id).max()
+                heldAtSend = SessionTranscript.newestID(rawMessages)
                 watchQuietTurn()
                 // The backend forgot this runtime id (a restart): resume and send it again, once.
                 let answer = try await PromptSubmitContract.submittingOnce(submit) { submit in
@@ -7495,8 +7526,9 @@ extension ConversationModel {
         let compaction = SessionMutation.Compaction(result: result)
         let headline = compaction.text ?? String(localized: "Compacted the conversation.")
         live = nil
-        // A compaction that removed nothing leaves the stored rows as they were.
-        if compaction.changed, let botName, let stored = sessionID, let transcript = try? await roster.transcript(storedSessionID: stored, profile: botName) {
+        // A compaction that removed nothing leaves the stored rows as they were. Read like any
+        // catch-up, so messages scrolled to stay.
+        if compaction.changed, botName != nil, let stored = sessionID, let transcript = try? await fetchLatest(stored) {
             apply(transcript)
         }
         let note = wasReset
@@ -8988,7 +9020,7 @@ extension ConversationModel {
         // Over the API server alone there's no gateway to ask; its reads end by their timeouts.
         guard stuckTurnWatch == nil, gatewayRoster != nil else { return }
         let heldSince = Date.now
-        let newestBefore = rawMessages.last?.id
+        let newestBefore = SessionTranscript.newestID(rawMessages)
         stuckTurnWatch = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: StuckTurn.grace)
@@ -9544,7 +9576,8 @@ extension ConversationModel {
             return // not opened yet
         case .loading, .failed:
             if !isWorking {
-                // A load already under way carries on; starting it again would fetch twice.
+                // A load already under way carries on; starting it again would fetch twice. One
+                // that ends with nothing to show asks again itself (`reloadBotChat`).
                 if !isFetching { reload() }
                 return
             }
@@ -9807,7 +9840,14 @@ extension ConversationModel {
 
     func botRosterChanged(_ bot: BotProfile, previous: BotProfile?) {
         // A turn shown here, even one whose reply is in, ends with its own fetch (`applyLoaded`).
-        guard loadState == .loaded, !isWorking, !isFinishing, live == nil else { return }
+        guard !isWorking, !isFinishing, live == nil else { return }
+        // Still on its placeholder with no load under way and none waiting its turn
+        // (`retriesQuietly`): the roster is here, so the chat can load.
+        if loadState == .loading, !isFetching, quietRetry == nil {
+            reload()
+            return
+        }
+        guard loadState == .loaded else { return }
         // Shown from the device's copy while the first fetch is out (a launch): that fetch isn't
         // thrown away for the roster's news, it goes once more after (`fetchAgain`).
         func reloadAfterAnyFetch() {

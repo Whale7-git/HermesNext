@@ -122,10 +122,13 @@ class UXOverlayTests(unittest.TestCase):
 
             self.assertTrue(MOD.apply_edit_queued_draft_restore(root))
             conv = (root / "App/Model/ConversationModel.swift").read_text()
-            self.assertIn("attachments: [ImageAttachment], files: [FileAttachment], skills: [String]", conv)
-            self.assertIn("attachments = stashed.attachments", conv)
-            self.assertIn("files = stashed.files", conv)
-            self.assertIn("skills = stashed.skills", conv)
+            if "private var stashedDraft: ComposerDraft<ImageAttachment, FileAttachment>?" in conv:
+                self.assertIn("composerDraft = stashed.restored(beside: replyingTo)", conv)
+            else:
+                self.assertIn("attachments: [ImageAttachment], files: [FileAttachment], skills: [String]", conv)
+                self.assertIn("attachments = stashed.attachments", conv)
+                self.assertIn("files = stashed.files", conv)
+                self.assertIn("skills = stashed.skills", conv)
 
             target = root / "App/Model/ConversationModel.swift"
             target.write_text("final class ConversationModel {}\n")

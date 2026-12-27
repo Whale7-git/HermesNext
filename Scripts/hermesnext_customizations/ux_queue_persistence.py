@@ -21,6 +21,13 @@ def _copy_queue_helper_component(root, label):
 def apply_edit_queued_draft_restore(root):
     """Preserve draft attachments, files, and skills when editing a queued follow-up message (#58)."""
     conv = root / "App/Model/ConversationModel.swift"
+    if conv.is_file():
+        existing = conv.read_text(encoding="utf-8")
+        if (
+            "private var stashedDraft: ComposerDraft<ImageAttachment, FileAttachment>?" in existing
+            and "composerDraft = stashed.restored(beside: replyingTo)" in existing
+        ):
+            return True
     patches = [
         (
             "    @ObservationIgnored private var stashedDraft: (text: String, references: [MessageReference], quotes: QuotedReply.Draft)?",

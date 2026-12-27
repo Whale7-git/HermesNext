@@ -377,10 +377,10 @@ def apply_helper_store_session_reset_fix(root):
 
     conv_patches = [
         (
-            """        if compaction.changed, let botName, let stored = sessionID, let transcript = try? await roster.transcript(storedSessionID: stored, profile: botName) {
+            """        if compaction.changed, botName != nil, let stored = sessionID, let transcript = try? await fetchLatest(stored) {
             apply(transcript)
         }""",
-            """        if compaction.changed, let botName, let stored = sessionID, let transcript = try? await roster.transcript(storedSessionID: stored, profile: botName) {
+            """        if compaction.changed, botName != nil, let stored = sessionID, let transcript = try? await fetchLatest(stored) {
             apply(transcript)
             helperStore?.resetForSessionChange()
         }""",
