@@ -1,5 +1,7 @@
-"""Composer attachment send-race build-time overlay."""
-from .ux_common import _apply_atomic_patches
+"""Composer attachment build-time overlays (send-race & photo library video picker)."""
+import shutil
+
+from .ux_common import _apply_atomic_patches, warning
 
 
 def apply_composer_attachment_send_race(root):
@@ -285,3 +287,63 @@ def apply_composer_attachment_send_race(root):
         [(conv, conv_patches), (composer, composer_patches), (pill, pill_patches)],
         "composer attachment send race",
     )
+
+
+def apply_photo_video_attachment(root):
+    """Allow picking videos from the Photos library and auto-compressing them under 20 MB."""
+    component_src = root / "Customizations/Components/HermesNextPhotoVideoAttachment.swift"
+    component_dst = root / "App/HermesNext/HermesNextPhotoVideoAttachment.swift"
+    if not component_src.is_file():
+        warning("photo video attachment: component missing; keeping upstream photo-only picker")
+        return False
+
+    composer = root / "App/Views/Composer/ComposerView.swift"
+    file_att = root / "App/Model/FileAttachment.swift"
+    if (
+        component_dst.is_file()
+        and composer.is_file()
+        and file_att.is_file()
+        and "matching: .any(of: [.images, .videos])" in composer.read_text(encoding="utf-8")
+        and "await conversation.attachPhotoPickerItem(item)" in composer.read_text(encoding="utf-8")
+        and 'if isVideo { return "film" }' in file_att.read_text(encoding="utf-8")
+    ):
+        return True
+
+    composer_patches = [
+        (
+            "            .photosPicker(isPresented: $showsPhotoPicker, selection: $photoSelection, maxSelectionCount: 4, matching: .images)",
+            "            .photosPicker(isPresented: $showsPhotoPicker, selection: $photoSelection, maxSelectionCount: 4, matching: .any(of: [.images, .videos]))",
+        ),
+        (
+            "                        await conversation.attachPicture(try? await item.loadTransferable(type: Data.self))",
+            "                        await conversation.attachPhotoPickerItem(item)",
+        ),
+    ]
+
+    file_att_patches = [
+        (
+            "    var symbol: String {\n"
+            '        isPDF ? "doc.richtext.fill" : "doc.text"\n'
+            "    }",
+            "    var isVideo: Bool {\n"
+            "        UTType(filenameExtension: (name as NSString).pathExtension)?.conforms(to: .movie) ?? false\n"
+            "    }\n"
+            "\n"
+            "    var symbol: String {\n"
+            '        if isPDF { return "doc.richtext.fill" }\n'
+            '        if isVideo { return "film" }\n'
+            '        return "doc.text"\n'
+            "    }",
+        ),
+    ]
+
+    ok = _apply_atomic_patches(
+        [(composer, composer_patches), (file_att, file_att_patches)],
+        "photo video attachment",
+    )
+    if not ok:
+        return False
+
+    component_dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(component_src, component_dst)
+    return True

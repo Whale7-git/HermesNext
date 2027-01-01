@@ -200,6 +200,7 @@ def write_build_manifest(root, result):
         ("settled_question_missing_anchor_fix", "Settled Question Missing Anchor Guard", "SettledQuestion · ConversationModel", bool(stability.get("settled_question_missing_anchor_fix"))),
         ("persist_inbox_show", "Persist Selected Chats Filter Across Launches", "InboxList · BotWorkspace", bool(ux.get("persist_inbox_show"))),
         ("code_block_wrap_toggle", "Code Block Wrap Lines Toggle", "App/Views/Markdown/CodeBlockView.swift", bool(ux.get("code_block_wrap_toggle"))),
+        ("photo_video_attachment", "Photo Library Video Picker & Auto-Compression", "ComposerView · FileAttachment · HermesNextPhotoVideoAttachment", bool(ux.get("photo_video_attachment"))),
     ])
 
     rows = []
