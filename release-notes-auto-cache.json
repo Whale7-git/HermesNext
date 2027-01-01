@@ -1,5 +1,5 @@
 {
-  "tag": "build77",
-  "source_sha256": "6b7f208e8161b3d07503fd204864545bc030102749f554716586b245005568c9",
-  "zh": "HermesNext1.0.77/build77. HermesNext1.0.77(建造77)——将上游vburojevic/hermes同步到c8272da(自Ca83208以来有30项承诺:本地创建_源本地会话分类解决#180,每条门道坚持Inbox过滤器,重新设计语音和音频设置并附带内含语音预览,全直播调用标题/短写和每条客机删除,麦克风准备诊断和准确的后空回调通知,后空插图固定,本地Composerser排队保存,Widget.json迁移修正,Bot聊天启动加载固定,MEMORY_AP锁屏幕通知类别),将稳定性/UX/queue-迁移覆盖到上游c8272da,并增加了54个新的简化中文UI翻译."
+  "tag": "build78",
+  "source_sha256": "a53fbe0ade731171c70aa1fe0124915e5a00988a13ff515927c504210e9570a7",
+  "zh": "HermesNext 1.0.78 / build78. HermesNext 1.0.78 (建造78所)——增加 iOS/macOS相片库取相机,并有磁盘后加载,20 MB直接通过,自动AVAssetExportSession回倒压缩(960x540 - >中- > 低),外加作曲附件所显示的相片图标."
 }

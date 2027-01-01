@@ -15,14 +15,14 @@
       "tintColor": "222222",
       "versions": [
         {
-          "version": "1.0.77",
-          "buildVersion": "77",
-          "date": "2026-12-27T09:05:45Z",
-          "localizedDescription": "HermesNext1.0.77/build77. HermesNext1.0.77(建造77)——将上游vburojevic/hermes同步到c8272da(自Ca83208以来有30项承诺:本地创建_源本地会话分类解决#180,每条门道坚持Inbox过滤器,重新设计语音和音频设置并附带内含语音预览,全直播调用标题/短写和每条客机删除,麦克风准备诊断和准确的后空回调通知,后空插图固定,本地Composerser排队保存,Widget.json迁移修正,Bot聊天启动加载固定,MEMORY_AP锁屏幕通知类别),将稳定性/UX/queue-迁移覆盖到上游c8272da,并增加了54个新的简化中文UI翻译.\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build77)",
-          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build77/HermesNext-build77-unsigned.ipa",
-          "size": 45626662,
+          "version": "1.0.78",
+          "buildVersion": "78",
+          "date": "2027-01-01T17:25:08Z",
+          "localizedDescription": "HermesNext 1.0.78 / build78. HermesNext 1.0.78 (建造78所)——增加 iOS/macOS相片库取相机,并有磁盘后加载,20 MB直接通过,自动AVAssetExportSession回倒压缩(960x540 - >中- > 低),外加作曲附件所显示的相片图标.\n\n（英文发布说明自动翻译，原文见下方链接。）\n\n[GitHub 完整发布说明](https://github.com/Whale7-git/HermesNext/releases/tag/build78)",
+          "downloadURL": "https://github.com/Whale7-git/HermesNext/releases/download/build78/HermesNext-build78-unsigned.ipa",
+          "size": 43503326,
           "minOSVersion": "26.0",
-          "sha256": "fddb9f188c514db6ee75fed379cad98884bd5f418e0624151a21a741f1c9d839"
+          "sha256": "d12ec4de3590f7297e2dbe5ffddfc536e2c00e0f777fcd790a369fd95ba8e412"
         }
       ]
     }
