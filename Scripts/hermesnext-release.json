@@ -1,7 +1,7 @@
 {
-  "version": "1.0.77",
-  "build": 77,
+  "version": "1.0.78",
+  "build": 78,
   "upstream_sha": "c8272da",
-  "notes": "HermesNext 1.0.77 (Build 77) — Syncs upstream vburojevic/hermes to c8272da (30 commits since ca83208: native created_source local session classification resolving #180, per-gateway persisted Inbox filters, redesigned Voice & Audio settings with inline voice previews, full live call captions/transcripts & per-chat call deletion, microphone readiness diagnostics & accurate live fallback notices, post-compaction paging fix, native ComposerDraft queued-edit preservation, Widget views.json migration fixes, Bot chat launch loading fix, and MEMORY_APP lock-screen notification category), adapts stability/UX/queue-migration overlays to upstream c8272da, and adds 54 new Simplified Chinese UI translations.",
-  "release_notes": "HermesNext 1.0.77 (Build 77) — Syncs upstream vburojevic/hermes to c8272da (30 commits since ca83208: native created_source local session classification resolving #180, per-gateway persisted Inbox filters, redesigned Voice & Audio settings with inline voice previews, full live call captions/transcripts & per-chat call deletion, microphone readiness diagnostics & accurate live fallback notices, post-compaction paging fix, native ComposerDraft queued-edit preservation, Widget views.json migration fixes, Bot chat launch loading fix, and MEMORY_APP lock-screen notification category), adapts stability/UX/queue-migration overlays to upstream c8272da, and adds 54 new Simplified Chinese UI translations."
+  "notes": "HermesNext 1.0.78 (Build 78) — Adds iOS/macOS Photo Library video picker with disk-backed loading, 20 MB direct passthrough, and automatic AVAssetExportSession fallback compression (960x540 -> Medium -> Low), plus video film icon display in composer attachments.",
+  "release_notes": "HermesNext 1.0.78 (Build 78) — Adds iOS/macOS Photo Library video picker with disk-backed loading, 20 MB direct passthrough, and automatic AVAssetExportSession fallback compression (960x540 -> Medium -> Low), plus video film icon display in composer attachments."
 }
