@@ -345,6 +345,7 @@ class UXOverlayTests(unittest.TestCase):
                 "App/Support/Formatting.swift",
                 "App/Model/ConversationModel.swift",
                 "App/Model/ImageAttachment.swift",
+                "App/Model/FileAttachment.swift",
                 "App/Model/InboxList.swift",
                 "App/Views/Composer/ComposerView.swift",
                 "App/Views/Composer/PillTextView.swift",
@@ -354,6 +355,7 @@ class UXOverlayTests(unittest.TestCase):
                 "Customizations/Components/HermesNextImageOwnership.swift",
                 "Customizations/Components/HermesNextForwardedQueue.swift",
                 "Customizations/Components/HermesNextComposerQueueHelpers.swift",
+                "Customizations/Components/HermesNextPhotoVideoAttachment.swift",
                 "Packages/HermesKit/Sources/HermesKit/Plugins/AppPlugins.swift",
                 "App/Model/AppPluginsModel.swift",
                 "App/Views/Plugins/PluginProfilesView.swift",
@@ -361,7 +363,7 @@ class UXOverlayTests(unittest.TestCase):
             if (ROOT / "UITests/ToolbarButtonsUITests.swift").is_file():
                 _copy_files(root, ["UITests/ToolbarButtonsUITests.swift"])
             result = MOD.apply(root)
-            self.assertEqual(len(result), 15)
+            self.assertEqual(len(result), 16)
             self.assertTrue(result["plugin_survey_resilience"])
             self.assertTrue(result["bot_chat_title_uitest_fix"])
             if (root / "UITests/ToolbarButtonsUITests.swift").is_file():
@@ -403,6 +405,10 @@ class UXOverlayTests(unittest.TestCase):
             self.assertIn("hermesNextForwarded.applyPendingSubmissions(in: event.payload)", conv)
             self.assertIn("hermesNextForwarded.reconcile(stored: messages)", conv)
             self.assertTrue((root / "App/HermesNext/HermesNextForwardedQueue.swift").is_file())
+            self.assertTrue((root / "App/HermesNext/HermesNextPhotoVideoAttachment.swift").is_file())
+            composer = (root / "App/Views/Composer/ComposerView.swift").read_text()
+            self.assertIn("matching: .any(of: [.images, .videos])", composer)
+            self.assertIn("await conversation.attachPhotoPickerItem(item)", composer)
 
 
 
@@ -445,6 +451,38 @@ class UXOverlayTests(unittest.TestCase):
             self.assertIn("if !forcedWrap {", cb)
             self.assertIn("if CodeBlockLayout.wraps(shown.text) || wrapLines {", cb)
             self.assertIn("Pasteboard.copy(code)", cb)
+
+
+    def test_photo_video_attachment_and_atomic_rollback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            _copy_files(root, [
+                "App/Views/Composer/ComposerView.swift",
+                "App/Model/FileAttachment.swift",
+                "Customizations/Components/HermesNextPhotoVideoAttachment.swift",
+            ])
+            self.assertTrue(MOD.apply_photo_video_attachment(root))
+            self.assertTrue(MOD.apply_photo_video_attachment(root))
+            composer = (root / "App/Views/Composer/ComposerView.swift").read_text()
+            file_att = (root / "App/Model/FileAttachment.swift").read_text()
+            self.assertIn("matching: .any(of: [.images, .videos])", composer)
+            self.assertIn("await conversation.attachPhotoPickerItem(item)", composer)
+            self.assertIn('if isVideo { return "film" }', file_att)
+            self.assertTrue((root / "App/HermesNext/HermesNextPhotoVideoAttachment.swift").is_file())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            _copy_files(root, [
+                "App/Views/Composer/ComposerView.swift",
+                "App/Model/FileAttachment.swift",
+                "Customizations/Components/HermesNextPhotoVideoAttachment.swift",
+            ])
+            file_att_path = root / "App/Model/FileAttachment.swift"
+            file_att_path.write_text(file_att_path.read_text().replace('isPDF ? "doc.richtext.fill" : "doc.text"', '""'))
+            composer_before = (root / "App/Views/Composer/ComposerView.swift").read_text()
+            self.assertFalse(MOD.apply_photo_video_attachment(root))
+            self.assertEqual((root / "App/Views/Composer/ComposerView.swift").read_text(), composer_before)
+            self.assertFalse((root / "App/HermesNext/HermesNextPhotoVideoAttachment.swift").exists())
 
 
 if __name__ == "__main__":

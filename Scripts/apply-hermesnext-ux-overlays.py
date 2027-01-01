@@ -12,7 +12,10 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from hermesnext_customizations import forwarded_queue, image_ownership, waiting_queue_migration
 from hermesnext_customizations.ux_common import _apply_atomic_patches, warning
-from hermesnext_customizations.ux_composer_attachments import apply_composer_attachment_send_race
+from hermesnext_customizations.ux_composer_attachments import (
+    apply_composer_attachment_send_race,
+    apply_photo_video_attachment,
+)
 from hermesnext_customizations.ux_misc import (
     apply_apps_and_tools_cancel_fix,
     apply_bot_chat_title_uitest_fix,
@@ -101,6 +104,7 @@ def apply(root):
         "bot_chat_title_uitest_fix": apply_bot_chat_title_uitest_fix(root),
         "persist_inbox_show": apply_persist_inbox_show(root),
         "code_block_wrap_toggle": apply_code_block_wrap_toggle(root),
+        "photo_video_attachment": apply_photo_video_attachment(root),
     }
     result["waiting_queue_migration"] = (
         result["queue_store_safe_write"] and result["gateway_scoped_queue_key"]

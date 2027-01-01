@@ -5,7 +5,7 @@ HermesNext 坚持**上游源码零差异**原则：Git 仓库中所有上游受�
 - **当前上游基线**：`vburojevic/hermes@c8272da`
 - **当前构建目标**：`1.0.77 (Build 77)`
 
-## 定制功能总表（59 项，与 `HermesNextBuildManifest` 一一对应）
+## 定制功能总表（60 项，与 `HermesNextBuildManifest` 一一对应）
 
 | 功能 ID | 注入脚本 / 函数 | 功能说明 | 接入位置（上游文件） | 外部依赖 | 兼容状态 | 失效 / 降级行为 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -41,7 +41,7 @@ HermesNext 坚持**上游源码零差异**原则：Git 仓库中所有上游受�
 | `persist_queue_paused` | `apply-hermesnext-ux-overlays.py` (`apply_persist_queue_paused`) | 持久化用户点击「停止」产生的 `queuePaused` 状态并在冷启动打开非空排队聊天时恢复，避免重启后自动发出已暂停队列；清空队列、恢复发送或删除聊天时自动清理标记 | `App/Model/ConversationModel.swift`、`App/Model/BotWorkspace.swift` | 无 | ✅ `c8272da` 已验证 | 跨文件多锚点原子回退：任一锚点失配时不修改任何文件并打 `::warning::`，保留上游内存态暂停 |
 | `queue_store_safe_write` | `apply-hermesnext-ux-overlays.py` (`apply_queue_store_safe_write`) | 仅在所有新附件 blob 与 `queue.json` 原子写入全部成功后才清理旧附件，避免磁盘满或 I/O 失败时误删最后一份有效附件 | `App/Model/FollowUps.swift` | 无 | ✅ `c8272da` 已验证 | 单锚点原子回退：锚点失配时不修改文件并打 `::warning::`，保留上游写入逻辑 |
 | `waiting_queue_migration` | `apply-hermesnext-ux-overlays.py` (`apply_waiting_queue_migration`) | 将旧版未带网关前缀的排队消息与附件在原子校验与落盘成功后再迁移至新网关作用域目录，避免升级时丢队列或半迁移污染 | `App/Model/FollowUps.swift`、`App/Model/ConversationModel.swift`、`App/Model/BotWorkspace.swift` | `Scripts/hermesnext_customizations/waiting_queue_migration.py` | ✅ `c8272da` 已验证 | 跨三文件原子回退（且依赖 `queue_store_safe_write` 与 `gateway_scoped_queue_key`）：任一锚点失配时不修改任何文件并打 `::warning::` |
-| `about_customizations` | `apply_about_customizations` + `write_build_manifest` | 在「设置 → 关于」增加 `HermesNext 定制` 入口，集中提供 UI 开关（卡片列表、网关排序）、Magpie 控制台配置、Bark 通知跳转助手（默认不附带设备 Key，支持显式开关）、本地灵动岛与定位保活（含权限状态、保活上限、停留时长与后台本地通知开关）、稳定性与模型设置修复汇总、59 项构建期补丁体检表与 Releases 链接 | `App/Views/Settings/SettingsView.swift` | `Customizations/Components/HermesNextAboutView.swift` | ✅ `c8272da` 已验证 | 单锚点失配时删除已复制组件并打 `::warning::`，保留上游「关于」页 |
+| `about_customizations` | `apply_about_customizations` + `write_build_manifest` | 在「设置 → 关于」增加 `HermesNext 定制` 入口，集中提供 UI 开关（卡片列表、网关排序）、Magpie 控制台配置、Bark 通知跳转助手（默认不附带设备 Key，支持显式开关）、本地灵动岛与定位保活（含权限状态、保活上限、停留时长与后台本地通知开关）、稳定性与模型设置修复汇总、60 项构建期补丁体检表与 Releases 链接 | `App/Views/Settings/SettingsView.swift` | `Customizations/Components/HermesNextAboutView.swift` | ✅ `c8272da` 已验证 | 单锚点失配时删除已复制组件并打 `::warning::`，保留上游「关于」页 |
 | `changelog_overlay` | `apply_changelog_overlay` | 构建期将 `Customizations/CHANGELOG-hermesnext.md` 叠加至 `CHANGELOG.md` 顶部，并将 `Changelog.builds` 改为 HermesNext 分区数值降序以防 Build 100+ 击穿 What's New（#131） | `CHANGELOG.md`<br>`Packages/HermesKit/Sources/HermesKit/Support/Changelog.swift` | `Customizations/CHANGELOG-hermesnext.md` | ✅ `c8272da` 已验证 | **跨双文件原子回退**：任一锚点失配时不修改文件并打 `::warning::`，保留上游日志与排序 |
 | `helper_team_dedup` | `apply-hermesnext-stability-overlays.py` (`apply_helper_team_dedup`) | 修复 `spawn_requested` 缺少 `delegation_id` 时重复生成「Waiting for free slot」子代理团队卡片的问题 | `Packages/HermesKit/Sources/HermesKit/Helpers/HelperTracker.swift` | 无 | ✅ `c8272da` 已验证 | 锚点失配时打 `::warning::` 并跳过，保留上游 `HelperTracker` 逻辑 |
 | `resting_and_local_items_fix` | `apply-hermesnext-stability-overlays.py` (`apply_resting_and_local_items_fix`) | 将休眠提示改为状态驱动（唤醒或发送消息自动清除），并防止孤立 `localItems` 掉落在更新回复之后 | `App/Model/ConversationModel.swift`<br>`App/Views/Chat/TranscriptView.swift` | 无 | ✅ `c8272da` 已验证 | **跨双文件原子回退**：任一锚点失配时不修改文件并打 `::warning::` |
@@ -68,6 +68,7 @@ HermesNext 坚持**上游源码零差异**原则：Git 仓库中所有上游受�
 | `settled_question_missing_anchor_fix` | `apply-hermesnext-stability-overlays.py` (`apply_settled_question_missing_anchor_fix`) | 修复已解决提问回执在非空历史锚点缺失时误挂到最新回复的问题（#179）：分页未加载完时保持隐藏待补齐，全部历史已加载仍缺失则清理过期回执，保留真实 `nil` 锚点行为 | `Packages/HermesKit/Sources/HermesKit/Transcript/SettledQuestion.swift`<br>`App/Model/ConversationModel.swift` | 无 | ✅ `c8272da` 已验证 | **跨双文件原子回退**：任一锚点失配时不修改文件并打 `::warning::` |
 | `persist_inbox_show` | `apply-hermesnext-ux-overlays.py` (`apply_persist_inbox_show`) | 在 Release 下持久化并恢复用户上次选中的会话列表来源筛选器 `InboxShow`（#183），首次启动或无效值安全回退 `.thisApp` | `App/Model/InboxList.swift`<br>`App/Model/BotWorkspace.swift` | 无 | ✅ `c8272da` 已验证（上游已原生吸收，幂等放行） | **跨双文件原子回退**：任一锚点失配时不修改文件并打 `::warning::` |
 | `code_block_wrap_toggle` | `apply-hermesnext-ux-overlays.py` (`apply_code_block_wrap_toggle`) | 为代码块标题栏增加 `换行 / 取消换行` 独立开关（#182），保留超长行（>400 字符）防空白安全换行与完整代码复制 | `App/Views/Markdown/CodeBlockView.swift` | 无 | ✅ `c8272da` 已验证 | 单文件多锚点原子回退：任一锚点失配时不修改文件并打 `::warning::` |
+| `photo_video_attachment` | `apply-hermesnext-ux-overlays.py` (`apply_photo_video_attachment`) | 放开相册选择器支持选取视频（`.any(of: [.images, .videos])`），通过 `FileRepresentation` 磁盘临时文件加载防大视频 OOM；<=20 MB 的 MP4/MOV 直接作为文件附件上传，超限时用 `AVAssetExportSession` 逐级压缩（`960x540` → `Medium` → `Low`）至 20 MB 内，并为视频附件显示 `film` 图标 | `App/Views/Composer/ComposerView.swift`<br>`App/Model/FileAttachment.swift` | `Customizations/Components/HermesNextPhotoVideoAttachment.swift` | ✅ `c8272da` 已验证 | **跨双文件原子回退**：任一锚点失配时不修改文件、不复制组件并打 `::warning::`，保留上游纯图片相册选择 |
 
 ## 维护与上游同步核对约定
 
